@@ -1,78 +1,56 @@
-import { Group, Mesh, MeshStandardMaterial } from 'three'
-import { ARENA } from '../arena'
-import { GEO, placed, unite } from './geom'
-import { BufferGeometry, SphereGeometry, TorusGeometry } from 'three'
+import { Group, Mesh, type Material, type Object3D } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { HOOP_MARKS, HOOP_MESH, hoopPostTop } from '../hoop-marks.ts'
 
-const goldMat = new MeshStandardMaterial({
-  color: '#f0c56e',
-  metalness: 0.9,
-  roughness: 0.28,
-  envMapIntensity: 1.2,
-})
-const emberMat = new MeshStandardMaterial({
-  color: '#3a1208',
-  emissive: '#ff5c24',
-  emissiveIntensity: 2.6,
-  roughness: 0.4,
-  metalness: 0.15,
-})
-const stoneMat = new MeshStandardMaterial({
-  color: '#8a8478',
-  roughness: 0.72,
-  metalness: 0.08,
-})
-
-interface HoopSpec {
-  x: number
-  y: number
-  z: number
-  r: number
+function dress(root: Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as Mesh
+    if (!mesh.isMesh) return
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    for (const mat of mats) tune(mat)
+  })
 }
 
-const NORTH: HoopSpec[] = [
-  { x: -11.5, y: 7.6, z: -ARENA.hoopZ, r: 2.85 },
-  { x: 0, y: 14.6, z: -ARENA.hoopZ - 1.2, r: 2.15 },
-  { x: 11.5, y: 9.8, z: -ARENA.hoopZ, r: 2.45 },
-]
-
-function addHoop(gold: BufferGeometry[], ember: BufferGeometry[], stone: BufferGeometry[], h: HoopSpec): void {
-  gold.push(placed(new TorusGeometry(h.r, 0.12, 12, 40), h.x, h.y, h.z))
-  ember.push(placed(new TorusGeometry(Math.max(0.4, h.r - 0.2), 0.04, 8, 32), h.x, h.y, h.z))
-  gold.push(placed(new TorusGeometry(h.r + 0.2, 0.03, 8, 36), h.x, h.y, h.z))
-  const colH = Math.max(0.8, h.y - h.r)
-  stone.push(placed(GEO.cyl, h.x, colH / 2, h.z, 0, 0.42, colH, 0.42))
-  gold.push(placed(GEO.cyl, h.x, colH * 0.62, h.z, 0, 0.56, 0.16, 0.56))
-  gold.push(placed(GEO.cyl, h.x, 0.18, h.z, 0, 1.15, 0.36, 1.15))
-  gold.push(placed(GEO.cone, h.x, h.y + h.r + 0.55, h.z, 0, 0.34, 1.15, 0.34))
-  ember.push(placed(GEO.cone, h.x, h.y + h.r + 1.15, h.z, 0, 0.16, 0.55, 0.16))
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2
-    gold.push(
-      placed(new SphereGeometry(0.09, 8, 6), h.x + Math.cos(a) * h.r, h.y + Math.sin(a) * h.r, h.z),
-    )
-  }
+function tune(mat: Material): void {
+  if (!('envMapIntensity' in mat)) return
+  const named = mat as Material & { name: string; envMapIntensity: number }
+  if (named.name === 'FireGold' || named.name === 'Ember') named.envMapIntensity = 1.35
 }
 
-export function createHoops(): Group {
-  const gold: BufferGeometry[] = []
-  const ember: BufferGeometry[] = []
-  const stone: BufferGeometry[] = []
-  for (const h of NORTH) {
-    addHoop(gold, ember, stone, h)
-    addHoop(gold, ember, stone, { x: h.x, y: h.y, z: -h.z, r: h.r })
-  }
+function take(root: Object3D, name: string): Object3D {
+  const found = root.getObjectByName(name)
+  if (!found) throw new Error(`Hoop model is missing ${name}`)
+  return found
+}
+
+/** Six hoop posts. The meshes are the Blender glTF, placed on the scoring marks. */
+export async function createHoops(): Promise<Group> {
+  const gltf = await new GLTFLoader().loadAsync('/assets/hoop.glb')
+  dress(gltf.scene)
+  const ring = take(gltf.scene, 'Ring')
+  const base = take(gltf.scene, 'Base')
+  const shaft = take(gltf.scene, 'Shaft')
+  const capital = take(gltf.scene, 'Capital')
   const group = new Group()
   group.name = 'hoops'
-  const add = (parts: BufferGeometry[], mat: MeshStandardMaterial, shadow: boolean) => {
-    const geo = unite(parts)
-    if (!geo) return
-    const mesh = new Mesh(geo, mat)
-    mesh.castShadow = shadow
-    mesh.receiveShadow = true
-    group.add(mesh)
+  for (const hoop of HOOP_MARKS) {
+    const top = hoopPostTop(hoop) + 0.05
+    const shaftH = Math.max(0.8, top - HOOP_MESH.baseH - HOOP_MESH.capitalH)
+    const pieces: Array<[Object3D, number, number, number, number]> = [
+      [ring, hoop.x, hoop.y, hoop.z, hoop.r],
+      [base, hoop.x, 0, hoop.z, 1],
+      [shaft, hoop.x, HOOP_MESH.baseH, hoop.z, 1],
+      [capital, hoop.x, HOOP_MESH.baseH + shaftH, hoop.z, 1],
+    ]
+    for (const [source, x, y, z, scale] of pieces) {
+      const mesh = source.clone(true)
+      mesh.position.set(x, y, z)
+      if (source === ring) mesh.scale.setScalar(scale)
+      if (source === shaft) mesh.scale.set(1, shaftH / HOOP_MESH.shaftUnit, 1)
+      group.add(mesh)
+    }
   }
-  add(gold, goldMat, true)
-  add(ember, emberMat, false)
-  add(stone, stoneMat, true)
   return group
 }

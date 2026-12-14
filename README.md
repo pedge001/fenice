@@ -1,6 +1,6 @@
 # Fenice
 
-First-person broom flight over an open stadium. This is Slice 1: solo flight, no match ball yet. The sport is original. The palette is phoenix fire-gold, ember, and sky indigo.
+First-person broom flight over an open stadium, with a quaffle you can carry, pass, and shoot. Six hoops score 10 points each. Still one player. The sport is original. The palette is phoenix fire-gold, ember, and sky indigo.
 
 ## Run locally
 
@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model (cruise altitude, thrust, brake, drag, boost, banking, stall, broom forward axis, ground and bowl limits).
+checks the flight model and the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop).
 
 ## Fly
 
@@ -42,6 +42,8 @@ The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Dr
 | Slide | Left pad, sideways | A and D |
 | Altitude | Left pad, up and down | Space climbs, Ctrl or C descends |
 | Boost | Boost button | Shift |
+| Shoot | Shoot button, hold then release | Hold F, or hold the left mouse button while looking. Charge grows from 0.12 s to 0.45 s |
+| Pass | Pass button | E, or right click while looking |
 
 `?tune=1` opens a flight tuner (speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). Without that flag the built-in defaults are used. Add `?touch=1` to force the on-screen controls.
 
@@ -74,10 +76,16 @@ One Node service. Do not set a custom install that skips dev-time packages: the 
 
 `railway.toml` records the same build, start, and health check. Node 20+ (`engines` in `package.json`). The domain and DNS stay with you. This repo does not deploy itself.
 
-## Slice 2
+## Quaffle
 
-Keep this stadium and the flight model in `src/game/flight.ts`. Add a match ball the rider can carry and throw, and make the six hoops score when the ball passes through. A goal is worth 10. Still one player, still no network. After that: switching the followed rider, heavy balls that can strike you, an ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap.
+The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and 40 m, the aim eases 40% of the way to the center. A pass leaves faster and, after 40 m, lobs. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is 10, then the ball returns to center for a moment. `?tune=1` still tunes flight only.
+
+The hoop posts and the quaffle are glTF meshes with CC0 PBR maps. See `ASSETS.md`.
+
+## Later
+
+Switching the followed rider, heavy balls that can strike you, an ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap. The flight model stays in `src/game/flight.ts`.
 
 ## Licenses
 
-See `licenses/`. Three.js, Vite, TypeScript, and vite-plugin-pwa are MIT or Apache-2.0 as shipped in their packages. Cinzel is SIL OFL 1.1. Game art and audio in this repo are original and generated at runtime.
+See `licenses/` and `ASSETS.md`. Three.js, Vite, TypeScript, and vite-plugin-pwa are MIT or Apache-2.0 as shipped in their packages. Cinzel is SIL OFL 1.1. The quaffle and hoop meshes are original. Their surface maps are Poly Haven CC0. The rest of the scene is generated in the client.

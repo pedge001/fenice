@@ -13,6 +13,11 @@ const stickThumb = document.querySelector<HTMLElement>('#stick-thumb')
 const thrust = document.querySelector<HTMLElement>('#thrust')
 const brake = document.querySelector<HTMLElement>('#brake')
 const boost = document.querySelector<HTMLElement>('#boost')
+const pass = document.querySelector<HTMLElement>('#pass')
+const shoot = document.querySelector<HTMLElement>('#shoot')
+const shootFill = document.querySelector<HTMLElement>('#shoot-fill')
+const scoreNum = document.querySelector<HTMLElement>('#score-num')
+const goal = document.querySelector<HTMLElement>('#goal')
 const loading = document.querySelector<HTMLElement>('#loading')
 const bar = document.querySelector<HTMLElement>('#load-bar')
 const status = document.querySelector<HTMLElement>('#load-status')
@@ -23,7 +28,7 @@ const veil = document.querySelector<HTMLElement>('#reset-veil')
 const hint = document.querySelector<HTMLElement>('#hint')
 const sound = document.querySelector<HTMLButtonElement>('#sound')
 
-if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !loading || !bar || !status) {
+if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !pass || !shoot || !loading || !bar || !status) {
   throw new Error('Fenice markup missing')
 }
 
@@ -35,8 +40,8 @@ const touchUi =
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
-    ? 'Drag to look · Lift pad · Thrust, Brake, Boost'
-    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost'
+    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot and Pass'
+    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E pass'
 }
 if (params.has('shot')) hint?.classList.add('is-gone')
 const tune = mountTune()
@@ -52,8 +57,15 @@ function setProgress(n: number, label: string): void {
 setProgress(0.12, 'Binding the broom')
 
 const started = performance.now()
-const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, (info) => {
+const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, (info) => {
   if (speedNum) speedNum.textContent = String(Math.round(info.speed))
+  if (scoreNum) scoreNum.textContent = String(info.score)
+  if (goal) {
+    goal.textContent = info.goal > 0 ? 'Goal' : ''
+    goal.style.opacity = info.goal > 0 ? String(Math.min(1, info.goal)) : '0'
+  }
+  if (shootFill) shootFill.style.transform = `scaleX(${info.charge})`
+  if (shoot) shoot.classList.toggle('is-hot', info.charge > 0.02)
   if (boostFill) boostFill.style.transform = `scaleY(${Math.max(0.04, info.boost)})`
   if (stall) stall.style.opacity = info.stall > 0.25 ? String(info.stall) : '0'
   if (veil) veil.style.opacity = info.reset > 0 ? String(Math.min(1, info.reset * 1.4)) : '0'
@@ -71,7 +83,7 @@ sound?.addEventListener('click', () => {
 window.setTimeout(() => hint?.classList.add('is-gone'), 6500)
 
 async function boot(): Promise<void> {
-  setProgress(0.46, 'Raising the stadium')
+  setProgress(0.46, 'Setting the hoops')
   await game.prepared
   setProgress(0.82, 'Warming the sky')
   game.start()
