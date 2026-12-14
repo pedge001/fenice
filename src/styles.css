@@ -64,6 +64,30 @@ html, body {
   opacity: 0.78;
 }
 
+#score {
+  margin: 0;
+  text-align: center;
+  letter-spacing: 0.28em;
+  font-size: clamp(20px, 2.4vw, 28px);
+  color: var(--gold);
+  text-shadow: 0 0 16px rgba(255, 120, 40, 0.4);
+}
+
+#goal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30%;
+  margin: 0;
+  text-align: center;
+  letter-spacing: 0.48em;
+  font-size: 28px;
+  color: var(--gold-2);
+  text-shadow: 0 0 18px rgba(255, 106, 44, 0.7);
+  opacity: 0;
+  pointer-events: none;
+}
+
 #speed .unit {
   margin-left: 0.4em;
   letter-spacing: 0.14em;
@@ -382,6 +406,57 @@ body.touch-ui #controls { display: flex; }
   font-size: 11px;
   opacity: 0.7;
   margin-top: 12px;
+}
+
+#quaffle {
+  position: fixed;
+  z-index: 6;
+  right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 10px;
+  pointer-events: none;
+}
+
+#pass, #shoot {
+  position: relative;
+  pointer-events: auto;
+  touch-action: none;
+  width: 84px;
+  height: 64px;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 197, 110, 0.7);
+  background: rgba(42, 16, 12, 0.55);
+  color: var(--gold-2);
+  letter-spacing: 0.12em;
+  font: 600 12px Cinzel, Palatino, serif;
+  overflow: hidden;
+}
+
+#shoot-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: linear-gradient(90deg, rgba(194, 65, 12, 0.2), rgba(255, 225, 168, 0.85));
+}
+
+.q-label { position: relative; }
+
+#pass.is-hot,
+#shoot.is-hot {
+  background: radial-gradient(circle at 40% 35%, #ffe1a8, #ff6a2c 62%, #8a220c);
+  color: #2a1008;
+}
+
+body.touch-ui #quaffle {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  bottom: calc(46% - 68px);
 }
 
 @media (prefers-reduced-motion: reduce) {

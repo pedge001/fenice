@@ -3,6 +3,7 @@ import {
   DirectionalLight,
   Fog,
   HemisphereLight,
+  Group,
   Object3D,
   PCFShadowMap,
   PerspectiveCamera,
@@ -13,13 +14,15 @@ import {
   WebGLRenderer,
 } from 'three'
 import { BROOM_AXIS } from './broom-axis'
-import { FLIGHT, createFlightState, flightForward, rigAngles, stepFlight, type FlightState } from './flight'
+import { FLIGHT, createFlightState, flightForward, flightRight, rigAngles, stepFlight, type FlightState } from './flight'
+import { applyCarrySpeed, createQuaffleState, QUAFFLE, stepQuaffle, type QuaffleState } from './quaffle'
 import { Input } from './input'
 import { Wind } from './audio'
 import { createPipeline, type Pipeline } from './render/pipeline'
 import { detectTier, profileFor, shotMode, type Tier } from './quality'
 import { createBroom } from './world/broom'
 import { createHoops } from './world/hoops'
+import { createQuaffleMesh } from './world/quaffle-mesh'
 import { createPitch } from './world/pitch'
 import { createSky } from './world/sky'
 import { createStadium } from './world/stadium'
@@ -39,6 +42,10 @@ export interface FrameInfo {
   yaw: number
   pitch: number
   roll: number
+  score: number
+  charge: number
+  carried: boolean
+  goal: number
 }
 
 export class Game {
@@ -63,6 +70,11 @@ export class Game {
   private elapsed = 0
   private shake = 0
   private fov = FLIGHT.fov
+  private readonly quaffle: QuaffleState = createQuaffleState()
+  private quaffleMesh: Group | null = null
+  private readonly carryLocal = new Vector3()
+  private readonly carryWorld = new Vector3()
+  private readonly aim = new Vector3()
   private samples: number[] = []
   private presented = false
   private running = false
@@ -77,6 +89,8 @@ export class Game {
     thrust: HTMLElement,
     brake: HTMLElement,
     boost: HTMLElement,
+    pass: HTMLElement,
+    shoot: HTMLElement,
     private readonly onFrame: (info: FrameInfo) => void,
   ) {
     this.tier = detectTier()
@@ -139,24 +153,26 @@ export class Game {
     if (trees) this.scene.add(trees)
     this.scene.add(createPitch())
     this.scene.add(createStadium(quality))
-    this.scene.add(createHoops())
 
     this.rig.add(createBroom(quality))
     this.rig.add(this.camera)
     this.scene.add(this.rig)
     this.trails = new Trails(this.scene, this.camera, quality)
     this.pipeline = createPipeline(this.renderer, this.scene, this.camera, quality)
-    this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost)
+    this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot)
+    this.carryLocal.set(QUAFFLE.carry.x, QUAFFLE.carry.y, QUAFFLE.carry.z)
     this.resize()
     window.addEventListener('resize', this.resize)
     this.ready = new Promise((resolve) => {
       this.resolveReady = resolve
     })
-    this.prepared = this.renderer.compileAsync(this.scene, this.camera).then(
-      () => undefined,
-      (err: unknown) => {
-        console.warn('compileAsync', err)
-      },
+    this.prepared = this.loadMatch().then(() =>
+      this.renderer.compileAsync(this.scene, this.camera).then(
+        () => undefined,
+        (err: unknown) => {
+          console.warn('compileAsync', err)
+        },
+      ),
     )
   }
 
@@ -185,15 +201,73 @@ export class Game {
   }
 
   private frame = (now: number): void => {
+    try {
+      this.tick(now)
+    } catch (err) {
+      console.error('frame', err)
+    }
+    if (this.running) this.raf = requestAnimationFrame(this.frame)
+    if (this.shot) window.__fenicePlace = (pose) => this.placeForShot(pose)
+  }
+
+  /** Used by `?shot=1` captures. It does not change a normal visit. */
+  private placeForShot(pose: {
+    x: number
+    y: number
+    z: number
+    yaw: number
+    pitch?: number
+    speed?: number
+    carried?: boolean
+    ball?: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number }
+  }): void {
+    this.state.x = pose.x
+    this.state.y = pose.y
+    this.state.z = pose.z
+    this.state.yaw = pose.yaw
+    this.state.pitch = pose.pitch ?? 0.06
+    this.state.speed = pose.speed ?? 16
+    this.state.vy = 0
+    this.state.slip = 0
+    this.state.roll = 0
+    const ball = this.quaffle
+    ball.charge = 0
+    ball.passFlight = false
+    ball.lob = -1
+    if (pose.carried) {
+      ball.carried = true
+      ball.lock = 0
+      ball.vx = 0
+      ball.vy = 0
+      ball.vz = 0
+      return
+    }
+    ball.carried = false
+    if (!pose.ball) return
+    ball.x = pose.ball.x
+    ball.y = pose.ball.y
+    ball.z = pose.ball.z
+    ball.vx = pose.ball.vx ?? 0
+    ball.vy = pose.ball.vy ?? 0
+    ball.vz = pose.ball.vz ?? 0
+    ball.lock = 0.35
+  }
+
+  private tick(now: number): void {
     const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0.016)
     this.last = now
     this.elapsed += dt
     simTime.value = 14 + this.elapsed
     const cmd = this.input.frame()
+    const actions = this.input.takeActions()
     if (this.input.touched) this.wind.unlock()
+    const boostBefore = this.state.boost
+    if (this.quaffle.carried) applyCarrySpeed(this.state, cmd, boostBefore)
     stepFlight(this.state, cmd, dt)
+    if (this.quaffle.carried) applyCarrySpeed(this.state, cmd, boostBefore)
     const boosting = cmd.boost && this.state.boost > 0.03
     this.pose(dt, boosting)
+    this.stepBall(dt, actions)
     this.light()
     const air = Math.hypot(this.state.speed, this.state.slip)
     const kick = boosting ? 1 : Math.max(0, (air - 24) / 34)
@@ -210,15 +284,73 @@ export class Game {
       yaw: this.state.yaw,
       pitch: this.state.pitch,
       roll: this.state.roll,
+      score: this.quaffle.score,
+      charge: this.quaffle.carried ? Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold) : 0,
+      carried: this.quaffle.carried,
+      goal: this.quaffle.goalFlash,
     })
     this.adapt(dt)
+    window.__fenice = {
+      ready: true,
+      tier: this.tier,
+      score: this.quaffle.score,
+      carried: this.quaffle.carried,
+      x: this.state.x,
+      y: this.state.y,
+      z: this.state.z,
+      yaw: this.state.yaw,
+      speed: this.state.speed,
+    }
     if (!this.presented) {
       this.presented = true
-      window.__fenice = { ready: true, tier: this.tier }
       this.resolveReady?.()
       this.resolveReady = null
     }
-    if (this.running) this.raf = requestAnimationFrame(this.frame)
+  }
+
+  private loadMatch(): Promise<void> {
+    return Promise.all([createHoops(), createQuaffleMesh()]).then(([hoops, ball]) => {
+      this.scene.add(hoops)
+      this.quaffleMesh = ball
+      ball.position.set(QUAFFLE.restart.x, QUAFFLE.restart.y, QUAFFLE.restart.z)
+      this.scene.add(ball)
+    })
+  }
+
+  private stepBall(dt: number, actions: { pass: boolean; shootHeld: boolean }): void {
+    const s = this.state
+    this.rig.updateMatrixWorld(true)
+    this.carryWorld.copy(this.carryLocal)
+    this.rig.localToWorld(this.carryWorld)
+    this.camera.getWorldDirection(this.aim)
+    const nose = flightForward(s)
+    const right = flightRight(s)
+    stepQuaffle(this.quaffle, {
+      dt,
+      anchor: { x: this.carryWorld.x, y: this.carryWorld.y, z: this.carryWorld.z },
+      aim: { x: this.aim.x, y: this.aim.y, z: this.aim.z },
+      nose,
+      rider: { x: s.x, y: s.y, z: s.z },
+      riderVel: {
+        x: nose.x * s.speed + right.x * s.slip,
+        y: nose.y * s.speed + s.vy,
+        z: nose.z * s.speed + right.z * s.slip,
+      },
+      carrierSpeed: s.speed,
+      pass: actions.pass,
+      shootHeld: actions.shootHeld,
+    })
+    const mesh = this.quaffleMesh
+    if (!mesh) return
+    if (this.quaffle.carried) {
+      this.rig.attach(mesh)
+      mesh.position.set(QUAFFLE.carry.x, QUAFFLE.carry.y, QUAFFLE.carry.z)
+      mesh.rotation.set(0, 0, 0)
+    } else {
+      this.scene.attach(mesh)
+      mesh.position.set(this.quaffle.x, this.quaffle.y, this.quaffle.z)
+      mesh.rotation.set(this.quaffle.travel * 1.4, this.quaffle.travel * 0.6, 0)
+    }
   }
 
   private pose(dt: number, boosting: boolean): void {

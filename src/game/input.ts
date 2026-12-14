@@ -1,6 +1,11 @@
 import { FLIGHT, axesFromKeys, lookPitchDelta, type FlightCmd } from './flight'
 import { clamp } from './math'
 
+export interface ActionCmd {
+  pass: boolean
+  shootHeld: boolean
+}
+
 const STICK_R = 58
 
 export class Input {
@@ -12,6 +17,10 @@ export class Input {
   private brakeHeld = false
   private lookYaw = 0
   private lookPitch = 0
+  private passEdge = false
+  private shootKey = false
+  private shootPointer = false
+  private shootMouse = false
   private stickId: number | null = null
   private lookId: number | null = null
   private originX = 0
@@ -25,6 +34,8 @@ export class Input {
     private readonly thrustEl: HTMLElement,
     private readonly brakeEl: HTMLElement,
     private readonly boostEl: HTMLElement,
+    private readonly passEl: HTMLElement,
+    private readonly shootEl: HTMLElement,
   ) {
     this.stick.addEventListener('pointerdown', this.onStickDown)
     this.stick.addEventListener('pointermove', this.onStickMove)
@@ -39,12 +50,20 @@ export class Input {
     this.boostEl.addEventListener('pointerdown', this.onBoostDown)
     this.boostEl.addEventListener('pointerup', this.onBoostUp)
     this.boostEl.addEventListener('pointercancel', this.onBoostUp)
+    this.passEl.addEventListener('pointerdown', this.onPassDown)
+    this.shootEl.addEventListener('pointerdown', this.onShootDown)
+    this.shootEl.addEventListener('pointerup', this.onShootUp)
+    this.shootEl.addEventListener('pointercancel', this.onShootUp)
     this.canvas.addEventListener('pointerdown', this.onLookDown)
     this.canvas.addEventListener('pointermove', this.onLookMove)
     window.addEventListener('pointerup', this.onLookUp)
     window.addEventListener('keydown', this.onKeyDown)
     window.addEventListener('keyup', this.onKeyUp)
     document.addEventListener('mousemove', this.onMouseLook)
+    window.addEventListener('mousedown', this.onMouseDown)
+    window.addEventListener('mouseup', this.onMouseUp)
+    window.addEventListener('blur', this.releaseShot)
+    this.canvas.addEventListener('contextmenu', (event) => event.preventDefault())
     this.canvas.addEventListener('click', () => {
       if (matchMedia('(pointer: fine)').matches && document.pointerLockElement !== this.canvas) {
         void this.canvas.requestPointerLock()
@@ -78,13 +97,20 @@ export class Input {
     }
   }
 
+  /** Pass is an edge. Shoot stays down until the pointer, key, or locked mouse button lifts. */
+  takeActions(): ActionCmd {
+    const pass = this.passEdge
+    this.passEdge = false
+    return { pass, shootHeld: this.shootKey || this.shootPointer || this.shootMouse }
+  }
+
   private mark(e: Event): void {
     this.touched = true
     if (e.cancelable && e.type.startsWith('pointer')) e.preventDefault()
   }
 
   private blocked(target: EventTarget | null): boolean {
-    return target instanceof Element && !!target.closest('#controls, #tune, #hud button')
+    return target instanceof Element && !!target.closest('#controls, #tune, #quaffle, #hud button')
   }
 
   private onStickDown = (e: PointerEvent): void => {
@@ -193,11 +219,50 @@ export class Input {
   private onKeyDown = (e: KeyboardEvent): void => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC'].includes(e.code)) e.preventDefault()
+    if (e.code === 'KeyE' && !e.repeat) this.passEdge = true
+    if (e.code === 'KeyF') this.shootKey = true
     this.keys.add(e.code)
     this.touched = true
   }
 
   private onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code)
+    if (e.code === 'KeyF') this.shootKey = false
+  }
+
+  private releaseShot = (): void => {
+    this.shootKey = false
+    this.shootPointer = false
+    this.shootMouse = false
+  }
+
+  private onPassDown = (e: PointerEvent): void => {
+    this.mark(e)
+    this.passEdge = true
+    this.passEl.classList.add('is-hot')
+    window.setTimeout(() => this.passEl.classList.remove('is-hot'), 140)
+  }
+
+  private onShootDown = (e: PointerEvent): void => {
+    this.mark(e)
+    this.shootPointer = true
+    this.shootEl.classList.add('is-hot')
+    this.shootEl.setPointerCapture(e.pointerId)
+  }
+
+  private onShootUp = (e: PointerEvent): void => {
+    this.shootPointer = false
+    this.shootEl.classList.remove('is-hot')
+    if (this.shootEl.hasPointerCapture(e.pointerId)) this.shootEl.releasePointerCapture(e.pointerId)
+  }
+
+  private onMouseDown = (e: MouseEvent): void => {
+    if (document.pointerLockElement !== this.canvas) return
+    if (e.button === 0) this.shootMouse = true
+    if (e.button === 2) this.passEdge = true
+  }
+
+  private onMouseUp = (e: MouseEvent): void => {
+    if (e.button === 0) this.shootMouse = false
   }
 }

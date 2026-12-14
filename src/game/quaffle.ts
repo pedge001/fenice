@@ -1,0 +1,410 @@
+import { ARENA } from './arena.ts'
+import type { FlightCmd } from './flight.ts'
+import { FLIGHT } from './flight.ts'
+import { HOOP_MARKS, type HoopMark } from './hoop-marks.ts'
+import { clamp } from './math.ts'
+
+/** Quaffle, pass, shot, catch, and hoop numbers from the mechanics note. */
+export const QUAFFLE = {
+  radius: 0.22,
+  /** Local to the broom rig: in front of the chest, clear of the shaft. */
+  carry: { x: 0.18, y: -0.05, z: -0.62 },
+  carrySpeedDrop: 2,
+  catchRadius: 1.15,
+  catchMaxRelSpeed: 22,
+  catchNoseRad: (70 * Math.PI) / 180,
+  rebound: 0.45,
+  passSpeed: 32,
+  passCarryScale: 0.35,
+  passLeadSeconds: 0.28,
+  lobAfter: 40,
+  lobSeconds: 0.9,
+  lobPitch: 0.26,
+  shotMinHold: 0.12,
+  shotFullHold: 0.45,
+  shotBase: 24,
+  shotAdd: 16,
+  assistRad: (6 * Math.PI) / 180,
+  assistRange: 40,
+  assistBlend: 0.4,
+  goalPoints: 10,
+  /** After a goal the ball sits at center and cannot be caught. */
+  restartLock: 0.4,
+  /** After a throw, the same rider does not instantly catch it. */
+  releaseLock: 0.25,
+  restart: { x: 0, y: 8, z: 0 },
+} as const
+
+export interface Vec {
+  x: number
+  y: number
+  z: number
+}
+
+export interface QuaffleState {
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  carried: boolean
+  /** Seconds the shoot control has been held. */
+  charge: number
+  travel: number
+  /** Seconds into the pass lob. −1 when the ball is not lobbing. */
+  lob: number
+  passFlight: boolean
+  /** Seconds until a catch is allowed. */
+  lock: number
+  score: number
+  /** Seconds of the goal call still on screen. */
+  goalFlash: number
+  releaseSpeed: number
+  dirX: number
+  dirY: number
+  dirZ: number
+}
+
+export interface QuaffleInput {
+  dt: number
+  /** World position of the carry socket this frame. */
+  anchor: Vec
+  /** Camera forward. Shots and solo passes leave along this. */
+  aim: Vec
+  /** Flight nose. The catch test compares this to the incoming ball. */
+  nose: Vec
+  rider: Vec
+  riderVel: Vec
+  carrierSpeed: number
+  pass: boolean
+  shootHeld: boolean
+}
+
+export function createQuaffleState(): QuaffleState {
+  return {
+    x: QUAFFLE.restart.x,
+    y: QUAFFLE.restart.y,
+    z: QUAFFLE.restart.z,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    carried: false,
+    charge: 0,
+    travel: 0,
+    lob: -1,
+    passFlight: false,
+    lock: 0,
+    score: 0,
+    goalFlash: 0,
+    releaseSpeed: 0,
+    dirX: 0,
+    dirY: 0,
+    dirZ: -1,
+  }
+}
+
+export function length(v: Vec): number {
+  return Math.hypot(v.x, v.y, v.z)
+}
+
+export function dot(a: Vec, b: Vec): number {
+  return a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+export function sub(a: Vec, b: Vec): Vec {
+  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+}
+
+export function add(a: Vec, b: Vec): Vec {
+  return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
+}
+
+export function scale(v: Vec, k: number): Vec {
+  return { x: v.x * k, y: v.y * k, z: v.z * k }
+}
+
+export function normalize(v: Vec): Vec {
+  const len = length(v) || 1
+  return scale(v, 1 / len)
+}
+
+export function cross(a: Vec, b: Vec): Vec {
+  return {
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x,
+  }
+}
+
+export function angleBetween(a: Vec, b: Vec): number {
+  const d = clamp(dot(normalize(a), normalize(b)), -1, 1)
+  return Math.acos(d)
+}
+
+/** Where a pass would lead a teammate. Solo play has no teammate, so the pass uses the camera aim. */
+export function passLead(pos: Vec, vel: Vec, seconds = QUAFFLE.passLeadSeconds): Vec {
+  return add(pos, scale(vel, seconds))
+}
+
+export function passExitSpeed(carrierSpeed: number): number {
+  return QUAFFLE.passSpeed + QUAFFLE.passCarryScale * Math.max(0, carrierSpeed)
+}
+
+/** Charge 0 at the minimum hold, 1 at the full hold. Null if the hold is too short to shoot. */
+export function shotCharge(hold: number): number | null {
+  if (hold < QUAFFLE.shotMinHold) return null
+  return clamp((hold - QUAFFLE.shotMinHold) / (QUAFFLE.shotFullHold - QUAFFLE.shotMinHold), 0, 1)
+}
+
+export function shotExitSpeed(charge: number): number {
+  return QUAFFLE.shotBase + QUAFFLE.shotAdd * clamp(charge, 0, 1)
+}
+
+/**
+ * If a hoop center is within 6° and 40 m, move the aim 40% of the way to that center.
+ * Several hoops: the smallest angle wins.
+ */
+export function shotDirection(aim: Vec, origin: Vec, hoops: readonly HoopMark[] = HOOP_MARKS): Vec {
+  const dir = normalize(aim)
+  let best: Vec | null = null
+  let bestAng = QUAFFLE.assistRad
+  for (const hoop of hoops) {
+    const to = { x: hoop.x - origin.x, y: hoop.y - origin.y, z: hoop.z - origin.z }
+    const dist = length(to)
+    if (dist < 0.5 || dist > QUAFFLE.assistRange) continue
+    const ang = angleBetween(dir, to)
+    if (ang > bestAng) continue
+    bestAng = ang
+    best = normalize(to)
+  }
+  if (!best) return dir
+  const blend = QUAFFLE.assistBlend
+  return normalize({
+    x: dir.x * (1 - blend) + best.x * blend,
+    y: dir.y * (1 - blend) + best.y * blend,
+    z: dir.z * (1 - blend) + best.z * blend,
+  })
+}
+
+/** Active speed cap while carrying, or null when the rider is not on a capped thrust. */
+export function carrySpeedCeiling(cmd: Pick<FlightCmd, 'thrust' | 'brake' | 'boost'>, boostMeter: number): number | null {
+  if (cmd.brake > 0.05) return null
+  if (cmd.boost && boostMeter > 0.04) return FLIGHT.boostMax - QUAFFLE.carrySpeedDrop
+  if (cmd.thrust > 0.05) return FLIGHT.maxSpeed - QUAFFLE.carrySpeedDrop
+  return null
+}
+
+export function applyCarrySpeed(
+  state: { speed: number },
+  cmd: Pick<FlightCmd, 'thrust' | 'brake' | 'boost'>,
+  boostMeter: number,
+): void {
+  const cap = carrySpeedCeiling(cmd, boostMeter)
+  if (cap != null && state.speed > cap) state.speed = cap
+}
+
+/** Ball center crossing the hoop plane inside `radius − quaffle radius`, in the scoring direction. */
+export function crossesHoop(prev: Vec, next: Vec, hoop: HoopMark, ballRadius = QUAFFLE.radius): boolean {
+  const dz = next.z - prev.z
+  if (Math.abs(dz) < 1e-8) return false
+  if (Math.sign(dz) !== hoop.facing) return false
+  const t = (hoop.z - prev.z) / dz
+  if (t < 0 || t > 1) return false
+  const x = prev.x + (next.x - prev.x) * t
+  const y = prev.y + (next.y - prev.y) * t
+  return Math.hypot(x - hoop.x, y - hoop.y) <= hoop.r - ballRadius + 1e-6
+}
+
+function rotateAround(v: Vec, axis: Vec, ang: number): Vec {
+  const c = Math.cos(ang)
+  const s = Math.sin(ang)
+  const d = dot(axis, v)
+  const cr = cross(axis, v)
+  return {
+    x: v.x * c + cr.x * s + axis.x * d * (1 - c),
+    y: v.y * c + cr.y * s + axis.y * d * (1 - c),
+    z: v.z * c + cr.z * s + axis.z * d * (1 - c),
+  }
+}
+
+function pitched(dir: Vec, pitch: number): Vec {
+  const axis = cross(dir, { x: 0, y: 1, z: 0 })
+  const alen = length(axis)
+  if (alen < 1e-6) return dir
+  return normalize(rotateAround(dir, scale(axis, 1 / alen), pitch))
+}
+
+function launch(q: QuaffleState, input: QuaffleInput, kind: 'pass' | 'shot', hold: number): void {
+  let dir = normalize(input.aim)
+  let speed: number
+  if (kind === 'shot') {
+    const charge = shotCharge(hold)
+    if (charge == null) return
+    speed = shotExitSpeed(charge)
+    dir = shotDirection(dir, { x: q.x, y: q.y, z: q.z })
+  } else {
+    speed = passExitSpeed(input.carrierSpeed)
+  }
+  q.carried = false
+  q.charge = 0
+  q.travel = 0
+  q.lob = -1
+  q.passFlight = kind === 'pass'
+  q.releaseSpeed = speed
+  q.dirX = dir.x
+  q.dirY = dir.y
+  q.dirZ = dir.z
+  q.vx = dir.x * speed
+  q.vy = dir.y * speed
+  q.vz = dir.z * speed
+  q.lock = QUAFFLE.releaseLock
+}
+
+function contain(q: QuaffleState): void {
+  if (q.y < QUAFFLE.radius) {
+    q.y = QUAFFLE.radius
+    if (q.vy < 0) q.vy *= -0.25
+  }
+  if (q.y > ARENA.maxY) {
+    q.y = ARENA.maxY
+    if (q.vy > 0) q.vy = 0
+  }
+  const e = Math.hypot(q.x / ARENA.boundX, q.z / ARENA.boundZ)
+  if (e > 1) {
+    q.x /= e
+    q.z /= e
+    const nx = q.x / (ARENA.boundX * ARENA.boundX)
+    const nz = q.z / (ARENA.boundZ * ARENA.boundZ)
+    const nlen = Math.hypot(nx, nz) || 1
+    const inx = nx / nlen
+    const inz = nz / nlen
+    const outward = q.vx * inx + q.vz * inz
+    if (outward > 0) {
+      q.vx -= outward * inx
+      q.vz -= outward * inz
+    }
+  }
+}
+
+function integrate(q: QuaffleState, dt: number): void {
+  const speed = Math.hypot(q.vx, q.vy, q.vz)
+  if (q.passFlight && q.lob < 0 && q.travel >= QUAFFLE.lobAfter && speed > 0.1) q.lob = 0
+  if (q.lob >= 0) {
+    q.lob += dt
+    const u = clamp(q.lob / QUAFFLE.lobSeconds, 0, 1)
+    const dir = pitched({ x: q.dirX, y: q.dirY, z: q.dirZ }, Math.sin(Math.PI * u) * QUAFFLE.lobPitch)
+    q.vx = dir.x * q.releaseSpeed
+    q.vy = dir.y * q.releaseSpeed
+    q.vz = dir.z * q.releaseSpeed
+    if (q.lob >= QUAFFLE.lobSeconds) {
+      q.lob = -1
+      q.passFlight = false
+    }
+  }
+  q.x += q.vx * dt
+  q.y += q.vy * dt
+  q.z += q.vz * dt
+  q.travel += Math.hypot(q.vx, q.vy, q.vz) * dt
+  contain(q)
+}
+
+function award(q: QuaffleState): void {
+  q.score += QUAFFLE.goalPoints
+  q.goalFlash = 1.35
+  q.carried = false
+  q.charge = 0
+  q.passFlight = false
+  q.lob = -1
+  q.travel = 0
+  q.vx = 0
+  q.vy = 0
+  q.vz = 0
+  q.x = QUAFFLE.restart.x
+  q.y = QUAFFLE.restart.y
+  q.z = QUAFFLE.restart.z
+  q.lock = QUAFFLE.restartLock
+}
+
+function closestOnSegment(a: Vec, b: Vec, p: Vec): { point: Vec; dist: number } {
+  const ab = sub(b, a)
+  const len2 = dot(ab, ab)
+  let t = 0
+  if (len2 > 1e-12) t = clamp(dot(sub(p, a), ab) / len2, 0, 1)
+  const point = add(a, scale(ab, t))
+  return { point, dist: length(sub(p, point)) }
+}
+
+function tryCatch(q: QuaffleState, prev: Vec, input: QuaffleInput): void {
+  if (q.lock > 0) return
+  const next = { x: q.x, y: q.y, z: q.z }
+  const approach = closestOnSegment(prev, next, input.rider)
+  if (approach.dist > QUAFFLE.catchRadius) return
+  const vel = { x: q.vx, y: q.vy, z: q.vz }
+  const relSpeed = length(sub(vel, input.riderVel))
+  let incoming = sub(input.riderVel, vel)
+  if (length(incoming) < 0.05) incoming = input.nose
+  incoming = normalize(incoming)
+  const noseAngle = angleBetween(input.nose, incoming)
+  if (relSpeed < QUAFFLE.catchMaxRelSpeed && noseAngle <= QUAFFLE.catchNoseRad + 1e-6) {
+    q.carried = true
+    q.passFlight = false
+    q.lob = -1
+    q.charge = 0
+    q.vx = 0
+    q.vy = 0
+    q.vz = 0
+    return
+  }
+  let n = sub(approach.point, input.rider)
+  if (length(n) < 1e-4) n = { x: incoming.x, y: incoming.y, z: incoming.z }
+  n = normalize(n)
+  const vn = dot(vel, n)
+  if (vn < 0) {
+    const bounce = (1 + QUAFFLE.rebound) * vn
+    q.vx -= n.x * bounce
+    q.vy -= n.y * bounce
+    q.vz -= n.z * bounce
+  }
+  const away = sub(next, input.rider)
+  const dist = length(away)
+  if (dist < QUAFFLE.catchRadius && dist > 1e-4) {
+    const k = QUAFFLE.catchRadius / dist
+    q.x = input.rider.x + away.x * k
+    q.y = input.rider.y + away.y * k
+    q.z = input.rider.z + away.z * k
+  }
+}
+
+/** One quaffle step. Mutates `q`. Scoring and catching do not use WebGL. */
+export function stepQuaffle(q: QuaffleState, input: QuaffleInput): void {
+  const prev = { x: q.x, y: q.y, z: q.z }
+  q.lock = Math.max(0, q.lock - input.dt)
+  q.goalFlash = Math.max(0, q.goalFlash - input.dt)
+
+  if (q.carried) {
+    q.x = input.anchor.x
+    q.y = input.anchor.y
+    q.z = input.anchor.z
+    q.vx = input.riderVel.x
+    q.vy = input.riderVel.y
+    q.vz = input.riderVel.z
+    if (input.pass) launch(q, input, 'pass', 0)
+    else if (input.shootHeld) q.charge += input.dt
+    else if (q.charge > 0) {
+      const hold = q.charge
+      q.charge = 0
+      launch(q, input, 'shot', hold)
+    }
+  }
+
+  if (!q.carried) integrate(q, input.dt)
+
+  for (const hoop of HOOP_MARKS) {
+    if (crossesHoop(prev, q, hoop)) {
+      award(q)
+      return
+    }
+  }
+  if (!q.carried) tryCatch(q, prev, input)
+}
