@@ -1,6 +1,6 @@
 # Fenice
 
-First-person broom flight over an open stadium, with a quaffle you can carry, pass, and shoot. Six hoops score 10 points each. Still one player. The sport is original. The palette is phoenix fire-gold, ember, and sky indigo.
+First-person broom flight over an open stadium, with a quaffle you can carry, pass, and shoot. Six hoops score 10 points each. A teammate flies with you. Passing them the quaffle switches you onto their broom. The sport is original. The palette is phoenix fire-gold, ember, and sky indigo.
 
 ## Run locally
 
@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model and the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop).
+checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), and the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s).
 
 ## Fly
 
@@ -43,7 +43,7 @@ The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Dr
 | Altitude | Left pad, up and down | Space climbs, Ctrl or C descends |
 | Boost | Boost button | Shift |
 | Shoot | Shoot button, hold then release | Hold F, or hold the left mouse button while looking. Charge grows from 0.12 s to 0.45 s |
-| Pass | Pass button | E, or right click while looking |
+| Pass | Pass button. It goes to your teammate, and you switch onto their broom when they catch it | E, or right click. Same switch |
 
 `?tune=1` opens a flight tuner (speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). Without that flag the built-in defaults are used. Add `?touch=1` to force the on-screen controls.
 
@@ -78,13 +78,13 @@ One Node service. Do not set a custom install that skips dev-time packages: the 
 
 ## Quaffle
 
-The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and 40 m, the aim eases 40% of the way to the center. A pass leaves faster and, after 40 m, lobs. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is 10, then the ball returns to center for a moment. `?tune=1` still tunes flight only.
+The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and 40 m, the aim eases 40% of the way to the center. A pass is aimed at your teammate, not at the crosshair. It leaves faster and, after 40 m, lobs. When it reaches them they hold it, and the view eases onto their broom over a fraction of a second. Your inputs follow. Passing again switches you back. A shot, or a pass that misses, leaves you on the broom you have. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is 10, then the ball returns to center for a moment. `?tune=1` still tunes flight only.
 
 The hoop posts and the quaffle are glTF meshes with CC0 PBR maps. See `ASSETS.md`.
 
 ## Later
 
-Switching the followed rider, heavy balls that can strike you, an ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap. The flight model stays in `src/game/flight.ts`.
+Heavy balls that can strike you, an ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap. The flight model stays in `src/game/flight.ts`.
 
 ## Licenses
 

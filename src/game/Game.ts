@@ -14,8 +14,20 @@ import {
   WebGLRenderer,
 } from 'three'
 import { BROOM_AXIS } from './broom-axis'
-import { FLIGHT, createFlightState, flightForward, flightRight, rigAngles, stepFlight, type FlightState } from './flight'
-import { applyCarrySpeed, createQuaffleState, QUAFFLE, stepQuaffle, type QuaffleState } from './quaffle'
+import { FLIGHT, createFlightState, flightForward, rigAngles, stepFlight, type FlightCmd, type FlightState } from './flight'
+import { applyCarrySpeed, createQuaffleState, QUAFFLE, type QuaffleState } from './quaffle'
+import {
+  createSeatFollow,
+  createTeammateState,
+  flyerVelocity,
+  idleCommand,
+  mixPose,
+  otherFlyer,
+  POSSESSION,
+  stepPossession,
+  type RiderBody,
+  type ViewPose,
+} from './possession'
 import { Input } from './input'
 import { Wind } from './audio'
 import { createPipeline, type Pipeline } from './render/pipeline'
@@ -54,10 +66,12 @@ export class Game {
   private readonly scene = new Scene()
   private readonly camera: PerspectiveCamera
   private readonly input: Input
-  private readonly state: FlightState = createFlightState()
+  private readonly flyers: [FlightState, FlightState] = [createFlightState(), createFlightState()]
+  private readonly seats = createSeatFollow()
   private readonly wind = new Wind()
   private readonly pipeline: Pipeline
   private readonly rig = new Object3D()
+  private readonly mateRig = new Object3D()
   private readonly sun: DirectionalLight
   private readonly sunTarget = new Object3D()
   private readonly trails: Trails
@@ -75,6 +89,9 @@ export class Game {
   private readonly carryLocal = new Vector3()
   private readonly carryWorld = new Vector3()
   private readonly aim = new Vector3()
+  private readonly blendFrom: ViewPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }
+  private blendArmed = false
+  private shotHold = false
   private samples: number[] = []
   private presented = false
   private running = false
@@ -93,6 +110,7 @@ export class Game {
     shoot: HTMLElement,
     private readonly onFrame: (info: FrameInfo) => void,
   ) {
+    this.flyers[1] = createTeammateState(this.flyers[0])
     this.tier = detectTier()
     const quality = profileFor(this.tier)
     this.shot = shotMode()
@@ -157,6 +175,11 @@ export class Game {
     this.rig.add(createBroom(quality))
     this.rig.add(this.camera)
     this.scene.add(this.rig)
+    const mateBroom = createBroom(quality)
+    mateBroom.name = 'teammate'
+    this.mateRig.name = 'teammate-rig'
+    this.mateRig.add(mateBroom)
+    this.scene.add(this.mateRig)
     this.trails = new Trails(this.scene, this.camera, quality)
     this.pipeline = createPipeline(this.renderer, this.scene, this.camera, quality)
     this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot)
@@ -207,29 +230,43 @@ export class Game {
       console.error('frame', err)
     }
     if (this.running) this.raf = requestAnimationFrame(this.frame)
-    if (this.shot) window.__fenicePlace = (pose) => this.placeForShot(pose)
+    if (this.shot) {
+      window.__fenicePlace = (pose) => this.placeForShot(pose)
+      window.__fenicePlayPass = () => this.playPassForShot()
+    }
   }
 
   /** Used by `?shot=1` captures. It does not change a normal visit. */
   private placeForShot(pose: {
-    x: number
-    y: number
-    z: number
-    yaw: number
+    x?: number
+    y?: number
+    z?: number
+    yaw?: number
     pitch?: number
     speed?: number
     carried?: boolean
+    reset?: boolean
+    hold?: boolean
+    seat?: number
     ball?: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number }
   }): void {
-    this.state.x = pose.x
-    this.state.y = pose.y
-    this.state.z = pose.z
-    this.state.yaw = pose.yaw
-    this.state.pitch = pose.pitch ?? 0.06
-    this.state.speed = pose.speed ?? 16
-    this.state.vy = 0
-    this.state.slip = 0
-    this.state.roll = 0
+    const lead = this.flyers[0]
+    if (pose.reset) Object.assign(lead, createFlightState())
+    if (pose.x !== undefined) lead.x = pose.x
+    if (pose.y !== undefined) lead.y = pose.y
+    if (pose.z !== undefined) lead.z = pose.z
+    if (pose.yaw !== undefined) lead.yaw = pose.yaw
+    if (pose.pitch !== undefined) lead.pitch = pose.pitch
+    if (pose.speed !== undefined) lead.speed = pose.speed
+    lead.vy = 0
+    lead.slip = 0
+    lead.roll = 0
+    Object.assign(this.flyers[1], createTeammateState(lead))
+    this.seats.seat = pose.seat ?? 0
+    this.seats.blend = 0
+    this.seats.passTo = -1
+    this.seats.passTime = 0
+    this.blendArmed = false
     const ball = this.quaffle
     ball.charge = 0
     ball.passFlight = false
@@ -240,17 +277,34 @@ export class Game {
       ball.vx = 0
       ball.vy = 0
       ball.vz = 0
-      return
+      this.seats.carrier = this.seats.seat
+    } else {
+      ball.carried = false
+      this.seats.carrier = -1
+      if (pose.ball) {
+        ball.x = pose.ball.x
+        ball.y = pose.ball.y
+        ball.z = pose.ball.z
+        ball.vx = pose.ball.vx ?? 0
+        ball.vy = pose.ball.vy ?? 0
+        ball.vz = pose.ball.vz ?? 0
+        ball.lock = 0.35
+      }
     }
-    ball.carried = false
-    if (!pose.ball) return
-    ball.x = pose.ball.x
-    ball.y = pose.ball.y
-    ball.z = pose.ball.z
-    ball.vx = pose.ball.vx ?? 0
-    ball.vy = pose.ball.vy ?? 0
-    ball.vz = pose.ball.vz ?? 0
-    ball.lock = 0.35
+    if (pose.hold !== false) this.shotHold = true
+  }
+
+  /** Steps a pass until the seat swaps, then lets the camera blend finish. Shot captures only. */
+  private playPassForShot(): { seat: number; carrier: number; carried: boolean } {
+    const idle = idleCommand()
+    this.shotHold = false
+    for (let i = 0; i < 240; i++) {
+      const swapped = this.stepWorld(0.016, idle, { pass: i === 0, shootHeld: false })
+      if (swapped && this.quaffle.carried) break
+    }
+    for (let i = 0; i < 24; i++) this.stepWorld(0.016, idle, { pass: false, shootHeld: false })
+    this.shotHold = true
+    return { seat: this.seats.seat, carrier: this.seats.carrier, carried: this.quaffle.carried }
   }
 
   private tick(now: number): void {
@@ -258,54 +312,63 @@ export class Game {
     this.last = now
     this.elapsed += dt
     simTime.value = 14 + this.elapsed
+    if (this.shotHold) {
+      this.decayShake(dt)
+      this.poseRigs()
+      this.placeCamera(this.seats.seat)
+      this.applyBlend()
+      this.syncQuaffle()
+      this.present(dt, false)
+      return
+    }
     const cmd = this.input.frame()
     const actions = this.input.takeActions()
     if (this.input.touched) this.wind.unlock()
-    const boostBefore = this.state.boost
-    if (this.quaffle.carried) applyCarrySpeed(this.state, cmd, boostBefore)
-    stepFlight(this.state, cmd, dt)
-    if (this.quaffle.carried) applyCarrySpeed(this.state, cmd, boostBefore)
-    const boosting = cmd.boost && this.state.boost > 0.03
-    this.pose(dt, boosting)
-    this.stepBall(dt, actions)
-    this.light()
-    const air = Math.hypot(this.state.speed, this.state.slip)
-    const kick = boosting ? 1 : Math.max(0, (air - 24) / 34)
-    this.pipeline.setKick(this.reduced ? kick * 0.25 : kick)
-    this.pipeline.render()
-    this.wind.apply(air, boosting)
-    this.onFrame({
-      boost: this.state.boost,
-      speed: air,
-      stall: this.state.stall,
-      reset: this.state.reset / FLIGHT.resetSeconds,
-      tier: this.tier,
-      boosting,
-      yaw: this.state.yaw,
-      pitch: this.state.pitch,
-      roll: this.state.roll,
-      score: this.quaffle.score,
-      charge: this.quaffle.carried ? Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold) : 0,
-      carried: this.quaffle.carried,
-      goal: this.quaffle.goalFlash,
+    this.stepWorld(dt, cmd, actions)
+    const seat = this.seatState()
+    this.present(dt, cmd.boost && seat.boost > 0.03)
+  }
+
+  private stepWorld(dt: number, cmd: FlightCmd, actions: { pass: boolean; shootHeld: boolean }): boolean {
+    const seatBefore = this.seats.seat
+    for (let i = 0; i < 2; i++) {
+      const flyerCmd = i === seatBefore ? cmd : idleCommand()
+      const carrying = this.quaffle.carried && this.seats.carrier === i
+      const boostBefore = this.flyers[i].boost
+      if (carrying) applyCarrySpeed(this.flyers[i], flyerCmd, boostBefore)
+      stepFlight(this.flyers[i], flyerCmd, dt)
+      if (carrying) applyCarrySpeed(this.flyers[i], flyerCmd, boostBefore)
+    }
+    this.poseRigs()
+    this.decayShake(dt)
+    this.placeCamera(seatBefore)
+    this.camera.getWorldDirection(this.aim)
+    const aim = { x: this.aim.x, y: this.aim.y, z: this.aim.z }
+    const swapped = stepPossession(this.seats, this.quaffle, {
+      dt,
+      pass: actions.pass,
+      shootHeld: actions.shootHeld,
+      flyers: [this.riderBody(0, aim), this.riderBody(1, aim)],
     })
-    this.adapt(dt)
-    window.__fenice = {
-      ready: true,
-      tier: this.tier,
-      score: this.quaffle.score,
-      carried: this.quaffle.carried,
-      x: this.state.x,
-      y: this.state.y,
-      z: this.state.z,
-      yaw: this.state.yaw,
-      speed: this.state.speed,
+    if (swapped) {
+      this.camera.getWorldPosition(this.forward)
+      const old = this.flyers[seatBefore]
+      this.blendFrom.x = this.forward.x
+      this.blendFrom.y = this.forward.y
+      this.blendFrom.z = this.forward.z
+      this.blendFrom.yaw = old.yaw
+      this.blendFrom.pitch = old.pitch
+      this.blendArmed = true
     }
-    if (!this.presented) {
-      this.presented = true
-      this.resolveReady?.()
-      this.resolveReady = null
-    }
+    this.placeCamera(this.seats.seat)
+    this.applyBlend()
+    this.syncQuaffle()
+    return swapped
+  }
+
+  private decayShake(dt: number): void {
+    const state = this.seatState()
+    this.shake = Math.max(this.shake * Math.exp(-3.5 * dt), state.scrape)
   }
 
   private loadMatch(): Promise<void> {
@@ -317,60 +380,86 @@ export class Game {
     })
   }
 
-  private stepBall(dt: number, actions: { pass: boolean; shootHeld: boolean }): void {
-    const s = this.state
-    this.rig.updateMatrixWorld(true)
-    this.carryWorld.copy(this.carryLocal)
-    this.rig.localToWorld(this.carryWorld)
-    this.camera.getWorldDirection(this.aim)
-    const nose = flightForward(s)
-    const right = flightRight(s)
-    stepQuaffle(this.quaffle, {
-      dt,
-      anchor: { x: this.carryWorld.x, y: this.carryWorld.y, z: this.carryWorld.z },
-      aim: { x: this.aim.x, y: this.aim.y, z: this.aim.z },
-      nose,
-      rider: { x: s.x, y: s.y, z: s.z },
-      riderVel: {
-        x: nose.x * s.speed + right.x * s.slip,
-        y: nose.y * s.speed + s.vy,
-        z: nose.z * s.speed + right.z * s.slip,
-      },
-      carrierSpeed: s.speed,
-      pass: actions.pass,
-      shootHeld: actions.shootHeld,
-    })
-    const mesh = this.quaffleMesh
-    if (!mesh) return
-    if (this.quaffle.carried) {
-      this.rig.attach(mesh)
-      mesh.position.set(QUAFFLE.carry.x, QUAFFLE.carry.y, QUAFFLE.carry.z)
-      mesh.rotation.set(0, 0, 0)
-    } else {
-      this.scene.attach(mesh)
-      mesh.position.set(this.quaffle.x, this.quaffle.y, this.quaffle.z)
-      mesh.rotation.set(this.quaffle.travel * 1.4, this.quaffle.travel * 0.6, 0)
+  private seatState(): FlightState {
+    return this.flyers[this.seats.seat]
+  }
+
+  private rigFor(index: number): Object3D {
+    return index === 0 ? this.rig : this.mateRig
+  }
+
+  private poseRigs(): void {
+    for (let i = 0; i < 2; i++) {
+      const rig = this.rigFor(i)
+      const state = this.flyers[i]
+      rig.position.set(state.x, state.y, state.z)
+      const angles = rigAngles(state)
+      rig.rotation.order = 'YXZ'
+      rig.rotation.x = angles.x
+      rig.rotation.y = angles.y
+      rig.rotation.z = angles.z
+      rig.updateMatrixWorld(true)
     }
   }
 
-  private pose(dt: number, boosting: boolean): void {
-    const s = this.state
-    this.rig.position.set(s.x, s.y, s.z)
-    const rig = rigAngles(s)
-    this.rig.rotation.order = 'YXZ'
-    this.rig.rotation.x = rig.x
-    this.rig.rotation.y = rig.y
-    this.rig.rotation.z = rig.z
-    const amp = FLIGHT.sway * (0.65 + Math.min(1, Math.abs(s.speed) / 40))
+  private riderBody(index: number, aim: { x: number; y: number; z: number }): RiderBody {
+    const state = this.flyers[index]
+    const rig = this.rigFor(index)
+    this.carryWorld.copy(this.carryLocal)
+    rig.localToWorld(this.carryWorld)
+    return {
+      pos: { x: state.x, y: state.y, z: state.z },
+      vel: flyerVelocity(state),
+      nose: flightForward(state),
+      anchor: { x: this.carryWorld.x, y: this.carryWorld.y, z: this.carryWorld.z },
+      aim: { x: aim.x, y: aim.y, z: aim.z },
+      speed: state.speed,
+    }
+  }
+
+  private placeCamera(index: number): void {
+    const state = this.flyers[index]
+    const rig = this.rigFor(index)
+    rig.attach(this.camera)
+    const amp = FLIGHT.sway * (0.65 + Math.min(1, Math.abs(state.speed) / 40))
     const bob = this.reduced ? 0 : Math.sin(this.elapsed * 1.7) * amp
     const side = this.reduced ? 0 : Math.sin(this.elapsed * 0.85) * amp * 0.45
-    this.shake = Math.max(this.shake * Math.exp(-3.5 * dt), s.scrape)
     const jx = this.reduced ? 0 : (Math.random() - 0.5) * this.shake * 0.05
     const cam = BROOM_AXIS.camera
     this.camera.position.set(cam.x + jx + side, cam.y + bob, cam.z)
+    this.camera.rotation.order = 'YXZ'
     this.camera.rotation.x = BROOM_AXIS.cameraPitch
-    this.rig.updateMatrixWorld(true)
-    const targetFov = FLIGHT.fov + (boosting ? FLIGHT.fovBoost : Math.min(4, Math.abs(s.speed) / 16))
+    this.camera.rotation.y = 0
+    this.camera.rotation.z = 0
+    rig.updateMatrixWorld(true)
+  }
+
+  private applyBlend(): void {
+    if (!this.blendArmed || this.seats.blend <= 0) {
+      if (this.seats.blend <= 0) this.blendArmed = false
+      return
+    }
+    const state = this.seatState()
+    this.camera.updateMatrixWorld(true)
+    this.camera.getWorldPosition(this.aim)
+    const t = 1 - this.seats.blend / POSSESSION.blendSeconds
+    const mixed = mixPose(
+      this.blendFrom,
+      { x: this.aim.x, y: this.aim.y, z: this.aim.z, yaw: state.yaw, pitch: state.pitch },
+      t,
+    )
+    this.scene.attach(this.camera)
+    this.camera.position.set(mixed.x, mixed.y, mixed.z)
+    this.camera.rotation.order = 'YXZ'
+    this.camera.rotation.x = mixed.pitch + BROOM_AXIS.cameraPitch
+    this.camera.rotation.y = -mixed.yaw
+    this.camera.rotation.z = 0
+    this.camera.updateMatrixWorld(true)
+  }
+
+  private finishCamera(dt: number, boosting: boolean): void {
+    const state = this.seatState()
+    const targetFov = FLIGHT.fov + (boosting ? FLIGHT.fovBoost : Math.min(4, Math.abs(state.speed) / 16))
     this.fov = damp(this.fov, this.reduced ? FLIGHT.fov : targetFov, 4, dt)
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov
@@ -378,15 +467,80 @@ export class Game {
     }
     simCamera.value.copy(this.camera.position)
     this.camera.getWorldPosition(simCamera.value)
-    const fwd = flightForward(s)
+    const fwd = flightForward(state)
     this.forward.set(fwd.x, fwd.y, fwd.z)
     this.tip.set(BROOM_AXIS.bristle.x, BROOM_AXIS.bristle.y, BROOM_AXIS.bristle.z)
-    this.rig.localToWorld(this.tip)
-    this.trails.update(dt, this.tip, this.forward, Math.abs(s.speed), boosting)
+    this.rigFor(this.seats.seat).localToWorld(this.tip)
+    this.trails.update(dt, this.tip, this.forward, Math.abs(state.speed), boosting)
+  }
+
+  private syncQuaffle(): void {
+    const mesh = this.quaffleMesh
+    if (!mesh) return
+    if (this.quaffle.carried && this.seats.carrier >= 0) {
+      this.rigFor(this.seats.carrier).attach(mesh)
+      mesh.position.set(QUAFFLE.carry.x, QUAFFLE.carry.y, QUAFFLE.carry.z)
+      mesh.rotation.set(0, 0, 0)
+      return
+    }
+    this.scene.attach(mesh)
+    mesh.position.set(this.quaffle.x, this.quaffle.y, this.quaffle.z)
+    mesh.rotation.set(this.quaffle.travel * 1.4, this.quaffle.travel * 0.6, 0)
+  }
+
+  private present(dt: number, boosting: boolean): void {
+    this.finishCamera(dt, boosting)
+    this.light()
+    const state = this.seatState()
+    const air = Math.hypot(state.speed, state.slip)
+    const kick = boosting ? 1 : Math.max(0, (air - 24) / 34)
+    this.pipeline.setKick(this.reduced ? kick * 0.25 : kick)
+    this.pipeline.render()
+    this.wind.apply(air, boosting)
+    this.onFrame({
+      boost: state.boost,
+      speed: air,
+      stall: state.stall,
+      reset: state.reset / FLIGHT.resetSeconds,
+      tier: this.tier,
+      boosting,
+      yaw: state.yaw,
+      pitch: state.pitch,
+      roll: state.roll,
+      score: this.quaffle.score,
+      charge: this.quaffle.carried ? Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold) : 0,
+      carried: this.quaffle.carried,
+      goal: this.quaffle.goalFlash,
+    })
+    this.adapt(dt)
+    const mate = this.flyers[otherFlyer(this.seats.seat)]
+    window.__fenice = {
+      ready: true,
+      tier: this.tier,
+      score: this.quaffle.score,
+      carried: this.quaffle.carried,
+      x: state.x,
+      y: state.y,
+      z: state.z,
+      yaw: state.yaw,
+      speed: state.speed,
+      seat: this.seats.seat,
+      carrier: this.seats.carrier,
+      blend: this.seats.blend,
+      mateX: mate.x,
+      mateY: mate.y,
+      mateZ: mate.z,
+    }
+    if (!this.presented) {
+      this.presented = true
+      this.resolveReady?.()
+      this.resolveReady = null
+    }
   }
 
   private light(): void {
-    this.sunTarget.position.set(this.state.x, 0, this.state.z)
+    const state = this.seatState()
+    this.sunTarget.position.set(state.x, 0, state.z)
     this.sun.position.copy(this.sunTarget.position).addScaledVector(SUN_DIR, 110)
     this.sun.target.updateMatrixWorld()
   }
