@@ -3,14 +3,15 @@ import '@fontsource/cinzel/600.css'
 import './styles.css'
 import { registerSW } from 'virtual:pwa-register'
 import { Game } from './game/Game'
+import { mountTune } from './game/tune'
 
 registerSW({ immediate: true })
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')
 const stick = document.querySelector<HTMLElement>('#stick')
 const stickThumb = document.querySelector<HTMLElement>('#stick-thumb')
-const lever = document.querySelector<HTMLElement>('#lever')
-const leverThumb = document.querySelector<HTMLElement>('#lever-thumb')
+const thrust = document.querySelector<HTMLElement>('#thrust')
+const brake = document.querySelector<HTMLElement>('#brake')
 const boost = document.querySelector<HTMLElement>('#boost')
 const loading = document.querySelector<HTMLElement>('#loading')
 const bar = document.querySelector<HTMLElement>('#load-bar')
@@ -22,7 +23,7 @@ const veil = document.querySelector<HTMLElement>('#reset-veil')
 const hint = document.querySelector<HTMLElement>('#hint')
 const sound = document.querySelector<HTMLButtonElement>('#sound')
 
-if (!canvas || !stick || !stickThumb || !lever || !leverThumb || !boost || !loading || !bar || !status) {
+if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !loading || !bar || !status) {
   throw new Error('Fenice markup missing')
 }
 
@@ -32,7 +33,13 @@ const touchUi =
   matchMedia('(pointer: coarse)').matches ||
   matchMedia('(hover: none)').matches
 document.body.classList.toggle('touch-ui', touchUi)
+if (hint) {
+  hint.textContent = touchUi
+    ? 'Drag to look · Lift pad · Thrust, Brake, Boost'
+    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost'
+}
 if (params.has('shot')) hint?.classList.add('is-gone')
+const tune = mountTune()
 
 function setProgress(n: number, label: string): void {
   if (!bar || !loading || !status) return
@@ -45,12 +52,13 @@ function setProgress(n: number, label: string): void {
 setProgress(0.12, 'Binding the broom')
 
 const started = performance.now()
-const game = new Game(canvas, stick, stickThumb, lever, leverThumb, boost, (info) => {
+const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, (info) => {
   if (speedNum) speedNum.textContent = String(Math.round(info.speed))
   if (boostFill) boostFill.style.transform = `scaleY(${Math.max(0.04, info.boost)})`
   if (stall) stall.style.opacity = info.stall > 0.25 ? String(info.stall) : '0'
   if (veil) veil.style.opacity = info.reset > 0 ? String(Math.min(1, info.reset * 1.4)) : '0'
   if (boost) boost.classList.toggle('is-hot', info.boosting)
+  tune?.stats(info)
 })
 
 sound?.addEventListener('click', () => {

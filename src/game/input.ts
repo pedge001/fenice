@@ -1,20 +1,18 @@
-import type { FlightCmd } from './flight'
+import { FLIGHT, axesFromKeys, lookPitchDelta, type FlightCmd } from './flight'
 import { clamp } from './math'
 
-const LOOK_YAW = 0.00215
-const LOOK_PITCH = 0.0016
 const STICK_R = 58
 
 export class Input {
   private readonly keys = new Set<string>()
   private stickX = 0
   private stickY = 0
-  private lever: number | null = null
   private boostHeld = false
+  private thrustHeld = false
+  private brakeHeld = false
   private lookYaw = 0
   private lookPitch = 0
   private stickId: number | null = null
-  private leverId: number | null = null
   private lookId: number | null = null
   private originX = 0
   private originY = 0
@@ -24,18 +22,20 @@ export class Input {
     private readonly canvas: HTMLCanvasElement,
     private readonly stick: HTMLElement,
     private readonly stickThumb: HTMLElement,
-    private readonly leverEl: HTMLElement,
-    private readonly leverThumb: HTMLElement,
+    private readonly thrustEl: HTMLElement,
+    private readonly brakeEl: HTMLElement,
     private readonly boostEl: HTMLElement,
   ) {
     this.stick.addEventListener('pointerdown', this.onStickDown)
     this.stick.addEventListener('pointermove', this.onStickMove)
     this.stick.addEventListener('pointerup', this.onStickUp)
     this.stick.addEventListener('pointercancel', this.onStickUp)
-    this.leverEl.addEventListener('pointerdown', this.onLeverDown)
-    this.leverEl.addEventListener('pointermove', this.onLeverMove)
-    this.leverEl.addEventListener('pointerup', this.onLeverUp)
-    this.leverEl.addEventListener('pointercancel', this.onLeverUp)
+    this.thrustEl.addEventListener('pointerdown', this.onThrustDown)
+    this.thrustEl.addEventListener('pointerup', this.onThrustUp)
+    this.thrustEl.addEventListener('pointercancel', this.onThrustUp)
+    this.brakeEl.addEventListener('pointerdown', this.onBrakeDown)
+    this.brakeEl.addEventListener('pointerup', this.onBrakeUp)
+    this.brakeEl.addEventListener('pointercancel', this.onBrakeUp)
     this.boostEl.addEventListener('pointerdown', this.onBoostDown)
     this.boostEl.addEventListener('pointerup', this.onBoostUp)
     this.boostEl.addEventListener('pointercancel', this.onBoostUp)
@@ -53,27 +53,27 @@ export class Input {
   }
 
   frame(): FlightCmd {
-    const yawKey =
-      (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? -1 : 0) +
-      (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0)
-    const pitchKey = (this.keys.has('ArrowUp') ? 1 : 0) + (this.keys.has('ArrowDown') ? -1 : 0)
-    const nudge = (this.keys.has('KeyW') ? 1 : 0) + (this.keys.has('KeyS') ? -1 : 0)
+    const axes = axesFromKeys(this.keys)
+    const thrust = axes.thrust || this.thrustHeld ? 1 : 0
+    const brake = axes.brake || this.brakeHeld ? 1 : 0
+    const strafe = axes.strafe + this.stickX
+    const lift = axes.lift + this.stickY
+    const yaw = axes.yaw
+    const pitch = axes.pitch
     const lookYaw = this.lookYaw
     const lookPitch = this.lookPitch
     this.lookYaw = 0
     this.lookPitch = 0
-    const boost =
-      this.boostHeld ||
-      this.keys.has('ShiftLeft') ||
-      this.keys.has('ShiftRight') ||
-      this.keys.has('Space')
+    const boost = this.boostHeld || axes.boost
     return {
-      stickX: clamp(this.stickX + yawKey, -1, 1),
-      stickY: clamp(this.stickY + pitchKey, -1, 1),
       lookYaw,
       lookPitch,
-      lever: this.lever,
-      throttleNudge: nudge,
+      yaw,
+      pitch,
+      thrust,
+      brake,
+      strafe: clamp(strafe, -1, 1),
+      lift: clamp(lift, -1, 1),
       boost,
     }
   }
@@ -81,6 +81,10 @@ export class Input {
   private mark(e: Event): void {
     this.touched = true
     if (e.cancelable && e.type.startsWith('pointer')) e.preventDefault()
+  }
+
+  private blocked(target: EventTarget | null): boolean {
+    return target instanceof Element && !!target.closest('#controls, #tune, #hud button')
   }
 
   private onStickDown = (e: PointerEvent): void => {
@@ -118,28 +122,30 @@ export class Input {
     this.stickThumb.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`
   }
 
-  private onLeverDown = (e: PointerEvent): void => {
+  private onThrustDown = (e: PointerEvent): void => {
     this.mark(e)
-    this.leverId = e.pointerId
-    this.leverEl.setPointerCapture(e.pointerId)
-    this.applyLever(e.clientY)
+    this.thrustHeld = true
+    this.thrustEl.classList.add('is-hot')
+    this.thrustEl.setPointerCapture(e.pointerId)
   }
 
-  private onLeverMove = (e: PointerEvent): void => {
-    if (e.pointerId !== this.leverId) return
-    this.applyLever(e.clientY)
+  private onThrustUp = (e: PointerEvent): void => {
+    this.thrustHeld = false
+    this.thrustEl.classList.remove('is-hot')
+    if (this.thrustEl.hasPointerCapture(e.pointerId)) this.thrustEl.releasePointerCapture(e.pointerId)
   }
 
-  private onLeverUp = (e: PointerEvent): void => {
-    if (e.pointerId !== this.leverId) return
-    this.leverId = null
+  private onBrakeDown = (e: PointerEvent): void => {
+    this.mark(e)
+    this.brakeHeld = true
+    this.brakeEl.classList.add('is-hot')
+    this.brakeEl.setPointerCapture(e.pointerId)
   }
 
-  private applyLever(clientY: number): void {
-    const rect = this.leverEl.getBoundingClientRect()
-    const t = clamp(1 - (clientY - rect.top) / rect.height, 0, 1)
-    this.lever = t
-    this.leverThumb.style.top = `${(1 - t) * 100}%`
+  private onBrakeUp = (e: PointerEvent): void => {
+    this.brakeHeld = false
+    this.brakeEl.classList.remove('is-hot')
+    if (this.brakeEl.hasPointerCapture(e.pointerId)) this.brakeEl.releasePointerCapture(e.pointerId)
   }
 
   private onBoostDown = (e: PointerEvent): void => {
@@ -155,9 +161,16 @@ export class Input {
     if (this.boostEl.hasPointerCapture(e.pointerId)) this.boostEl.releasePointerCapture(e.pointerId)
   }
 
+  private addLook(dx: number, dy: number, pointerType: string): void {
+    const sens = FLIGHT.lookSens * (pointerType === 'touch' ? FLIGHT.touchScale : 1)
+    this.lookYaw += dx * sens
+    this.lookPitch += lookPitchDelta(dy, FLIGHT.invertY, sens)
+    this.touched = true
+  }
+
   private onLookDown = (e: PointerEvent): void => {
     if (e.button !== 0) return
-    if ((e.target as HTMLElement).closest('#controls, #hud button')) return
+    if (this.blocked(e.target)) return
     if (document.pointerLockElement === this.canvas) return
     this.lookId = e.pointerId
     this.touched = true
@@ -165,8 +178,7 @@ export class Input {
 
   private onLookMove = (e: PointerEvent): void => {
     if (e.pointerId !== this.lookId || document.pointerLockElement === this.canvas) return
-    this.lookYaw += e.movementX * LOOK_YAW
-    this.lookPitch += -e.movementY * LOOK_PITCH
+    this.addLook(e.movementX, e.movementY, e.pointerType)
   }
 
   private onLookUp = (e: PointerEvent): void => {
@@ -175,13 +187,12 @@ export class Input {
 
   private onMouseLook = (e: MouseEvent): void => {
     if (document.pointerLockElement !== this.canvas) return
-    this.lookYaw += e.movementX * LOOK_YAW
-    this.lookPitch += -e.movementY * LOOK_PITCH
-    this.touched = true
+    this.addLook(e.movementX, e.movementY, 'mouse')
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC'].includes(e.code)) e.preventDefault()
     this.keys.add(e.code)
     this.touched = true
   }
