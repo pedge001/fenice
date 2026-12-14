@@ -17,6 +17,7 @@ import { Input } from './input'
 import { Wind } from './audio'
 import { createPipeline, type Pipeline } from './render/pipeline'
 import { detectTier, profileFor, shotMode, type Tier } from './quality'
+import { cc0Ready } from './world/assets'
 import { createBroom } from './world/broom'
 import { createHoops } from './world/hoops'
 import { createPitch } from './world/pitch'
@@ -24,7 +25,7 @@ import { createSky } from './world/sky'
 import { createStadium } from './world/stadium'
 import { createLake, createMountains, createTerrain } from './world/terrain'
 import { createTrees } from './world/trees'
-import { SUN_DIR, simCamera, simTime } from './world/uniforms'
+import { SUN_DIR, VIEW_LAYER, simCamera, simTime } from './world/uniforms'
 import { Trails } from './fx/trails'
 import { damp } from './math'
 
@@ -87,21 +88,24 @@ export class Game {
     })
     this.renderer.outputColorSpace = SRGBColorSpace
     this.renderer.toneMapping = ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.08
+    this.renderer.toneMappingExposure = 0.9
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap))
     this.renderer.shadowMap.enabled = quality.shadows
     this.renderer.shadowMap.type = PCFShadowMap
     this.camera = new PerspectiveCamera(68, 1, 0.06, 1600)
     this.camera.position.set(0, 0.58, 0.22)
-    this.camera.rotation.set(-0.24, 0, 0)
-    this.scene.fog = new Fog(0xf2c6a4, 78, 680)
-    this.scene.add(new HemisphereLight(0xc9d6ff, 0x7a5436, 0.78))
-    this.sun = new DirectionalLight(0xffe2b6, 2.7)
+    this.camera.rotation.set(-0.16, 0, 0)
+    this.scene.fog = new Fog(0xb9c4dc, 160, 980)
+    const hemi = new HemisphereLight(0x9eb4ee, 0x3a2a22, 0.42)
+    hemi.layers.enable(VIEW_LAYER)
+    this.scene.add(hemi)
+    this.sun = new DirectionalLight(0xffd7a4, 2.45)
+    this.sun.layers.set(0)
     this.sun.castShadow = quality.shadows
     this.sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
     this.sun.shadow.camera.near = 12
     this.sun.shadow.camera.far = 260
-    const span = 52
+    const span = 78
     this.sun.shadow.camera.left = -span
     this.sun.shadow.camera.right = span
     this.sun.shadow.camera.top = span
@@ -111,9 +115,18 @@ export class Game {
     this.scene.add(this.sun)
     this.scene.add(this.sunTarget)
     this.sun.target = this.sunTarget
-    const rim = new DirectionalLight(0x7380d4, 0.62)
+    const rim = new DirectionalLight(0x7380d4, 0.45)
     rim.position.copy(SUN_DIR).multiplyScalar(-90)
+    rim.layers.set(0)
     this.scene.add(rim)
+    const viewKey = new DirectionalLight(0xfff1dc, 1.25)
+    viewKey.position.set(3, 7, 5)
+    viewKey.layers.set(VIEW_LAYER)
+    this.scene.add(viewKey)
+    const viewFill = new DirectionalLight(0x8ea0d8, 0.45)
+    viewFill.position.set(-4, 2, -3)
+    viewFill.layers.set(VIEW_LAYER)
+    this.scene.add(viewFill)
 
     const sky = createSky(quality)
     try {
@@ -148,12 +161,17 @@ export class Game {
     this.ready = new Promise((resolve) => {
       this.resolveReady = resolve
     })
-    this.prepared = this.renderer.compileAsync(this.scene, this.camera).then(
-      () => undefined,
-      (err: unknown) => {
-        console.warn('compileAsync', err)
-      },
-    )
+    this.prepared = cc0Ready
+      .catch((err: unknown) => {
+        console.warn('textures', err)
+      })
+      .then(() => this.renderer.compileAsync(this.scene, this.camera))
+      .then(
+        () => undefined,
+        (err: unknown) => {
+          console.warn('compileAsync', err)
+        },
+      )
   }
 
   start(): void {
@@ -194,6 +212,7 @@ export class Game {
     const kick = boosting ? 1 : Math.max(0, (this.state.speed - 24) / 34)
     this.pipeline.setKick(this.reduced ? kick * 0.25 : kick)
     this.pipeline.render()
+    this.renderViewModel()
     this.wind.apply(Math.abs(this.state.speed), boosting)
     this.onFrame({
       boost: this.state.boost,
@@ -223,9 +242,10 @@ export class Game {
     const bob = this.reduced ? 0 : Math.sin(this.elapsed * (1.4 + Math.abs(s.speed) * 0.03)) * 0.018
     this.shake = Math.max(this.shake * Math.exp(-3.5 * dt), s.scrape)
     const jx = this.reduced ? 0 : (Math.random() - 0.5) * this.shake * 0.05
-    this.camera.position.set(jx, 0.58 + bob, 0.22)
+    const kickShake = boosting && !this.reduced ? 0.012 : 0
+    this.camera.position.set(jx, 0.5 + bob + (Math.random() - 0.5) * kickShake, 0.06)
     this.rig.updateMatrixWorld(true)
-    const targetFov = 68 + (boosting ? 10 : Math.min(3, Math.abs(s.speed) / 18))
+    const targetFov = 68 + (boosting ? 16 : Math.min(3, Math.abs(s.speed) / 18))
     this.fov = damp(this.fov, this.reduced ? 68 : targetFov, 4, dt)
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov
@@ -235,9 +255,18 @@ export class Game {
     this.camera.getWorldPosition(simCamera.value)
     const fwd = flightForward(s)
     this.forward.set(fwd.x, fwd.y, fwd.z)
-    this.tip.set(0, -0.2, -1.15)
+    this.tip.set(0, -0.32, 1.05)
     this.rig.localToWorld(this.tip)
     this.trails.update(dt, this.tip, this.forward, Math.abs(s.speed), boosting)
+  }
+
+  private renderViewModel(): void {
+    this.renderer.autoClear = false
+    this.renderer.clearDepth()
+    this.camera.layers.set(VIEW_LAYER)
+    this.renderer.render(this.scene, this.camera)
+    this.camera.layers.set(0)
+    this.renderer.autoClear = true
   }
 
   private light(): void {
