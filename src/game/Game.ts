@@ -35,7 +35,8 @@ import { detectTier, profileFor, shotMode, type Tier } from './quality'
 import { createBroom } from './world/broom'
 import { createHoops } from './world/hoops'
 import { createQuaffleMesh } from './world/quaffle-mesh'
-import { createPitch } from './world/pitch'
+import { createPitch, pitchScaleUniform } from './world/pitch'
+import { getWorldScale, onWorldScale, viewNow } from './scale'
 import { createSky } from './world/sky'
 import { createStadium } from './world/stadium'
 import { createLake, createMountains, createTerrain } from './world/terrain'
@@ -64,6 +65,7 @@ export class Game {
   readonly tier: Tier
   private readonly renderer: WebGLRenderer
   private readonly scene = new Scene()
+  private readonly world = new Group()
   private readonly camera: PerspectiveCamera
   private readonly input: Input
   private readonly flyers: [FlightState, FlightState] = [createFlightState(), createFlightState()]
@@ -127,17 +129,18 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap))
     this.renderer.shadowMap.enabled = quality.shadows
     this.renderer.shadowMap.type = PCFShadowMap
-    this.camera = new PerspectiveCamera(FLIGHT.fov, 1, 0.06, 1600)
+    const view = viewNow()
+    this.camera = new PerspectiveCamera(FLIGHT.fov, 1, 0.06, view.cameraFar)
     this.camera.position.set(BROOM_AXIS.camera.x, BROOM_AXIS.camera.y, BROOM_AXIS.camera.z)
     this.camera.rotation.set(BROOM_AXIS.cameraPitch, 0, 0)
-    this.scene.fog = new Fog(0xf2c6a4, 78, 680)
+    this.scene.fog = new Fog(0xf2c6a4, view.fogNear, view.fogFar)
     this.scene.add(new HemisphereLight(0xc9d6ff, 0x7a5436, 0.78))
     this.sun = new DirectionalLight(0xffe2b6, 2.7)
     this.sun.castShadow = quality.shadows
     this.sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
     this.sun.shadow.camera.near = 12
-    this.sun.shadow.camera.far = 260
-    const span = 52
+    this.sun.shadow.camera.far = view.shadowFar
+    const span = view.shadowSpan
     this.sun.shadow.camera.left = -span
     this.sun.shadow.camera.right = span
     this.sun.shadow.camera.top = span
@@ -163,14 +166,18 @@ export class Game {
     } catch (err) {
       console.warn('Environment probe skipped', err)
     }
-    this.scene.add(sky)
-    this.scene.add(createTerrain(quality))
-    this.scene.add(createLake())
-    this.scene.add(createMountains())
+    this.world.name = 'world'
+    this.world.scale.setScalar(getWorldScale())
+    this.world.add(sky)
+    this.world.add(createTerrain(quality))
+    this.world.add(createLake())
+    this.world.add(createMountains())
     const trees = createTrees(quality)
-    if (trees) this.scene.add(trees)
-    this.scene.add(createPitch())
-    this.scene.add(createStadium(quality))
+    if (trees) this.world.add(trees)
+    this.world.add(createPitch())
+    this.world.add(createStadium(quality))
+    this.scene.add(this.world)
+    onWorldScale((next, prev) => this.retuneWorld(next, prev))
 
     this.rig.add(createBroom(quality))
     this.rig.add(this.camera)
@@ -373,7 +380,7 @@ export class Game {
 
   private loadMatch(): Promise<void> {
     return Promise.all([createHoops(), createQuaffleMesh()]).then(([hoops, ball]) => {
-      this.scene.add(hoops)
+      this.world.add(hoops)
       this.quaffleMesh = ball
       ball.position.set(QUAFFLE.restart.x, QUAFFLE.restart.y, QUAFFLE.restart.z)
       this.scene.add(ball)
@@ -541,8 +548,43 @@ export class Game {
   private light(): void {
     const state = this.seatState()
     this.sunTarget.position.set(state.x, 0, state.z)
-    this.sun.position.copy(this.sunTarget.position).addScaledVector(SUN_DIR, 110)
+    this.sun.position.copy(this.sunTarget.position).addScaledVector(SUN_DIR, viewNow().sunDistance)
     this.sun.target.updateMatrixWorld()
+  }
+
+  /** The stadium group, fog, and camera follow the tuner. The broom rig does not. */
+  private retuneWorld(next: number, prev: number): void {
+    const k = next / prev
+    this.world.scale.setScalar(next)
+    pitchScaleUniform.value = next
+    for (const flyer of this.flyers) {
+      flyer.x *= k
+      flyer.y *= k
+      flyer.z *= k
+    }
+    this.blendFrom.x *= k
+    this.blendFrom.y *= k
+    this.blendFrom.z *= k
+    if (!this.quaffle.carried) {
+      this.quaffle.x *= k
+      this.quaffle.y *= k
+      this.quaffle.z *= k
+    }
+    const view = viewNow()
+    const fog = this.scene.fog
+    if (fog instanceof Fog) {
+      fog.near = view.fogNear
+      fog.far = view.fogFar
+    }
+    this.camera.far = view.cameraFar
+    this.camera.updateProjectionMatrix()
+    const shadow = this.sun.shadow.camera
+    shadow.far = view.shadowFar
+    shadow.left = -view.shadowSpan
+    shadow.right = view.shadowSpan
+    shadow.top = view.shadowSpan
+    shadow.bottom = -view.shadowSpan
+    shadow.updateProjectionMatrix()
   }
 
   private adapt(dt: number): void {

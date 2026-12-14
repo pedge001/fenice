@@ -1,5 +1,6 @@
 import { FLIGHT } from '../src/game/flight.ts'
-import { HOOP_MARKS, HOOP_MESH } from '../src/game/hoop-marks.ts'
+import { HOOP_LAYOUT, HOOP_MESH, hoopMarks } from '../src/game/hoop-marks.ts'
+import { getWorldScale } from '../src/game/scale.ts'
 import {
   applyCarrySpeed,
   createQuaffleState,
@@ -26,12 +27,19 @@ function check(name: string, ok: boolean, detail = ''): void {
   console.error(`FAIL ${name} ${detail}`)
 }
 
-const north = HOOP_MARKS.filter((h) => h.facing < 0)
-const south = HOOP_MARKS.filter((h) => h.facing > 0)
+const scale = getWorldScale()
+const north = hoopMarks().filter((h) => h.facing < 0)
+const south = hoopMarks().filter((h) => h.facing > 0)
 check('three hoops per end', north.length === 3 && south.length === 3, `n=${north.length} s=${south.length}`)
 check(
-  'hoop radii',
-  north.some((h) => h.r === 2.85) && north.some((h) => h.r === 2.45) && north.some((h) => h.r === 2.15),
+  'hoop radii scale with the stadium',
+  north.some((h) => Math.abs(h.r - 2.85 * scale) < 1e-6) &&
+    north.some((h) => Math.abs(h.r - 2.45 * scale) < 1e-6) &&
+    north.some((h) => Math.abs(h.r - 2.15 * scale) < 1e-6),
+)
+check(
+  'hoop mesh layout stays at 1x',
+  HOOP_LAYOUT.some((h) => h.r === 2.85) && HOOP_LAYOUT.some((h) => h.y === 7.6),
 )
 check('goal is 10', QUAFFLE.goalPoints === 10)
 check('carry socket is in front of the rig', QUAFFLE.carry.z < -0.5 && QUAFFLE.carry.x > 0)
@@ -106,7 +114,11 @@ goal.vx = 0
 goal.vy = 0
 goal.vz = -30
 fly(goal, 0.12, idleInput())
-check('a loose crossing adds 10 and returns the ball', goal.score === 10 && goal.x === 0 && goal.y === 8 && goal.z === 0, `score=${goal.score} pos=${goal.x},${goal.y},${goal.z}`)
+check(
+  'a loose crossing adds 10 and returns the ball',
+  goal.score === 10 && goal.x === QUAFFLE.restart.x && goal.y === QUAFFLE.restart.y && goal.z === QUAFFLE.restart.z,
+  `score=${goal.score} pos=${goal.x},${goal.y},${goal.z}`,
+)
 check('a goal cannot be caught on the restart', goal.lock > 0 && !goal.carried)
 
 const carried = createQuaffleState()
@@ -139,8 +151,10 @@ const assisted = shotDirection(
   [{ x: 0, y: 8, z: -20, r: 2, facing: -1 }],
 )
 check('assist moves 40% of the way to the hoop', assisted.x < off * 0.7 && assisted.x > 0, `x=${assisted.x}`)
-const far = shotDirection({ x: 0.2, y: 0, z: -1 }, { x: 0, y: 8, z: 0 }, [{ x: 0, y: 8, z: -50, r: 2, facing: -1 }])
-check('a hoop past 40 m is not assisted', Math.abs(far.x - normalizeX(0.2)) < 1e-6, `x=${far.x}`)
+const far = shotDirection({ x: 0.2, y: 0, z: -1 }, { x: 0, y: 8, z: 0 }, [
+  { x: 0, y: 8, z: -(QUAFFLE.assistRange + 15), r: 2, facing: -1 },
+])
+check('a hoop past assist range is not assisted', Math.abs(far.x - normalizeX(0.2)) < 1e-6, `x=${far.x}`)
 const wideAim = shotDirection(
   { x: Math.sin((10 * Math.PI) / 180), y: 0, z: -Math.cos((10 * Math.PI) / 180) },
   { x: 0, y: 8, z: 0 },
@@ -192,9 +206,17 @@ check('a pass uses 32 plus 0.35 of carrier speed', Math.abs(pass.releaseSpeed - 
 const beforeLob = createQuaffleState()
 Object.assign(beforeLob, pass)
 fly(beforeLob, 1.0, idleInput())
-check('a pass is straight before 40 m', beforeLob.travel < 40 && Math.abs(beforeLob.vy) < 0.5, `travel=${beforeLob.travel.toFixed(2)} vy=${beforeLob.vy.toFixed(2)}`)
-fly(beforeLob, 0.5, idleInput())
-check('past 40 m a pass lobs and keeps its speed', beforeLob.travel > 40 && beforeLob.vy > 0.2, `travel=${beforeLob.travel.toFixed(2)} vy=${beforeLob.vy.toFixed(2)}`)
+check(
+  'a pass is straight before the lob distance',
+  beforeLob.travel < QUAFFLE.lobAfter && Math.abs(beforeLob.vy) < 0.5,
+  `travel=${beforeLob.travel.toFixed(2)} vy=${beforeLob.vy.toFixed(2)}`,
+)
+fly(beforeLob, (QUAFFLE.lobAfter - beforeLob.travel) / 39 + 0.2, idleInput())
+check(
+  'past the lob distance a pass lobs and keeps its speed',
+  beforeLob.travel > QUAFFLE.lobAfter && beforeLob.vy > 0.2,
+  `travel=${beforeLob.travel.toFixed(2)} vy=${beforeLob.vy.toFixed(2)}`,
+)
 const lobSpeed = Math.hypot(beforeLob.vx, beforeLob.vy, beforeLob.vz)
 check('the lob keeps the pass speed', Math.abs(lobSpeed - 39) < 0.05, `speed=${lobSpeed.toFixed(3)}`)
 
@@ -268,6 +290,10 @@ applyCarrySpeed(braking, { thrust: 0, brake: 1, boost: false }, 1)
 check('brake is not given a carry cap', braking.speed === 40)
 
 check('post meets the underside of the ring', HOOP_MESH.tube > 0 && HOOP_MESH.baseH > 0 && HOOP_MESH.shaftUnit > 1)
+check('assist range scales with the stadium', Math.abs(QUAFFLE.assistRange - 40 * scale) < 1e-6, `range=${QUAFFLE.assistRange}`)
+check('pass lob distance scales with the stadium', Math.abs(QUAFFLE.lobAfter - 40 * scale) < 1e-6, `lob=${QUAFFLE.lobAfter}`)
+check('quaffle restart height scales', Math.abs(QUAFFLE.restart.y - 8 * scale) < 1e-6, `y=${QUAFFLE.restart.y}`)
+check('quaffle radius stays 0.22 m', QUAFFLE.radius === 0.22)
 
 if (failed) {
   console.error(`${failed} quaffle checks failed`)

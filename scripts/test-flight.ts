@@ -1,4 +1,5 @@
 import { Object3D, Vector3 } from 'three'
+import { ARENA, standTop } from '../src/game/arena.ts'
 import { BROOM_AXIS, yAxisAfterShaftRotation } from '../src/game/broom-axis.ts'
 import {
   bankForYaw,
@@ -12,6 +13,10 @@ import {
   type FlightCmd,
   type FlightState,
 } from '../src/game/flight.ts'
+import { hoopMarks } from '../src/game/hoop-marks.ts'
+import { profileFor } from '../src/game/quality.ts'
+import { QUAFFLE } from '../src/game/quaffle.ts'
+import { getWorldScale, setWorldScale, WORLD_SCALE_DEFAULT } from '../src/game/scale.ts'
 
 const still: FlightCmd = {
   lookYaw: 0,
@@ -166,7 +171,7 @@ check(
 )
 
 const walled = run(0.4, (s) => {
-  s.x = 90
+  s.x = FLIGHT.boundX + 40
   s.z = 0
   s.speed = 10
   s.pitch = 0
@@ -174,7 +179,7 @@ const walled = run(0.4, (s) => {
 check('ellipse bound holds', Math.abs(walled.x) <= FLIGHT.boundX + 0.01, `x=${walled.x.toFixed(2)}`)
 
 const ceiling = run(0.2, (s) => {
-  s.y = 90
+  s.y = FLIGHT.maxY + 30
   s.pitch = 0.4
   s.speed = 20
 })
@@ -197,9 +202,10 @@ const stalled = run(1.15, (s) => {
 })
 check('stall noses into a dive', stalled.pitch < -0.2, `pitch=${stalled.pitch.toFixed(3)}`)
 check('dive rebuilds speed', stalled.speed > 10, `speed=${stalled.speed.toFixed(2)}`)
+const home = createFlightState()
 check(
   'stall is not a teleport',
-  stalled.reset === 0 && Math.hypot(stalled.x - -3.5, stalled.z - 16) > 12,
+  stalled.reset === 0 && Math.hypot(stalled.x - home.x, stalled.z - home.z) > 12,
   `x=${stalled.x.toFixed(1)} z=${stalled.z.toFixed(1)} reset=${stalled.reset}`,
 )
 const powered = run(0.55, (s) => {
@@ -220,7 +226,7 @@ stepFlight(released, { ...still, thrust: 1, boost: false }, 0.016)
 check('boost release does not snap', released.speed > FLIGHT.maxSpeed + 8, `speed=${released.speed.toFixed(2)}`)
 
 const bowl = run(0.13, (s) => {
-  s.x = 50
+  s.x = FLIGHT.boundX * (50 / 52)
   s.z = 0
   s.yaw = Math.PI / 2
   s.pitch = 0
@@ -293,6 +299,88 @@ check('stick pitch reaches the stop', pitchedStick.pitch > 0.9 && pitchedStick.p
 
 check('look up is positive pitch', lookPitchDelta(-12, false, 0.01) > 0)
 check('invert Y flips look', lookPitchDelta(-12, true, 0.01) < 0)
+
+function crossPitch(mode: 'cruise' | 'boost'): { seconds: number; endSpeed: number } {
+  const half = ARENA.pitchRz * getWorldScale()
+  const state = createFlightState()
+  state.x = 0
+  state.z = half
+  state.y = 20
+  state.yaw = 0
+  state.pitch = 0
+  state.roll = 0
+  state.vy = 0
+  state.slip = 0
+  state.boost = 1
+  state.speed = mode === 'boost' ? FLIGHT.boostMax : FLIGHT.cruise
+  const cmd: FlightCmd = { ...still, boost: mode === 'boost' }
+  const dt = 1 / 120
+  let t = 0
+  while (t < 40) {
+    const prev = state.z
+    if (mode === 'boost') state.boost = 1
+    stepFlight(state, cmd, dt)
+    if (state.z <= -half) {
+      const span = prev - state.z
+      const frac = span > 1e-8 ? (prev + half) / span : 1
+      return { seconds: t + dt * Math.min(1, Math.max(0, frac)), endSpeed: state.speed }
+    }
+    t += dt
+  }
+  return { seconds: t, endSpeed: state.speed }
+}
+
+const scale = getWorldScale()
+const cruiseCross = crossPitch('cruise')
+const boostCross = crossPitch('boost')
+const stand = standTop(profileFor('high').tiers) * scale
+const northHoops = hoopMarks().filter((h) => h.facing < 0)
+console.log(
+  JSON.stringify({
+    scale,
+    pitchLength: ARENA.pitchRz * 2 * scale,
+    pitchWidth: ARENA.pitchRx * 2 * scale,
+    bowlRadiusX: FLIGHT.boundX,
+    bowlRadiusZ: FLIGHT.boundZ,
+    wallRadiusX: ARENA.wallRx * scale,
+    wallRadiusZ: ARENA.wallRz * scale,
+    wallHeight: ARENA.wallH * scale,
+    standHeight: stand,
+    stallAltitude: FLIGHT.maxY,
+    hoopHeights: northHoops.map((h) => h.y),
+    ringDiameters: northHoops.map((h) => h.r * 2),
+    quaffleDiameter: QUAFFLE.radius * 2,
+    cruiseSeconds: cruiseCross.seconds,
+    boostSeconds: boostCross.seconds,
+    cruiseEndSpeed: cruiseCross.endSpeed,
+    boostEndSpeed: boostCross.endSpeed,
+    fogNear: 78 * scale,
+    fogFar: 680 * scale,
+    cameraFar: 1600 * scale,
+    assistRange: QUAFFLE.assistRange,
+    lobAfter: QUAFFLE.lobAfter,
+    spawnY: createFlightState().y,
+  }),
+)
+check('world scale defaults to 3', scale === WORLD_SCALE_DEFAULT)
+check(
+  'cruise crosses the pitch in 8 to 12 s',
+  cruiseCross.seconds >= 8 && cruiseCross.seconds <= 12,
+  `t=${cruiseCross.seconds.toFixed(3)} speed=${cruiseCross.endSpeed.toFixed(2)}`,
+)
+check(
+  'boost crosses the pitch in 4 to 6 s',
+  boostCross.seconds >= 4 && boostCross.seconds <= 6,
+  `t=${boostCross.seconds.toFixed(3)} speed=${boostCross.endSpeed.toFixed(2)}`,
+)
+check('floor stays at broom height', FLIGHT.minY === ARENA.minY)
+check('stall altitude scales with the stadium', Math.abs(FLIGHT.maxY - ARENA.maxY * scale) < 1e-6, `maxY=${FLIGHT.maxY}`)
+check('broom camera stays human sized', BROOM_AXIS.camera.y === 0.36 && BROOM_AXIS.tip.z === -1.12)
+check('quaffle stays human sized', QUAFFLE.radius === 0.22)
+check('scale clamps low', setWorldScale(1) === 2 && Math.abs(FLIGHT.boundX - ARENA.boundX * 2) < 1e-6, `x=${FLIGHT.boundX}`)
+check('scale clamps high', setWorldScale(9) === 4 && Math.abs(FLIGHT.maxY - ARENA.maxY * 4) < 1e-6, `y=${FLIGHT.maxY}`)
+setWorldScale(WORLD_SCALE_DEFAULT)
+check('scale restore keeps the bowl', getWorldScale() === 3 && Math.abs(FLIGHT.boundX - ARENA.boundX * 3) < 1e-6)
 
 if (failed) {
   console.error(`${failed} flight checks failed`)

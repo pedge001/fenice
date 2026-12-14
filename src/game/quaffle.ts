@@ -1,8 +1,9 @@
 import { ARENA } from './arena.ts'
 import type { FlightCmd } from './flight.ts'
 import { FLIGHT } from './flight.ts'
-import { HOOP_MARKS, type HoopMark } from './hoop-marks.ts'
+import { hoopMarks, type HoopMark } from './hoop-marks.ts'
 import { clamp } from './math.ts'
+import { getWorldScale, onWorldScale } from './scale.ts'
 
 /** Quaffle, pass, shot, catch, and hoop numbers from the mechanics note. */
 export const QUAFFLE = {
@@ -17,6 +18,7 @@ export const QUAFFLE = {
   passSpeed: 32,
   passCarryScale: 0.35,
   passLeadSeconds: 0.28,
+  /** Meters of straight flight before a pass arcs. Grows with the stadium. */
   lobAfter: 40,
   lobSeconds: 0.9,
   lobPitch: 0.26,
@@ -25,6 +27,7 @@ export const QUAFFLE = {
   shotBase: 24,
   shotAdd: 16,
   assistRad: (6 * Math.PI) / 180,
+  /** Meters. A hoop farther than this is not pulled. Grows with the stadium. */
   assistRange: 40,
   assistBlend: 0.4,
   goalPoints: 10,
@@ -33,7 +36,22 @@ export const QUAFFLE = {
   /** After a throw, the same rider does not instantly catch it. */
   releaseLock: 0.25,
   restart: { x: 0, y: 8, z: 0 },
-} as const
+}
+
+const QUAFFLE_SPATIAL = { lobAfter: 40, assistRange: 40, restartY: 8 }
+
+/** Lob distance, aim-assist range, and the restart height follow the world scale. */
+export function applyWorldToQuaffle(): void {
+  const s = getWorldScale()
+  QUAFFLE.lobAfter = QUAFFLE_SPATIAL.lobAfter * s
+  QUAFFLE.assistRange = QUAFFLE_SPATIAL.assistRange * s
+  QUAFFLE.restart.x = 0
+  QUAFFLE.restart.y = QUAFFLE_SPATIAL.restartY * s
+  QUAFFLE.restart.z = 0
+}
+
+applyWorldToQuaffle()
+onWorldScale(() => applyWorldToQuaffle())
 
 export interface Vec {
   x: number
@@ -162,10 +180,10 @@ export function shotExitSpeed(charge: number): number {
 }
 
 /**
- * If a hoop center is within 6° and 40 m, move the aim 40% of the way to that center.
+ * If a hoop center is within 6° and the assist range, move the aim 40% of the way to that center.
  * Several hoops: the smallest angle wins.
  */
-export function shotDirection(aim: Vec, origin: Vec, hoops: readonly HoopMark[] = HOOP_MARKS): Vec {
+export function shotDirection(aim: Vec, origin: Vec, hoops: readonly HoopMark[] = hoopMarks()): Vec {
   const dir = normalize(aim)
   let best: Vec | null = null
   let bestAng = QUAFFLE.assistRad
@@ -262,20 +280,24 @@ function launch(q: QuaffleState, input: QuaffleInput, kind: 'pass' | 'shot', hol
 }
 
 function contain(q: QuaffleState): void {
+  const s = getWorldScale()
+  const maxY = ARENA.maxY * s
+  const boundX = ARENA.boundX * s
+  const boundZ = ARENA.boundZ * s
   if (q.y < QUAFFLE.radius) {
     q.y = QUAFFLE.radius
     if (q.vy < 0) q.vy *= -0.25
   }
-  if (q.y > ARENA.maxY) {
-    q.y = ARENA.maxY
+  if (q.y > maxY) {
+    q.y = maxY
     if (q.vy > 0) q.vy = 0
   }
-  const e = Math.hypot(q.x / ARENA.boundX, q.z / ARENA.boundZ)
+  const e = Math.hypot(q.x / boundX, q.z / boundZ)
   if (e > 1) {
     q.x /= e
     q.z /= e
-    const nx = q.x / (ARENA.boundX * ARENA.boundX)
-    const nz = q.z / (ARENA.boundZ * ARENA.boundZ)
+    const nx = q.x / (boundX * boundX)
+    const nz = q.z / (boundZ * boundZ)
     const nlen = Math.hypot(nx, nz) || 1
     const inx = nx / nlen
     const inz = nz / nlen
@@ -400,7 +422,7 @@ export function stepQuaffle(q: QuaffleState, input: QuaffleInput): void {
 
   if (!q.carried) integrate(q, input.dt)
 
-  for (const hoop of HOOP_MARKS) {
+  for (const hoop of hoopMarks()) {
     if (crossesHoop(prev, q, hoop)) {
       award(q)
       return

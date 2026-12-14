@@ -1,6 +1,7 @@
 import type { FlightCmd, FlightState } from './flight.ts'
 import { createFlightState, flightForward, flightRight } from './flight.ts'
 import { clamp } from './math.ts'
+import { getWorldScale } from './scale.ts'
 import {
   add,
   dot,
@@ -22,11 +23,11 @@ import {
  */
 export const POSSESSION = {
   blendSeconds: 0.18,
-  /** Ahead of the lead flyer, in view, and far enough that the pass is a throw. */
+  /** Ahead of the lead flyer, in 1× meters. Multiplied by the world scale. */
   ahead: 6.5,
-  /** Off the nose. Kept inside a tall phone's narrow view, beside the quaffle. */
+  /** Off the nose, in 1× meters. The angle stays inside a tall phone's view. */
   side: 1.05,
-  /** A little above the lead, so the broom reads against the sky. */
+  /** Above the lead, in 1× meters. Multiplied by the world scale. */
   lift: 1.35,
   /** The teammate faces off the lead heading, so the swapped view looks another way. */
   yawOffset: 0.62,
@@ -93,14 +94,17 @@ export function idleCommand(): FlightCmd {
   }
 }
 
-/** Second flyer, ahead and to the right of `lead`, so a pass can meet them. */
+/** Second flyer, ahead and to the right of `lead`, so a pass can meet them. Offsets grow with the stadium. */
 export function createTeammateState(lead: FlightState = createFlightState()): FlightState {
   const mate = createFlightState()
   const nose = flightForward(lead)
   const right = flightRight(lead)
-  mate.x = lead.x + nose.x * POSSESSION.ahead + right.x * POSSESSION.side
-  mate.y = lead.y + POSSESSION.lift
-  mate.z = lead.z + nose.z * POSSESSION.ahead + right.z * POSSESSION.side
+  const s = getWorldScale()
+  const ahead = POSSESSION.ahead * s
+  const side = POSSESSION.side * s
+  mate.x = lead.x + nose.x * ahead + right.x * side
+  mate.y = lead.y + POSSESSION.lift * s
+  mate.z = lead.z + nose.z * ahead + right.z * side
   mate.yaw = lead.yaw + POSSESSION.yawOffset
   mate.pitch = 0
   mate.roll = 0
@@ -176,7 +180,10 @@ export function interceptTime(from: Vec, speed: number, pos: Vec, vel: Vec): num
   return times[0] ?? QUAFFLE.passLeadSeconds
 }
 
-/** Direction of a pass aimed at the other flyer, not at the camera. */
+/**
+ * Direction of a pass aimed at the other flyer, not at the camera.
+ * `pos` is that flyer's world position, already placed by the world scale.
+ */
 export function passDirection(from: Vec, speed: number, pos: Vec, vel: Vec): Vec {
   const meet = add(pos, scale(vel, interceptTime(from, speed, pos, vel)))
   const delta = sub(meet, from)

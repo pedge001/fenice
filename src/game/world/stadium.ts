@@ -22,7 +22,7 @@ import {
   UniformsUtils,
   Vector3,
 } from 'three'
-import { ARENA, ellipseOutward, ellipsePoint } from '../arena'
+import { ARENA, STAND, ellipseOutward, ellipsePoint } from '../arena'
 import type { Quality } from '../quality'
 import { hash2 } from '../math'
 import { GEO, placed, span, unite } from './geom'
@@ -285,11 +285,11 @@ export function createStadium(quality: Quality): Group {
   const ember: BufferGeometry[] = []
   const seats: Seat[] = []
   const seg = quality.segments
-  const tread = 2.2
-  const rise = 1.38
+  const tread = STAND.tread
+  const rise = STAND.rise
 
   for (let tier = 0; tier < quality.tiers; tier++) {
-    const rx0 = ARENA.wallRx + 1.6 + tier * tread
+    const rx0 = ARENA.wallRx + STAND.inset + tier * tread
     const rz0 = ARENA.wallRz + 1.6 + tier * tread
     const rx1 = rx0 + tread * 0.9
     const rz1 = rz0 + tread * 0.9

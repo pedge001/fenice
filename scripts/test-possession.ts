@@ -17,7 +17,8 @@ import {
   type RiderBody,
   type SeatFollow,
 } from '../src/game/possession.ts'
-import { createQuaffleState, QUAFFLE, type QuaffleState, type Vec } from '../src/game/quaffle.ts'
+import { createQuaffleState, passExitSpeed, QUAFFLE, type QuaffleState, type Vec } from '../src/game/quaffle.ts'
+import { getWorldScale, setWorldScale, WORLD_SCALE_DEFAULT } from '../src/game/scale.ts'
 import type { FlightState } from '../src/game/flight.ts'
 
 let failed = 0
@@ -216,6 +217,63 @@ for (let i = 0; i < 220; i++) {
   })
 }
 check('a pass that never reaches them does not switch', missSeat.seat === 0 && !missBall.carried && missSeat.passTo === -1, `seat=${missSeat.seat} carried=${missBall.carried} passTo=${missSeat.passTo}`)
+
+function teammateGap(scale: number): { ahead: number; side: number; lift: number; sep: number } {
+  const lead = createFlightState()
+  const mate = createTeammateState(lead)
+  const nose = flightForward(lead)
+  const right = { x: Math.cos(lead.yaw), y: 0, z: Math.sin(lead.yaw) }
+  const dx = mate.x - lead.x
+  const dy = mate.y - lead.y
+  const dz = mate.z - lead.z
+  return {
+    ahead: dx * nose.x + dy * nose.y + dz * nose.z,
+    side: dx * right.x + dz * right.z,
+    lift: dy,
+    sep: Math.hypot(dx, dy, dz),
+  }
+}
+
+const gap = teammateGap(getWorldScale())
+check(
+  'teammate spawn lift uses the world scale',
+  Math.abs(gap.lift - POSSESSION.lift * getWorldScale()) < 1e-9,
+  `lift=${gap.lift}`,
+)
+check(
+  'teammate spawn sits a scaled gap ahead',
+  gap.sep > POSSESSION.ahead * getWorldScale() * 0.9 && gap.sep < POSSESSION.ahead * getWorldScale() * 1.4,
+  `sep=${gap.sep.toFixed(2)}`,
+)
+const lead = createFlightState()
+const mate = createTeammateState(lead)
+const fromAnchor = riderPoint(lead, QUAFFLE.carry)
+const aimed = passDirection(fromAnchor, passExitSpeed(lead.speed), { x: mate.x, y: mate.y, z: mate.z }, flyerVelocity(mate))
+const toMate = {
+  x: mate.x - fromAnchor.x,
+  y: mate.y - fromAnchor.y,
+  z: mate.z - fromAnchor.z,
+}
+const toLen = Math.hypot(toMate.x, toMate.y, toMate.z) || 1
+const aimDot = (aimed.x * toMate.x + aimed.y * toMate.y + aimed.z * toMate.z) / toLen
+check('a pass aims at the scaled teammate', aimDot > 0.9 && toLen > POSSESSION.ahead * getWorldScale() * 0.8, `dot=${aimDot.toFixed(3)} dist=${toLen.toFixed(2)}`)
+
+setWorldScale(2)
+const gap2 = teammateGap(2)
+check(
+  'teammate gap follows a 2× scale',
+  Math.abs(gap2.lift - POSSESSION.lift * 2) < 1e-9 && gap2.sep < gap.sep * 0.8,
+  `lift=${gap2.lift} sep=${gap2.sep.toFixed(2)}`,
+)
+setWorldScale(4)
+const gap4 = teammateGap(4)
+check(
+  'teammate gap follows a 4× scale',
+  Math.abs(gap4.lift - POSSESSION.lift * 4) < 1e-9 && gap4.sep > gap.sep * 1.2,
+  `lift=${gap4.lift} sep=${gap4.sep.toFixed(2)}`,
+)
+setWorldScale(WORLD_SCALE_DEFAULT)
+check('world scale restores to 3', getWorldScale() === 3)
 
 if (failed) {
   console.error(`${failed} possession checks failed`)

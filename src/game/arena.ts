@@ -17,6 +17,18 @@ export const ARENA = {
   lakeRz: 64,
 } as const
 
+/** Seating bowl, authored at 1×. The world group multiplies it by the world scale. */
+export const STAND = {
+  inset: 1.6,
+  tread: 2.2,
+  rise: 1.38,
+} as const
+
+/** Top of the seating bowl for a quality tier, in 1× meters. */
+export function standTop(tiers: number): number {
+  return ARENA.wallH + tiers * STAND.rise
+}
+
 export function ellipsePoint(rx: number, rz: number, angle: number): { x: number; z: number } {
   return { x: Math.cos(angle) * rx, z: Math.sin(angle) * rz }
 }
