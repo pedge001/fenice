@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#140c24" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="Fenice — first-person broom flight." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <title>Fenice</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #100a1c; color: #f3e2b8; }
+      #loading {
+        position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+        background:
+          radial-gradient(ellipse at 50% 80%, rgba(255, 106, 44, 0.28), transparent 46%),
+          radial-gradient(ellipse at 50% 0%, #2a1a58, #100a1c 70%);
+      }
+      #loading h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 500; letter-spacing: 0.42em; font-size: 18vw; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" aria-label="Fenice flight view"></canvas>
+    <div id="vignette" aria-hidden="true"></div>
+    <header id="hud">
+      <p id="wordmark">Fenice</p>
+      <p id="speed"><span id="speed-num">26</span><span class="unit">m/s</span></p>
+      <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div id="boost-meter" aria-label="Boost">
+        <div id="boost-fill"></div>
+      </div>
+      <button id="sound" type="button" aria-pressed="true" aria-label="Wind sound on">Wind</button>
+      <p id="hint">Click to look · WASD throttle · arrows steer · Shift boost</p>
+      <p id="stall" aria-live="polite">Stall</p>
+    </header>
+    <div id="reset-veil" aria-hidden="true"><p>Rise</p></div>
+    <div id="controls">
+      <div id="stick" aria-label="Steer">
+        <div id="stick-thumb"></div>
+      </div>
+      <div id="cluster">
+        <button id="boost" type="button" aria-label="Boost">Boost</button>
+        <div id="lever" aria-label="Throttle">
+          <div id="lever-thumb"></div>
+        </div>
+        <span id="lever-label">Thrust</span>
+      </div>
+    </div>
+    <div id="loading" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">
+      <div class="load-inner">
+        <svg class="crest" viewBox="0 0 80 110" aria-hidden="true">
+          <ellipse cx="40" cy="78" rx="22" ry="8" fill="none" stroke="#f0c56e" stroke-width="1.6" />
+          <path d="M40 92 C40 92 14 68 18 46 C22 24 36 30 40 6 C44 30 58 24 62 46 C66 68 40 92 40 92Z" fill="#ff6a2c" />
+          <path d="M40 80 C40 80 26 64 28 50 C30 36 40 40 40 22 C40 40 50 36 52 50 C54 64 40 80 40 80Z" fill="#ffe1a8" />
+        </svg>
+        <h1>FENICE</h1>
+        <p class="tag">First flight</p>
+        <div class="track"><div id="load-bar"></div></div>
+        <p id="load-status">Binding the broom</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

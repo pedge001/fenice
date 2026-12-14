@@ -1,0 +1,81 @@
+import '@fontsource/cinzel/500.css'
+import '@fontsource/cinzel/600.css'
+import './styles.css'
+import { registerSW } from 'virtual:pwa-register'
+import { Game } from './game/Game'
+
+registerSW({ immediate: true })
+
+const canvas = document.querySelector<HTMLCanvasElement>('#view')
+const stick = document.querySelector<HTMLElement>('#stick')
+const stickThumb = document.querySelector<HTMLElement>('#stick-thumb')
+const lever = document.querySelector<HTMLElement>('#lever')
+const leverThumb = document.querySelector<HTMLElement>('#lever-thumb')
+const boost = document.querySelector<HTMLElement>('#boost')
+const loading = document.querySelector<HTMLElement>('#loading')
+const bar = document.querySelector<HTMLElement>('#load-bar')
+const status = document.querySelector<HTMLElement>('#load-status')
+const speedNum = document.querySelector<HTMLElement>('#speed-num')
+const boostFill = document.querySelector<HTMLElement>('#boost-fill')
+const stall = document.querySelector<HTMLElement>('#stall')
+const veil = document.querySelector<HTMLElement>('#reset-veil')
+const hint = document.querySelector<HTMLElement>('#hint')
+const sound = document.querySelector<HTMLButtonElement>('#sound')
+
+if (!canvas || !stick || !stickThumb || !lever || !leverThumb || !boost || !loading || !bar || !status) {
+  throw new Error('Fenice markup missing')
+}
+
+const params = new URLSearchParams(location.search)
+const touchUi =
+  params.has('touch') ||
+  matchMedia('(pointer: coarse)').matches ||
+  matchMedia('(hover: none)').matches
+document.body.classList.toggle('touch-ui', touchUi)
+if (params.has('shot')) hint?.classList.add('is-gone')
+
+function setProgress(n: number, label: string): void {
+  if (!bar || !loading || !status) return
+  const p = Math.max(0, Math.min(1, n))
+  bar.style.transform = `scaleX(${p})`
+  loading.setAttribute('aria-valuenow', String(Math.round(p * 100)))
+  status.textContent = label
+}
+
+setProgress(0.12, 'Binding the broom')
+
+const started = performance.now()
+const game = new Game(canvas, stick, stickThumb, lever, leverThumb, boost, (info) => {
+  if (speedNum) speedNum.textContent = String(Math.round(info.speed))
+  if (boostFill) boostFill.style.transform = `scaleY(${Math.max(0.04, info.boost)})`
+  if (stall) stall.style.opacity = info.stall > 0.25 ? String(info.stall) : '0'
+  if (veil) veil.style.opacity = info.reset > 0 ? String(Math.min(1, info.reset * 1.4)) : '0'
+  if (boost) boost.classList.toggle('is-hot', info.boosting)
+})
+
+sound?.addEventListener('click', () => {
+  const on = game.toggleSound()
+  sound.setAttribute('aria-pressed', on ? 'true' : 'false')
+  sound.setAttribute('aria-label', on ? 'Wind sound on' : 'Wind sound off')
+  sound.textContent = on ? 'Wind' : 'Mute'
+})
+
+window.setTimeout(() => hint?.classList.add('is-gone'), 6500)
+
+async function boot(): Promise<void> {
+  setProgress(0.46, 'Raising the stadium')
+  await game.prepared
+  setProgress(0.82, 'Warming the sky')
+  game.start()
+  await game.ready
+  const wait = Math.max(0, 700 - (performance.now() - started))
+  await new Promise((resolve) => window.setTimeout(resolve, wait))
+  setProgress(1, 'Rise')
+  loading?.classList.add('is-done')
+  window.setTimeout(() => loading?.remove(), 600)
+}
+
+boot().catch((err: unknown) => {
+  console.error(err)
+  status.textContent = 'Could not start flight'
+})
