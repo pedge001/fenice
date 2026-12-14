@@ -40,8 +40,8 @@ const touchUi =
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
-    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot and Pass'
-    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E pass'
+    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot · Pass switches to your teammate'
+    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches'
 }
 if (params.has('shot')) hint?.classList.add('is-gone')
 const tune = mountTune()

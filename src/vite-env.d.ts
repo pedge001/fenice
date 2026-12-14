@@ -16,15 +16,25 @@ interface Window {
     z?: number
     yaw?: number
     speed?: number
+    seat?: number
+    carrier?: number
+    blend?: number
+    mateX?: number
+    mateY?: number
+    mateZ?: number
   }
   __fenicePlace?: (pose: {
-    x: number
-    y: number
-    z: number
-    yaw: number
+    x?: number
+    y?: number
+    z?: number
+    yaw?: number
     pitch?: number
     speed?: number
     carried?: boolean
+    reset?: boolean
+    hold?: boolean
+    seat?: number
     ball?: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number }
   }) => void
+  __fenicePlayPass?: () => { seat: number; carrier: number; carried: boolean }
 }
