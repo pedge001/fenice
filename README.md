@@ -26,19 +26,24 @@ npm start
 npm test
 ```
 
-checks the flight model (altitude at cruise, sink below stall speed, ground and bowl limits, stall reset, boost).
+checks the flight model (cruise altitude, thrust, brake, drag, boost, banking, stall, broom forward axis, ground and bowl limits).
 
 ## Fly
 
-You start already moving, a few meters over the pitch, nose toward the north arch.
+You start already moving, a few meters over the pitch, nose toward the north arch. Releasing the controls settles you back to a cruise. The shaft tip points where you look. Bristles trail behind the camera.
 
-The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Too slow, and you sink. Sit on the ground with almost no speed and the flight soft-resets to the start: a fade, then you are moving again. The bowl is a soft wall. Fly into it and you slide along it instead of leaving the stadium. The ground is the same kind of cushion.
+The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Drop below stall speed and the nose eases down so the dive builds speed again; thrust still answers, and you stay where you are. Brake to a crawl and you sink. The bowl is a soft wall: flying into it bleeds the outward speed over time, and you slide along it instead of leaving the stadium. Letting go of boost eases back toward the normal cap instead of snapping. The ground is a cushion.
 
 | | Phone | Desktop |
 | --- | --- | --- |
-| Steer | Left stick. Up noses up. | Mouse (click the view to capture) or arrow keys |
-| Throttle | Right thrust lever | W faster, S slower |
-| Boost | Boost button | Shift or Space |
+| Look | Drag the view | Mouse (click the view to capture). Arrows yaw and pitch |
+| Thrust | Thrust button | W |
+| Brake / drift | Brake button. Turning while you brake slides | S. Turning while you brake slides |
+| Slide | Left pad, sideways | A and D |
+| Altitude | Left pad, up and down | Space climbs, Ctrl or C descends |
+| Boost | Boost button | Shift |
+
+`?tune=1` opens a flight tuner (speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). Without that flag the built-in defaults are used. Add `?touch=1` to force the on-screen controls.
 
 Boost spends the meter on the right and refills when you let go. It raises the speed cap and kicks the field of view. Wind is procedural and starts after the first tap or key. The Wind button mutes it.
 
@@ -71,7 +76,7 @@ One Node service. Do not set a custom install that skips dev-time packages: the 
 
 ## Slice 2
 
-Keep this stadium and this flight model. Add a match ball the rider can carry and throw, and make the six hoops score when the ball passes through. A goal is worth 10. Still one player, still no network. After that: switching the followed rider, heavy balls that can strike you, an ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap.
+Keep this stadium and the flight model in `src/game/flight.ts`. Add a match ball the rider can carry and throw, and make the six hoops score when the ball passes through. A goal is worth 10. Still one player, still no network. After that: switching the followed rider, heavy balls that can strike you, an ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap.
 
 ## Licenses
 

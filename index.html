@@ -33,20 +33,21 @@
         <div id="boost-fill"></div>
       </div>
       <button id="sound" type="button" aria-pressed="true" aria-label="Wind sound on">Wind</button>
-      <p id="hint">Click to look · WASD throttle · arrows steer · Shift boost</p>
+      <p id="hint">Click to look · W thrust · S brake · A D slide · Space up · Shift boost</p>
       <p id="stall" aria-live="polite">Stall</p>
     </header>
     <div id="reset-veil" aria-hidden="true"><p>Rise</p></div>
     <div id="controls">
-      <div id="stick" aria-label="Steer">
-        <div id="stick-thumb"></div>
+      <div class="pad">
+        <div id="stick" aria-label="Lift and slide">
+          <div id="stick-thumb"></div>
+        </div>
+        <span class="pad-label">Lift</span>
       </div>
       <div id="cluster">
         <button id="boost" type="button" aria-label="Boost">Boost</button>
-        <div id="lever" aria-label="Throttle">
-          <div id="lever-thumb"></div>
-        </div>
-        <span id="lever-label">Thrust</span>
+        <button id="thrust" type="button" aria-label="Thrust">Thrust</button>
+        <button id="brake" type="button" aria-label="Brake">Brake</button>
       </div>
     </div>
     <div id="loading" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">

@@ -1,30 +1,102 @@
 import { ARENA } from './arena.ts'
 import { clamp, damp } from './math.ts'
 
-export const FLIGHT = {
+/** Live flight tune. `?tune=1` writes these. A visit without that flag keeps `FLIGHT_DEFAULTS`. */
+export interface FlightTune {
+  cruise: number
+  maxSpeed: number
+  boostMax: number
+  reverseMax: number
+  accel: number
+  brake: number
+  drag: number
+  boostAccel: number
+  boostDrain: number
+  boostRegen: number
+  yawRate: number
+  pitchRate: number
+  pitchLimit: number
+  bankGain: number
+  bankMax: number
+  bankResponse: number
+  strafeBank: number
+  lookSens: number
+  touchScale: number
+  invertY: boolean
+  fov: number
+  fovBoost: number
+  sway: number
+  stallSpeed: number
+  stallHold: number
+  sinkAccel: number
+  climbBleed: number
+  diveGain: number
+  strafeMax: number
+  liftMax: number
+  liftResponse: number
+  driftSlip: number
+  align: number
+  driftAlign: number
+  groundFriction: number
+  resetSeconds: number
+  cushion: number
+  minY: number
+  maxY: number
+  boundX: number
+  boundZ: number
+}
+
+export const FLIGHT_DEFAULTS: FlightTune = {
+  cruise: 27,
+  maxSpeed: 43,
+  boostMax: 66,
+  reverseMax: 6,
+  accel: 42,
+  brake: 74,
+  drag: 14,
+  boostAccel: 80,
+  boostDrain: 0.34,
+  boostRegen: 0.2,
+  yawRate: 2.35,
+  pitchRate: 1.9,
+  pitchLimit: 1.08,
+  bankGain: 0.42,
+  bankMax: 0.92,
+  bankResponse: 8.5,
+  strafeBank: 0.38,
+  lookSens: 0.0034,
+  touchScale: 1.45,
+  invertY: false,
+  fov: 74,
+  fovBoost: 13,
+  sway: 0.02,
+  stallSpeed: 11,
+  stallHold: 2.05,
+  sinkAccel: 18,
+  climbBleed: 7,
+  diveGain: 4.5,
+  strafeMax: 16,
+  liftMax: 15,
+  liftResponse: 5.5,
+  driftSlip: 0.11,
+  align: 7.5,
+  driftAlign: 2.4,
+  groundFriction: 1.15,
+  resetSeconds: 1.25,
+  cushion: 0.9,
   minY: ARENA.minY,
   maxY: ARENA.maxY,
   boundX: ARENA.boundX,
   boundZ: ARENA.boundZ,
-  stallSpeed: 12,
-  maxSpeed: 34,
-  boostMax: 54,
-  reverseMax: 5,
-  yawRate: 1.25,
-  pitchRate: 0.85,
-  pitchLimit: 1.02,
-  speedResponse: 1.25,
-  boostDrain: 0.33,
-  boostRegen: 0.16,
-  climbBleed: 8,
-  diveGain: 5,
-  sinkAccel: 16,
-  groundFriction: 0.55,
-  stallHold: 2.05,
-  resetSeconds: 1.25,
-  cushion: 0.9,
-  spawn: { x: -3.5, y: 8.2, z: 16, yaw: 0.06, pitch: -0.045, speed: 26, throttle: 0.72 },
-} as const
+}
+
+export const FLIGHT: FlightTune = { ...FLIGHT_DEFAULTS }
+
+export function resetFlightTune(): void {
+  Object.assign(FLIGHT, FLIGHT_DEFAULTS)
+}
+
+const SPAWN = { x: -3.5, y: 8.2, z: 16, yaw: 0.06, pitch: -0.045 }
 
 export interface FlightState {
   x: number
@@ -33,8 +105,10 @@ export interface FlightState {
   yaw: number
   pitch: number
   roll: number
+  /** Forward airspeed along look. Negative is a short reverse. */
   speed: number
-  throttle: number
+  /** Lateral slip, meters per second. Positive is to the right. */
+  slip: number
   boost: number
   stall: number
   reset: number
@@ -43,26 +117,31 @@ export interface FlightState {
 }
 
 export interface FlightCmd {
-  stickX: number
-  stickY: number
+  /** Radians this frame from the pointer. */
   lookYaw: number
   lookPitch: number
-  lever: number | null
-  throttleNudge: number
+  /** Keyboard / stick rates, −1..1. */
+  yaw: number
+  pitch: number
+  /** 0..1 */
+  thrust: number
+  brake: number
+  /** −1..1, positive strafe is right, positive lift is up. */
+  strafe: number
+  lift: number
   boost: boolean
 }
 
 export function createFlightState(): FlightState {
-  const s = FLIGHT.spawn
   return {
-    x: s.x,
-    y: s.y,
-    z: s.z,
-    yaw: s.yaw,
-    pitch: s.pitch,
+    x: SPAWN.x,
+    y: SPAWN.y,
+    z: SPAWN.z,
+    yaw: SPAWN.yaw,
+    pitch: SPAWN.pitch,
     roll: 0,
-    speed: s.speed,
-    throttle: s.throttle,
+    speed: FLIGHT.cruise,
+    slip: 0,
     boost: 1,
     stall: 0,
     reset: 0,
@@ -71,7 +150,8 @@ export function createFlightState(): FlightState {
   }
 }
 
-export function flightForward(state: FlightState): { x: number; y: number; z: number } {
+/** Look and velocity direction. At yaw 0 and pitch 0 this is (0, 0, −1), broom forward. */
+export function flightForward(state: { yaw: number; pitch: number }): { x: number; y: number; z: number } {
   const cp = Math.cos(state.pitch)
   return {
     x: Math.sin(state.yaw) * cp,
@@ -80,78 +160,128 @@ export function flightForward(state: FlightState): { x: number; y: number; z: nu
   }
 }
 
-/** Integrate one flight step. Mutates `state`. Airspeed carries the broom; below stall speed it sinks. */
+export function flightRight(state: { yaw: number }): { x: number; y: number; z: number } {
+  return { x: Math.cos(state.yaw), y: 0, z: Math.sin(state.yaw) }
+}
+
+/** Negative roll on a positive (right) yaw. Applied directly on the rig, that drops the right wing. */
+export function bankForYaw(yawRate: number, strafe = 0): number {
+  return clamp(-yawRate * FLIGHT.bankGain - strafe * FLIGHT.strafeBank, -FLIGHT.bankMax, FLIGHT.bankMax)
+}
+
+/**
+ * Rig Euler, order YXZ.
+ * y = −yaw and x = +pitch point the camera’s −Z along `flightForward` (0° at every attitude).
+ * z = roll, so a right turn (negative roll) drops the right wing.
+ */
+export function rigAngles(state: { yaw: number; pitch: number; roll: number }): { x: number; y: number; z: number } {
+  return { x: state.pitch, y: -state.yaw, z: state.roll }
+}
+
+/** Desktop keys. A/D slide, W thrusts, S brakes. Arrows yaw and pitch. */
+export function axesFromKeys(codes: Iterable<string>): Pick<FlightCmd, 'thrust' | 'brake' | 'strafe' | 'lift' | 'yaw' | 'pitch' | 'boost'> {
+  const keys = codes instanceof Set ? codes : new Set(codes)
+  return {
+    thrust: keys.has('KeyW') ? 1 : 0,
+    brake: keys.has('KeyS') ? 1 : 0,
+    strafe: clamp((keys.has('KeyA') ? -1 : 0) + (keys.has('KeyD') ? 1 : 0), -1, 1),
+    lift: clamp(
+      (keys.has('Space') ? 1 : 0) + (keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyC') ? -1 : 0),
+      -1,
+      1,
+    ),
+    yaw: (keys.has('ArrowLeft') ? -1 : 0) + (keys.has('ArrowRight') ? 1 : 0),
+    pitch: (keys.has('ArrowUp') ? 1 : 0) + (keys.has('ArrowDown') ? -1 : 0),
+    boost: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+  }
+}
+
+/** Pointer-down is positive `movementY`. Without invert, that pitches the nose down. */
+export function lookPitchDelta(movementY: number, invert: boolean, sens: number): number {
+  const sign = invert ? 1 : -1
+  return sign * movementY * sens
+}
+
+function approach(current: number, target: number, maxDelta: number): number {
+  const delta = target - current
+  if (Math.abs(delta) <= maxDelta) return target
+  return current + Math.sign(delta) * maxDelta
+}
+
+/** Integrate one flight step. Mutates `state`. A stall noses down and the dive rebuilds speed. It does not move you to the spawn. */
 export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void {
   const F = FLIGHT
   dt = clamp(dt, 0, 0.05)
+  state.reset = 0
 
-  if (state.reset > 0) {
-    const k = 1 - Math.exp(-3.4 * dt)
-    const g = F.spawn
-    state.x += (g.x - state.x) * k
-    state.y += (g.y - state.y) * k
-    state.z += (g.z - state.z) * k
-    const dyaw = Math.atan2(Math.sin(g.yaw - state.yaw), Math.cos(g.yaw - state.yaw))
-    state.yaw += dyaw * k
-    state.pitch += (g.pitch - state.pitch) * k
-    state.roll += (0 - state.roll) * k
-    state.speed += (g.speed - state.speed) * k
-    state.throttle += (g.throttle - state.throttle) * k
-    state.vy += (0 - state.vy) * k
-    state.stall = 0
-    state.scrape = 0
-    state.reset = Math.max(0, state.reset - dt)
-    return
+  const yawDelta = cmd.lookYaw + cmd.yaw * F.yawRate * dt
+  state.yaw += yawDelta
+  state.pitch = clamp(state.pitch + cmd.lookPitch + cmd.pitch * F.pitchRate * dt, -F.pitchLimit, F.pitchLimit)
+  const slow = Math.abs(state.speed) < F.stallSpeed
+  if (slow && cmd.brake <= 0.05) {
+    const depth = clamp(1 - Math.abs(state.speed) / F.stallSpeed, 0, 1)
+    const dive = -0.5 * depth
+    if (state.pitch > dive) state.pitch = damp(state.pitch, dive, 1.5 + depth * 2.4, dt)
   }
+  const yawRate = yawDelta / Math.max(dt, 1 / 240)
+  state.roll = damp(state.roll, bankForYaw(yawRate, cmd.strafe), F.bankResponse, dt)
 
-  if (cmd.lever != null) {
-    state.throttle = damp(state.throttle, clamp(cmd.lever, 0, 1), 10, dt)
-  } else {
-    state.throttle = clamp(state.throttle + cmd.throttleNudge * 0.62 * dt, 0, 1)
+  const boosting = cmd.boost && cmd.brake <= 0.05 && state.boost > 0.04
+  state.boost = boosting ? Math.max(0, state.boost - F.boostDrain * dt) : Math.min(1, state.boost + F.boostRegen * dt)
+
+  let desired = F.cruise
+  let rate = F.drag
+  if (cmd.brake > 0.05) {
+    desired = 0
+    rate = F.brake
+  } else if (boosting) {
+    desired = F.boostMax
+    rate = F.boostAccel
+  } else if (cmd.thrust > 0.05) {
+    desired = F.maxSpeed
+    rate = F.accel
+  } else if (slow && state.pitch > -0.18) {
+    desired = 0
+    rate = 8
+  } else if (slow) {
+    desired = F.cruise
+    rate = F.accel
   }
-
-  const boosting = cmd.boost && state.boost > 0.03
-  state.boost = boosting
-    ? Math.max(0, state.boost - F.boostDrain * dt)
-    : Math.min(1, state.boost + F.boostRegen * dt)
-
-  const cap = boosting ? F.boostMax : F.maxSpeed
-  const desired = state.throttle * cap
-  state.speed = damp(state.speed, desired, F.speedResponse, dt)
-  if (cmd.throttleNudge < 0 && cmd.lever == null) {
-    state.speed = Math.max(-F.reverseMax, state.speed + cmd.throttleNudge * 18 * dt)
-  }
-
-  state.yaw += cmd.stickX * F.yawRate * dt + cmd.lookYaw
-  state.pitch = clamp(
-    state.pitch + cmd.stickY * F.pitchRate * dt + cmd.lookPitch,
-    -F.pitchLimit,
-    F.pitchLimit,
-  )
-  const targetRoll = clamp(-cmd.stickX * 0.45 - cmd.lookYaw * 8, -0.55, 0.55)
-  state.roll = damp(state.roll, targetRoll, 6, dt)
+  state.speed = approach(state.speed, desired, rate * dt)
 
   const forward = flightForward(state)
   if (forward.y > 0) state.speed -= forward.y * F.climbBleed * dt
   else state.speed += -forward.y * F.diveGain * dt
-  state.speed = clamp(state.speed, -F.reverseMax, cap)
+  state.speed = clamp(state.speed, -F.reverseMax, F.boostMax)
 
-  const lift = clamp(Math.abs(state.speed) / F.stallSpeed, 0, 1)
-  const sink = (1 - lift) * (1 - lift) * F.sinkAccel
-  state.vy = damp(state.vy, -sink, 2.4, dt)
+  const slipTarget = clamp(
+    cmd.strafe * F.strafeMax - yawRate * state.speed * F.driftSlip * (cmd.brake > 0.2 ? 2.2 : 0.35),
+    -F.strafeMax * 1.8,
+    F.strafeMax * 1.8,
+  )
+  state.slip = damp(state.slip, slipTarget, cmd.brake > 0.2 ? F.driftAlign : F.align, dt)
 
+  const air = Math.hypot(state.speed, state.slip)
+  const liftFactor = clamp(air / F.stallSpeed, 0, 1)
+  const sink = (1 - liftFactor) * (1 - liftFactor) * F.sinkAccel
+  state.vy = damp(state.vy, cmd.lift * F.liftMax - sink, F.liftResponse, dt)
+
+  const right = flightRight(state)
+  const hx = forward.x * state.speed + right.x * state.slip
+  const hz = forward.z * state.speed + right.z * state.slip
   const vertical = forward.y * state.speed + state.vy
-  state.x += forward.x * state.speed * dt
+  state.x += hx * dt
   state.y += vertical * dt
-  state.z += forward.z * state.speed * dt
+  state.z += hz * dt
 
   state.scrape = 0
   if (state.y < F.minY) {
     const impact = Math.max(0, -vertical)
     state.y = F.minY
-    state.vy *= 0.2
+    state.vy *= 0.15
     if (state.pitch < 0) state.pitch *= Math.exp(-4 * dt)
     state.speed *= Math.exp(-F.groundFriction * dt)
+    state.slip *= Math.exp(-F.groundFriction * dt)
     state.scrape = clamp(impact / 14, 0, 1)
   }
   if (state.y > F.maxY) {
@@ -167,9 +297,12 @@ export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void
     const nlen = Math.hypot(rx, rz) || 1
     const inx = rx / nlen
     const inz = rz / nlen
-    const outward = forward.x * state.speed * inx + forward.z * state.speed * inz
+    const outward = hx * inx + hz * inz
     const pressure = clamp((e - F.cushion) / (1 - F.cushion), 0, 1.5)
-    if (outward > 0) state.speed -= outward * pressure * 0.8
+    if (outward > 0) {
+      state.speed -= outward * pressure * 0.8 * dt
+      state.slip *= Math.exp(-pressure * 1.5 * dt)
+    }
     state.scrape = Math.max(state.scrape, pressure * 0.45)
   }
   e = Math.hypot(state.x / F.boundX, state.z / F.boundZ)
@@ -178,10 +311,5 @@ export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void
     state.z /= e
   }
 
-  const stalled = Math.abs(state.speed) < F.stallSpeed * 0.42 && state.y <= F.minY + 0.3
-  state.stall = stalled ? state.stall + dt : Math.max(0, state.stall - dt * 0.65)
-  if (state.stall >= F.stallHold) {
-    state.reset = F.resetSeconds
-    state.stall = 0
-  }
+  state.stall = clamp(1 - air / F.stallSpeed, 0, 1)
 }

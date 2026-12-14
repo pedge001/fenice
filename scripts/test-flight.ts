@@ -1,16 +1,31 @@
-import { createFlightState, FLIGHT, stepFlight, type FlightCmd } from '../src/game/flight.ts'
+import { Object3D, Vector3 } from 'three'
+import { BROOM_AXIS, yAxisAfterShaftRotation } from '../src/game/broom-axis.ts'
+import {
+  bankForYaw,
+  createFlightState,
+  FLIGHT,
+  flightForward,
+  lookPitchDelta,
+  axesFromKeys,
+  rigAngles,
+  stepFlight,
+  type FlightCmd,
+  type FlightState,
+} from '../src/game/flight.ts'
 
 const still: FlightCmd = {
-  stickX: 0,
-  stickY: 0,
   lookYaw: 0,
   lookPitch: 0,
-  lever: null,
-  throttleNudge: 0,
+  yaw: 0,
+  pitch: 0,
+  thrust: 0,
+  brake: 0,
+  strafe: 0,
+  lift: 0,
   boost: false,
 }
 
-function run(seconds: number, mutate: (s: ReturnType<typeof createFlightState>) => void, cmd: FlightCmd = still): ReturnType<typeof createFlightState> {
+function run(seconds: number, mutate: (s: FlightState) => void, cmd: FlightCmd = still): FlightState {
   const state = createFlightState()
   mutate(state)
   const steps = Math.round(seconds / 0.016)
@@ -28,25 +43,127 @@ function check(name: string, ok: boolean, detail = ''): void {
   console.error(`FAIL ${name} ${detail}`)
 }
 
-const cruise = run(1.5, (s) => {
+const level = flightForward({ yaw: 0, pitch: 0 })
+check('level forward is -Z', Math.abs(level.x) < 1e-9 && Math.abs(level.y) < 1e-9 && level.z === -1)
+
+const axis = yAxisAfterShaftRotation()
+check(
+  'shaft thin end points forward',
+  Math.abs(axis.x) < 1e-9 && Math.abs(axis.y) < 1e-6 && Math.abs(axis.z - BROOM_AXIS.forward.z) < 1e-6,
+  `axis=${axis.z}`,
+)
+check(
+  'tip leads grip, camera, then bristles',
+  BROOM_AXIS.tip.z < BROOM_AXIS.grip.z &&
+    BROOM_AXIS.grip.z < BROOM_AXIS.camera.z &&
+    BROOM_AXIS.camera.z < BROOM_AXIS.bristle.z,
+  `tip=${BROOM_AXIS.tip.z} grip=${BROOM_AXIS.grip.z} cam=${BROOM_AXIS.camera.z} bristle=${BROOM_AXIS.bristle.z}`,
+)
+
+const ahead = run(0.45, (s) => {
   s.x = 0
   s.z = 0
+  s.yaw = 0
   s.pitch = 0
-  s.throttle = 0.8
-  s.speed = 28
+  s.speed = 30
+  s.y = 12
+})
+check('flies along -Z', ahead.z < -8, `z=${ahead.z.toFixed(2)}`)
+
+const yawed = run(0.45, (s) => {
+  s.x = 0
+  s.z = 0
+  s.yaw = Math.PI / 2
+  s.pitch = 0
+  s.speed = 30
+  s.y = 12
+})
+check('yaw 90 flies +X', yawed.x > 8 && Math.abs(yawed.z) < 4, `x=${yawed.x.toFixed(2)} z=${yawed.z.toFixed(2)}`)
+
+const cruise = run(1.6, (s) => {
+  s.pitch = 0
+  s.speed = FLIGHT.cruise
   s.y = 10
   s.vy = 0
+  s.slip = 0
 })
-check('cruise holds altitude', cruise.y > 8 && cruise.speed > 20, `y=${cruise.y.toFixed(2)} speed=${cruise.speed.toFixed(2)}`)
+check('cruise holds altitude', Math.abs(cruise.y - 10) < 0.6, `y=${cruise.y.toFixed(2)} speed=${cruise.speed.toFixed(2)}`)
 
-const sink = run(1.2, (s) => {
+const thrust = run(0.7, (s) => {
+  s.speed = 16
   s.pitch = 0
-  s.throttle = 0
-  s.speed = 20
   s.y = 12
-  s.vy = 0
+}, { ...still, thrust: 1 })
+check('thrust accelerates', thrust.speed > 36, `speed=${thrust.speed.toFixed(2)}`)
+
+const braked = run(0.4, (s) => {
+  s.speed = 40
+  s.pitch = 0
+  s.y = 14
+}, { ...still, brake: 1 })
+check('brake sheds speed', braked.speed < 16, `speed=${braked.speed.toFixed(2)}`)
+
+const coast = run(0.5, (s) => {
+  s.speed = 43
+  s.pitch = 0
+  s.y = 12
 })
-check('low throttle sinks', sink.y < 11.5, `y=${sink.y.toFixed(2)} speed=${sink.speed.toFixed(2)}`)
+check(
+  'drag eases toward cruise',
+  coast.speed < 40 && coast.speed > FLIGHT.cruise,
+  `speed=${coast.speed.toFixed(2)}`,
+)
+
+const sink = run(1.1, (s) => {
+  s.speed = 2
+  s.pitch = 0
+  s.y = 16
+  s.vy = 0
+}, { ...still, brake: 1 })
+check('below stall sinks', sink.y < 12, `y=${sink.y.toFixed(2)} speed=${sink.speed.toFixed(2)}`)
+
+const lifted = run(0.7, (s) => {
+  s.speed = FLIGHT.cruise
+  s.pitch = 0
+  s.y = 10
+  s.vy = 0
+}, { ...still, lift: 1 })
+check('lift climbs', lifted.y > 14, `y=${lifted.y.toFixed(2)}`)
+
+const boosted = run(0.75, (s) => {
+  s.speed = 30
+  s.pitch = 0
+  s.boost = 1
+  s.y = 12
+}, { ...still, thrust: 1, boost: true })
+check('boost exceeds max speed', boosted.speed > FLIGHT.maxSpeed + 6, `speed=${boosted.speed.toFixed(2)}`)
+
+check('right yaw banks left-roll', bankForYaw(2.2, 0) < -0.5)
+const banked = run(0.45, (s) => {
+  s.speed = 32
+  s.y = 12
+  s.roll = 0
+  s.pitch = 0
+}, { ...still, yaw: 1 })
+check('bank integrates', banked.roll < -0.45, `roll=${banked.roll.toFixed(3)}`)
+
+const sliding = run(0.3, (s) => {
+  s.speed = 36
+  s.y = 14
+  s.pitch = 0
+  s.slip = 0
+}, { ...still, yaw: 1, brake: 1 })
+const turning = run(0.3, (s) => {
+  s.speed = 36
+  s.y = 14
+  s.pitch = 0
+  s.slip = 0
+}, { ...still, yaw: 1 })
+check(
+  'brake drift slips more than a plain turn',
+  Math.abs(sliding.slip) > Math.abs(turning.slip) + 1,
+  `drift=${sliding.slip.toFixed(2)} turn=${turning.slip.toFixed(2)}`,
+)
 
 const walled = run(0.4, (s) => {
   s.x = 90
@@ -69,34 +186,113 @@ const ground = run(0.05, (s) => {
 })
 check('ground floor', ground.y >= FLIGHT.minY - 0.001, `y=${ground.y.toFixed(2)}`)
 
-const stall = run(2.4, (s) => {
-  s.y = FLIGHT.minY
-  s.speed = 0
-  s.throttle = 0
-  s.pitch = 0
+const stalled = run(1.15, (s) => {
+  s.x = 18
+  s.z = -24
+  s.y = 20
+  s.speed = 2
+  s.pitch = 0.2
   s.vy = 0
+  s.slip = 0
 })
-check('stall soft-resets', stall.reset > 0 || stall.y > FLIGHT.minY + 2, `y=${stall.y.toFixed(2)} reset=${stall.reset.toFixed(2)}`)
-
-const boosted = run(
-  0.9,
-  (s) => {
-    s.x = 0
-    s.z = 0
-    s.throttle = 1
-    s.speed = 30
-    s.pitch = 0
-    s.boost = 1
-    s.y = 12
-  },
-  { ...still, boost: true },
+check('stall noses into a dive', stalled.pitch < -0.2, `pitch=${stalled.pitch.toFixed(3)}`)
+check('dive rebuilds speed', stalled.speed > 10, `speed=${stalled.speed.toFixed(2)}`)
+check(
+  'stall is not a teleport',
+  stalled.reset === 0 && Math.hypot(stalled.x - -3.5, stalled.z - 16) > 12,
+  `x=${stalled.x.toFixed(1)} z=${stalled.z.toFixed(1)} reset=${stalled.reset}`,
 )
-check('boost exceeds cruise cap', boosted.speed > 40, `speed=${boosted.speed.toFixed(2)}`)
-
-const pitched = run(3, (s) => {
+const powered = run(0.55, (s) => {
+  s.x = 10
+  s.z = 10
+  s.y = 14
+  s.speed = 2
   s.pitch = 0
-}, { ...still, stickY: 1 })
-check('pitch limit', pitched.pitch <= FLIGHT.pitchLimit + 0.001, `pitch=${pitched.pitch.toFixed(3)}`)
+}, { ...still, thrust: 1 })
+check('thrust recovers in place', powered.speed > 22 && powered.reset === 0 && Math.abs(powered.x - -3.5) > 4, `speed=${powered.speed.toFixed(2)} x=${powered.x.toFixed(1)}`)
+
+const released = createFlightState()
+released.speed = 60
+released.boost = 0
+released.pitch = 0
+released.y = 12
+stepFlight(released, { ...still, thrust: 1, boost: false }, 0.016)
+check('boost release does not snap', released.speed > FLIGHT.maxSpeed + 8, `speed=${released.speed.toFixed(2)}`)
+
+const bowl = run(0.13, (s) => {
+  s.x = 50
+  s.z = 0
+  s.yaw = Math.PI / 2
+  s.pitch = 0
+  s.speed = 32
+  s.y = 12
+})
+check('bowl bleeds per second', bowl.speed > 20, `speed=${bowl.speed.toFixed(2)}`)
+
+const keysAD = axesFromKeys(['KeyA', 'KeyD'])
+check('A and D slide, they do not yaw', keysAD.strafe === 0 && keysAD.yaw === 0 && keysAD.thrust === 0)
+check('A slides left', axesFromKeys(['KeyA']).strafe === -1 && axesFromKeys(['KeyA']).yaw === 0)
+check('D slides right', axesFromKeys(['KeyD']).strafe === 1 && axesFromKeys(['KeyD']).yaw === 0)
+check('W thrusts and S brakes', axesFromKeys(['KeyW']).thrust === 1 && axesFromKeys(['KeyS']).brake === 1 && axesFromKeys(['KeyW']).yaw === 0)
+check('arrows yaw and pitch', axesFromKeys(['ArrowRight']).yaw === 1 && axesFromKeys(['ArrowRight']).strafe === 0 && axesFromKeys(['ArrowUp']).pitch === 1)
+
+function lookError(yaw: number, pitch: number, roll: number): number {
+  const rig = new Object3D()
+  const angles = rigAngles({ yaw, pitch, roll })
+  rig.rotation.order = 'YXZ'
+  rig.rotation.x = angles.x
+  rig.rotation.y = angles.y
+  rig.rotation.z = angles.z
+  const view = new Object3D()
+  rig.add(view)
+  rig.updateMatrixWorld(true)
+  const origin = new Vector3()
+  const ahead = new Vector3(0, 0, -1)
+  view.getWorldPosition(origin)
+  view.localToWorld(ahead)
+  const look = ahead.sub(origin).normalize()
+  const vel = flightForward({ yaw, pitch })
+  const dot = Math.max(-1, Math.min(1, look.x * vel.x + look.y * vel.y + look.z * vel.z))
+  return Math.acos(dot) * (180 / Math.PI)
+}
+const attitudes: [number, number][] = [
+  [0, 0],
+  [Math.PI / 2, 0],
+  [-1.2, 0.4],
+  [0.7, -0.8],
+  [2.4, 0.3],
+]
+const worstLook = Math.max(...attitudes.map(([yaw, pitch]) => lookError(yaw, pitch, 0)))
+check('rig look matches velocity', worstLook < 0.05, `worst=${worstLook.toFixed(4)}°`)
+
+const bankRig = new Object3D()
+const bankRoll = bankForYaw(2.2, 0)
+const bankAngles = rigAngles({ yaw: 0, pitch: 0, roll: bankRoll })
+bankRig.rotation.order = 'YXZ'
+bankRig.rotation.x = bankAngles.x
+bankRig.rotation.y = bankAngles.y
+bankRig.rotation.z = bankAngles.z
+bankRig.updateMatrixWorld(true)
+const rightWing = new Vector3(1, 0, 0)
+const wingOrigin = new Vector3()
+bankRig.localToWorld(wingOrigin)
+bankRig.localToWorld(rightWing)
+check('right turn drops the right wing', bankRoll < 0 && rightWing.y < wingOrigin.y, `roll=${bankRoll.toFixed(3)} dy=${(rightWing.y - wingOrigin.y).toFixed(3)}`)
+
+const pitched = createFlightState()
+pitched.pitch = 0
+pitched.y = 12
+stepFlight(pitched, { ...still, lookPitch: 3 }, 0.016)
+check('pitch limit', Math.abs(pitched.pitch - FLIGHT.pitchLimit) < 0.001, `pitch=${pitched.pitch.toFixed(3)}`)
+const pitchedStick = run(0.8, (s) => {
+  s.pitch = 0
+  s.y = 8
+  s.speed = FLIGHT.cruise
+}, { ...still, pitch: 1 })
+check('stick pitch reaches the stop', pitchedStick.pitch > 0.9 && pitchedStick.pitch <= FLIGHT.pitchLimit + 0.001, `pitch=${pitchedStick.pitch.toFixed(3)}`)
+
+check('look up is positive pitch', lookPitchDelta(-12, false, 0.01) > 0)
+check('invert Y flips look', lookPitchDelta(-12, true, 0.01) < 0)
 
 if (failed) {
   console.error(`${failed} flight checks failed`)

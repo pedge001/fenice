@@ -12,7 +12,8 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three'
-import { FLIGHT, createFlightState, flightForward, stepFlight, type FlightState } from './flight'
+import { BROOM_AXIS } from './broom-axis'
+import { FLIGHT, createFlightState, flightForward, rigAngles, stepFlight, type FlightState } from './flight'
 import { Input } from './input'
 import { Wind } from './audio'
 import { createPipeline, type Pipeline } from './render/pipeline'
@@ -35,6 +36,9 @@ export interface FrameInfo {
   reset: number
   tier: Tier
   boosting: boolean
+  yaw: number
+  pitch: number
+  roll: number
 }
 
 export class Game {
@@ -58,7 +62,7 @@ export class Game {
   private last = 0
   private elapsed = 0
   private shake = 0
-  private fov = 68
+  private fov = FLIGHT.fov
   private samples: number[] = []
   private presented = false
   private running = false
@@ -70,8 +74,8 @@ export class Game {
     canvas: HTMLCanvasElement,
     stick: HTMLElement,
     stickThumb: HTMLElement,
-    lever: HTMLElement,
-    leverThumb: HTMLElement,
+    thrust: HTMLElement,
+    brake: HTMLElement,
     boost: HTMLElement,
     private readonly onFrame: (info: FrameInfo) => void,
   ) {
@@ -91,9 +95,9 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap))
     this.renderer.shadowMap.enabled = quality.shadows
     this.renderer.shadowMap.type = PCFShadowMap
-    this.camera = new PerspectiveCamera(68, 1, 0.06, 1600)
-    this.camera.position.set(0, 0.58, 0.22)
-    this.camera.rotation.set(-0.24, 0, 0)
+    this.camera = new PerspectiveCamera(FLIGHT.fov, 1, 0.06, 1600)
+    this.camera.position.set(BROOM_AXIS.camera.x, BROOM_AXIS.camera.y, BROOM_AXIS.camera.z)
+    this.camera.rotation.set(BROOM_AXIS.cameraPitch, 0, 0)
     this.scene.fog = new Fog(0xf2c6a4, 78, 680)
     this.scene.add(new HemisphereLight(0xc9d6ff, 0x7a5436, 0.78))
     this.sun = new DirectionalLight(0xffe2b6, 2.7)
@@ -142,7 +146,7 @@ export class Game {
     this.scene.add(this.rig)
     this.trails = new Trails(this.scene, this.camera, quality)
     this.pipeline = createPipeline(this.renderer, this.scene, this.camera, quality)
-    this.input = new Input(canvas, stick, stickThumb, lever, leverThumb, boost)
+    this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost)
     this.resize()
     window.addEventListener('resize', this.resize)
     this.ready = new Promise((resolve) => {
@@ -191,17 +195,21 @@ export class Game {
     const boosting = cmd.boost && this.state.boost > 0.03
     this.pose(dt, boosting)
     this.light()
-    const kick = boosting ? 1 : Math.max(0, (this.state.speed - 24) / 34)
+    const air = Math.hypot(this.state.speed, this.state.slip)
+    const kick = boosting ? 1 : Math.max(0, (air - 24) / 34)
     this.pipeline.setKick(this.reduced ? kick * 0.25 : kick)
     this.pipeline.render()
-    this.wind.apply(Math.abs(this.state.speed), boosting)
+    this.wind.apply(air, boosting)
     this.onFrame({
       boost: this.state.boost,
-      speed: Math.abs(this.state.speed),
-      stall: Math.min(1, this.state.stall / FLIGHT.stallHold),
+      speed: air,
+      stall: this.state.stall,
       reset: this.state.reset / FLIGHT.resetSeconds,
       tier: this.tier,
       boosting,
+      yaw: this.state.yaw,
+      pitch: this.state.pitch,
+      roll: this.state.roll,
     })
     this.adapt(dt)
     if (!this.presented) {
@@ -216,17 +224,22 @@ export class Game {
   private pose(dt: number, boosting: boolean): void {
     const s = this.state
     this.rig.position.set(s.x, s.y, s.z)
+    const rig = rigAngles(s)
     this.rig.rotation.order = 'YXZ'
-    this.rig.rotation.y = s.yaw
-    this.rig.rotation.x = -s.pitch
-    this.rig.rotation.z = -s.roll
-    const bob = this.reduced ? 0 : Math.sin(this.elapsed * (1.4 + Math.abs(s.speed) * 0.03)) * 0.018
+    this.rig.rotation.x = rig.x
+    this.rig.rotation.y = rig.y
+    this.rig.rotation.z = rig.z
+    const amp = FLIGHT.sway * (0.65 + Math.min(1, Math.abs(s.speed) / 40))
+    const bob = this.reduced ? 0 : Math.sin(this.elapsed * 1.7) * amp
+    const side = this.reduced ? 0 : Math.sin(this.elapsed * 0.85) * amp * 0.45
     this.shake = Math.max(this.shake * Math.exp(-3.5 * dt), s.scrape)
     const jx = this.reduced ? 0 : (Math.random() - 0.5) * this.shake * 0.05
-    this.camera.position.set(jx, 0.58 + bob, 0.22)
+    const cam = BROOM_AXIS.camera
+    this.camera.position.set(cam.x + jx + side, cam.y + bob, cam.z)
+    this.camera.rotation.x = BROOM_AXIS.cameraPitch
     this.rig.updateMatrixWorld(true)
-    const targetFov = 68 + (boosting ? 10 : Math.min(3, Math.abs(s.speed) / 18))
-    this.fov = damp(this.fov, this.reduced ? 68 : targetFov, 4, dt)
+    const targetFov = FLIGHT.fov + (boosting ? FLIGHT.fovBoost : Math.min(4, Math.abs(s.speed) / 16))
+    this.fov = damp(this.fov, this.reduced ? FLIGHT.fov : targetFov, 4, dt)
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov
       this.camera.updateProjectionMatrix()
@@ -235,7 +248,7 @@ export class Game {
     this.camera.getWorldPosition(simCamera.value)
     const fwd = flightForward(s)
     this.forward.set(fwd.x, fwd.y, fwd.z)
-    this.tip.set(0, -0.2, -1.15)
+    this.tip.set(BROOM_AXIS.bristle.x, BROOM_AXIS.bristle.y, BROOM_AXIS.bristle.z)
     this.rig.localToWorld(this.tip)
     this.trails.update(dt, this.tip, this.forward, Math.abs(s.speed), boosting)
   }
