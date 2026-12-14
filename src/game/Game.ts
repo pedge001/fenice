@@ -94,7 +94,7 @@ export class Game {
     this.renderer.shadowMap.type = PCFShadowMap
     this.camera = new PerspectiveCamera(68, 1, 0.06, 1600)
     this.camera.position.set(0, 0.58, 0.22)
-    this.camera.rotation.set(-0.16, 0, 0)
+    this.camera.rotation.set(-0.2, 0, 0)
     this.scene.fog = new Fog(0xb9c4dc, 160, 980)
     const hemi = new HemisphereLight(0x9eb4ee, 0x3a2a22, 0.42)
     hemi.layers.enable(VIEW_LAYER)

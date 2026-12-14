@@ -33,10 +33,12 @@ const GRADE = {
     void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, col * vec3(0.75, 0.82, 1.16), smoothstep(0.4, 0.0, l) * 0.32);
-      col = mix(col, col * vec3(1.08, 0.97, 0.84), smoothstep(0.5, 1.2, l) * 0.38);
-      float vig = smoothstep(0.98, 0.32, length(vUv - 0.5));
-      col *= mix(0.8, 1.0, vig);
+      col = (col - vec3(0.5)) * 1.14 + vec3(0.48);
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(luma), col, 1.15);
+      col *= mix(vec3(0.78, 0.82, 0.95), vec3(1.04, 1.0, 0.94), smoothstep(0.0, 0.55, l));
+      float vig = smoothstep(1.1, 0.4, length(vUv - 0.5));
+      col *= mix(0.84, 1.0, vig);
       if (uKick > 0.04) {
         vec2 d = vUv - 0.5;
         float r = length(d) + 0.0001;
@@ -84,14 +86,14 @@ export function createPipeline(
   let ssao: SSAOPass | null = null
   if (quality.ssao) {
     ssao = new SSAOPass(scene, camera, 512, 512, 12)
-    ssao.kernelRadius = 1.6
-    ssao.minDistance = 0.001
-    ssao.maxDistance = 0.06
+    ssao.kernelRadius = 0.55
+    ssao.minDistance = 0.0008
+    ssao.maxDistance = 0.035
     composer.addPass(ssao)
   }
   let bloom: UnrealBloomPass | null = null
   if (quality.bloom) {
-    bloom = new UnrealBloomPass(new Vector2(512, 512), 0.16, 0.35, 1.05)
+    bloom = new UnrealBloomPass(new Vector2(512, 512), 0.22, 0.4, 1.0)
     composer.addPass(bloom)
   }
   const grade = new ShaderPass(GRADE)

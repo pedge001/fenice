@@ -5,7 +5,7 @@ export function createPitch(): Mesh {
   geo.rotateX(-Math.PI / 2)
   const mat = new MeshStandardMaterial({
     color: '#ffffff',
-    roughness: 0.92,
+    roughness: 0.88,
     metalness: 0.0,
   })
   mat.onBeforeCompile = (shader) => {
@@ -32,22 +32,22 @@ export function createPitch(): Mesh {
         }
         vec3 feniceGrass(vec2 p){
           float n = feniceNoise(p * 0.15) * 0.7 + feniceNoise(p * 0.47) * 0.3;
-          float stripe = smoothstep(0.36, 0.64, fract(p.x * 0.048));
-          vec3 col = mix(vec3(0.14, 0.42, 0.16), vec3(0.30, 0.56, 0.18), stripe);
-          col *= 0.88 + n * 0.26;
+          float stripe = smoothstep(0.22, 0.78, fract(p.x * 0.05));
+          vec3 col = mix(vec3(0.08, 0.32, 0.1), vec3(0.2, 0.52, 0.16), stripe);
+          col *= 0.82 + n * 0.28;
           float e = (p.x * p.x) / (28.0 * 28.0) + (p.y * p.y) / (48.0 * 48.0);
-          float inField = smoothstep(1.05, 0.96, e);
-          vec3 dirt = vec3(0.46, 0.34, 0.22);
-          vec3 outer = vec3(0.22, 0.20, 0.22);
-          col = mix(mix(outer, dirt, smoothstep(1.45, 1.02, e)), col, inField);
-          float chalk = smoothstep(0.018, 0.0, abs(e - 0.90));
-          chalk = max(chalk, smoothstep(0.12, 0.0, abs(p.x)) * step(abs(p.y), 46.0));
-          chalk = max(chalk, smoothstep(0.11, 0.0, abs(p.y)) * step(abs(p.x), 16.0));
-          chalk = max(chalk, smoothstep(0.15, 0.0, abs(length(p) - 8.0)));
+          float inField = smoothstep(1.04, 0.97, e);
+          vec3 dirt = vec3(0.38, 0.28, 0.18);
+          col = mix(dirt, col, inField);
+          float chalk = smoothstep(0.012, 0.0, abs(e - 0.90));
+          chalk = max(chalk, smoothstep(0.08, 0.0, abs(p.x)) * step(abs(p.y), 46.0));
+          chalk = max(chalk, smoothstep(0.07, 0.0, abs(p.y)) * step(abs(p.x), 18.0));
+          chalk = max(chalk, smoothstep(0.1, 0.0, abs(length(p) - 8.0)));
+          chalk = max(chalk, smoothstep(0.09, 0.0, abs(length(p) - 3.2)));
           float arcN = abs(length(p - vec2(0.0, -33.0)) - 11.0);
           float arcS = abs(length(p - vec2(0.0, 33.0)) - 11.0);
-          chalk = max(chalk, smoothstep(0.13, 0.0, arcN) * step(-33.0, p.y) * step(p.y, -20.0));
-          chalk = max(chalk, smoothstep(0.13, 0.0, arcS) * step(p.y, 33.0) * step(20.0, p.y));
+          chalk = max(chalk, smoothstep(0.09, 0.0, arcN) * step(-33.0, p.y) * step(p.y, -20.0));
+          chalk = max(chalk, smoothstep(0.09, 0.0, arcS) * step(p.y, 33.0) * step(20.0, p.y));
           col = mix(col, vec3(0.95, 0.92, 0.84), clamp(chalk, 0.0, 1.0) * inField);
           return col;
         }`,

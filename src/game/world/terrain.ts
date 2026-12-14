@@ -144,26 +144,24 @@ export function createLake(): Mesh {
 
 export function createMountains(): Mesh {
   const parts: BufferGeometry[] = []
-  const haze = new Color('#9aa4c4')
-  const far = new Color('#6d78a4')
   for (let ring = 0; ring < 2; ring++) {
     const count = ring === 0 ? 36 : 28
-    const radius = ring === 0 ? 980 : 760
-    const tint = ring === 0 ? far : haze
+    const radius = ring === 0 ? 1400 : 1100
+    const tint = ring === 0 ? new Color('#4e5878') : new Color('#6a7698')
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + ring * 0.11
       const jitter = ((i * 13) % 9) * 18
       const x = Math.cos(a) * (radius + jitter)
       const z = Math.sin(a) * (radius + jitter * 0.8)
-      const h = (ring === 0 ? 160 : 90) + ((i * 5) % 11) * 18
-      const base = 90 + ((i * 3) % 7) * 16
+      const h = (ring === 0 ? 90 : 55) + ((i * 5) % 11) * 8
+      const base = 140 + ((i * 3) % 7) * 22
       const cone = new ConeGeometry(base, h, 6)
       cone.translate(x, h * 0.35, z)
       const cols = new Float32Array(cone.attributes.position.count * 3)
       for (let v = 0; v < cone.attributes.position.count; v++) {
         const py = cone.attributes.position.getY(v)
         const k = Math.min(1, Math.max(0, py / h))
-        const snow = k > 0.72 ? 0.35 : 0
+        const snow = k > 0.82 ? 0.12 : 0
         cols[v * 3] = tint.r * (0.55 + k * 0.7) + snow
         cols[v * 3 + 1] = tint.g * (0.55 + k * 0.7) + snow
         cols[v * 3 + 2] = tint.b * (0.7 + k * 0.5) + snow * 0.9

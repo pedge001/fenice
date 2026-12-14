@@ -8,7 +8,6 @@ import {
   DoubleSide,
   Group,
   InstancedMesh,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -26,7 +25,9 @@ import { ARENA, ellipseOutward, ellipsePoint } from '../arena'
 import type { Quality } from '../quality'
 import { hash2 } from '../math'
 import { GEO, placed, span, unite } from './geom'
-import { makeBanner, makeBeamFade, makeFigure, makePennant, makePlaster, type BannerKind } from './textures'
+import { makeBanner, makeBeamFade, makePennant, makePlaster, type BannerKind } from './textures'
+import { createCrowd } from './crowd'
+import { cc0, cloneRepeat } from './assets'
 import { SUN_DIR, simCamera, simTime } from './uniforms'
 
 const stoneMat = new MeshStandardMaterial({ color: '#7d788c', roughness: 0.84, metalness: 0.05 })
@@ -271,6 +272,14 @@ const banners = {
 }
 
 export function createStadium(quality: Quality): Group {
+  const rockMap = cloneRepeat(cc0.rock.map, 8, 4)
+  const rockNor = cloneRepeat(cc0.rock.normal, 8, 4)
+  stoneMat.map = rockMap
+  stoneMat.normalMap = rockNor
+  stoneMat.color.set('#d7d2cc')
+  stoneMat.roughness = 0.82
+  const woodMap = cloneRepeat(cc0.wood.map, 2, 1)
+  const woodNor = cloneRepeat(cc0.wood.normal, 2, 1)
   banners.indigo = makeBanner('indigo')
   banners.ember = makeBanner('ember')
   banners.gold = makeBanner('gold')
@@ -392,7 +401,8 @@ export function createStadium(quality: Quality): Group {
   addMerged(gold, goldMat, true)
   addMerged(ember, emberMat, false)
 
-  if (quality.crowd && seats.length > 0) addCrowd(root, seats)
+  if (quality.crowd && seats.length > 0) root.add(createCrowd(seats, quality))
+  addSeats(root, seats)
 
   const bannerAngles = [-2.2, -1.15, -0.55, 0.55, 1.15, 2.2, 2.7, -2.7, 0.15, -0.15]
   bannerAngles.forEach((a, i) => {
@@ -414,61 +424,54 @@ export function createStadium(quality: Quality): Group {
 
   hangBanner(root, -15.2, 8.2, -ARENA.archZ + 1.2, 0, -1, 'ember', 0.4, 2.2, 5.6)
   hangBanner(root, 15.2, 8.2, -ARENA.archZ + 1.2, 0, -1, 'indigo', 1.1, 2.2, 5.6)
+  const woodMat = new MeshStandardMaterial({
+    map: woodMap,
+    normalMap: woodNor,
+    color: '#ffffff',
+    roughness: 0.72,
+    metalness: 0.04,
+  })
+  const roof: BufferGeometry[] = []
+  const rx = ARENA.wallRx + 1.6 + quality.tiers * 2.2
+  const rz = ARENA.wallRz + 1.6 + quality.tiers * 2.2
+  const roofY = ARENA.wallH + quality.tiers * 1.38 + 0.35
+  for (let s = 0; s < quality.segments; s++) {
+    const a = (s / quality.segments) * Math.PI * 2
+    const p = ellipsePoint(rx, rz, a)
+    if (endGap(p.x, p.z)) continue
+    roof.push(placed(GEO.box, p.x, roofY, p.z, a, 3.2, 0.14, 1.6))
+    if (s % 4 === 0) roof.push(placed(GEO.cyl, p.x, roofY + 2.2, p.z, 0, 0.08, 4.4, 0.08))
+  }
+  const roofGeo = unite(roof)
+  if (roofGeo) {
+    const canopy = new Mesh(roofGeo, woodMat)
+    canopy.castShadow = true
+    canopy.receiveShadow = true
+    root.add(canopy)
+  }
   if (quality.beams) addBeams(root, towerSpots)
   return root
 }
 
-function addCrowd(root: Group, seats: Seat[]): void {
+function addSeats(root: Group, seats: Seat[]): void {
+  if (seats.length === 0) return
   const seatGeo = new BoxGeometry(0.48, 0.2, 0.4)
   const seatsMesh = new InstancedMesh(seatGeo, stoneMat, seats.length)
   seatsMesh.castShadow = false
   seatsMesh.receiveShadow = true
   const dummy = new Object3D()
   const q = new Quaternion()
-  const figures: Record<BannerKind, { mesh: InstancedMesh; index: number }> = {
-    indigo: makeFigures('indigo', seats),
-    ember: makeFigures('ember', seats),
-    gold: makeFigures('gold', seats),
-  }
   seats.forEach((s, i) => {
     dummy.position.set(s.x, s.y, s.z)
-    dummy.scale.set(1, 1, 1)
     q.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(s.ox, 0, s.oz).normalize())
     dummy.quaternion.copy(q)
     dummy.updateMatrix()
     seatsMesh.setMatrixAt(i, dummy.matrix)
     seatsMesh.setColorAt(i, SEAT_COLOR[s.kind])
-    const bucket = figures[s.kind]
-    const m = new Matrix4()
-    dummy.position.set(s.x - s.ox * 0.05, s.y + 0.62, s.z - s.oz * 0.05)
-    dummy.lookAt(s.x + s.ox, s.y + 0.7, s.z + s.oz)
-    dummy.scale.set(1, 1, 1)
-    dummy.updateMatrix()
-    m.copy(dummy.matrix)
-    bucket.mesh.setMatrixAt(bucket.index, m)
-    bucket.index += 1
   })
   seatsMesh.instanceMatrix.needsUpdate = true
   if (seatsMesh.instanceColor) seatsMesh.instanceColor.needsUpdate = true
   root.add(seatsMesh)
-  root.add(figures.indigo.mesh, figures.ember.mesh, figures.gold.mesh)
-}
-
-function makeFigures(kind: BannerKind, seats: Seat[]): { mesh: InstancedMesh; index: number } {
-  const count = Math.max(1, seats.filter((s) => s.kind === kind).length)
-  const scarf = kind === 'indigo' ? '#f0c56e' : kind === 'ember' ? '#d8def8' : '#c2410c'
-  const robe = kind === 'indigo' ? '#2a1a55' : kind === 'ember' ? '#a33b18' : '#e6c27a'
-  const mat = new MeshStandardMaterial({
-    map: makeFigure(robe, scarf),
-    roughness: 0.8,
-    metalness: 0.0,
-    alphaTest: 0.35,
-    side: DoubleSide,
-  })
-  const mesh = new InstancedMesh(new PlaneGeometry(0.62, 1.15), mat, count)
-  mesh.receiveShadow = true
-  mesh.count = count
-  return { mesh, index: 0 }
 }
 
 function addBeams(root: Group, towers: { x: number; z: number }[]): void {

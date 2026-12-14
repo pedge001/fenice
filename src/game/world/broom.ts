@@ -143,14 +143,15 @@ export function createBroom(quality: Quality): Group {
   group.add(tie)
 
   const right = new Mesh(hand(1), leather)
-  right.position.set(0.02, -0.36, -0.08)
-  right.rotation.set(0.15, 0.4, -0.35)
+  right.position.set(0.04, -0.3, -0.48)
+  right.rotation.set(0.35, 0.15, -0.5)
+  right.scale.setScalar(1.05)
   right.castShadow = true
   group.add(right)
   const left = new Mesh(hand(-1), leather)
-  left.position.set(-0.015, -0.36, -0.52)
-  left.rotation.set(0.2, -0.35, 0.3)
-  left.scale.setScalar(0.92)
+  left.position.set(-0.03, -0.31, -0.78)
+  left.rotation.set(0.4, -0.2, 0.45)
+  left.scale.setScalar(0.95)
   left.castShadow = true
   group.add(left)
   for (const glove of [right, left]) {

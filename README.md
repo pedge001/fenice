@@ -73,6 +73,10 @@ One Node service. Do not set a custom install that skips dev-time packages: the 
 
 Keep this stadium and this flight model. Add a match ball the rider can carry and throw, and make the six hoops score when the ball passes through. A goal is worth 10. Still one player, still no network. After that: switching the followed rider, heavy balls that can strike you, an ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap.
 
+## Graphics
+
+Slice 1 on `main` is a flyable stadium. This branch pushes detail: the broom points the right way and is lit on its own layer, the ground uses a CC0 photo with rock and snow by slope, and the hills outside the bowl are taller. It still does not match a 2024 character-art game. The crowd mesh and idle sway are in the code now; roofs, hoops, and the grade are being tightened on this branch. Phone stays on the medium tier (no bloom, fewer trees).
+
 ## Licenses
 
 See `licenses/`. Three.js, Vite, TypeScript, and vite-plugin-pwa are MIT or Apache-2.0 as shipped in their packages. Cinzel is SIL OFL 1.1. Game art and audio in this repo are original and generated at runtime.

@@ -45,10 +45,20 @@ function addHoop(gold: BufferGeometry[], ember: BufferGeometry[], stone: BufferG
   gold.push(placed(GEO.cyl, h.x, 0.18, h.z, 0, 1.15, 0.36, 1.15))
   gold.push(placed(GEO.cone, h.x, h.y + h.r + 0.55, h.z, 0, 0.34, 1.15, 0.34))
   ember.push(placed(GEO.cone, h.x, h.y + h.r + 1.15, h.z, 0, 0.16, 0.55, 0.16))
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2
-    gold.push(
-      placed(new SphereGeometry(0.09, 8, 6), h.x + Math.cos(a) * h.r, h.y + Math.sin(a) * h.r, h.z),
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2
+    const px = h.x + Math.cos(a) * h.r
+    const py = h.y + Math.sin(a) * h.r
+    gold.push(placed(new SphereGeometry(0.07, 8, 6), px, py, h.z))
+    if (i % 2 === 0) {
+      ember.push(placed(GEO.cone, px, py, h.z + 0.02, 0, 0.08, 0.28, 0.08))
+    }
+  }
+  gold.push(placed(new TorusGeometry(h.r * 0.72, 0.035, 8, 24), h.x, h.y, h.z))
+  for (let i = 0; i < 5; i++) {
+    const a = -0.5 + i * 0.25
+    ember.push(
+      placed(GEO.cone, h.x + Math.sin(a) * 0.35, h.y + h.r + 0.55 + i * 0.02, h.z, 0, 0.1, 0.55, 0.1),
     )
   }
 }
