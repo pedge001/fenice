@@ -33,6 +33,8 @@ const endWhy = document.querySelector<HTMLElement>('#end-why')
 const goal = document.querySelector<HTMLElement>('#goal')
 const role = document.querySelector<HTMLElement>('#role')
 const mark = document.querySelector<HTMLElement>('#mote-mark')
+const mateMark = document.querySelector<HTMLElement>('#mate-mark')
+const mateArrow = document.querySelector<HTMLElement>('#mate-mark .mate-arrow')
 const matchEnd = document.querySelector<HTMLElement>('#match-end')
 const incoming = document.querySelector<HTMLElement>('#incoming')
 const loading = document.querySelector<HTMLElement>('#loading')
@@ -166,6 +168,18 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
       mark.style.left = `${x * 100}%`
       mark.style.top = `${y * 100}%`
       mark.classList.toggle('is-edge', !spot.inView)
+    }
+  }
+  if (mateMark && mateArrow) {
+    const cue = info.mate
+    mateMark.classList.toggle('is-on', !!cue)
+    mateMark.classList.toggle('is-edge', !!cue && !cue.inView)
+    mateMark.classList.toggle('is-pass', !!cue?.pass)
+    mateMark.classList.toggle('is-indigo', cue?.team === 1)
+    if (cue) {
+      mateMark.style.left = `${cue.x * 100}%`
+      mateMark.style.top = `${cue.y * 100}%`
+      mateArrow.style.transform = `rotate(${cue.angle}rad)`
     }
   }
   if (incoming) {

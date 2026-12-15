@@ -65,6 +65,8 @@ import { createTown } from './world/town'
 import { SUN_DIR, simCamera, simTime } from './world/uniforms'
 import { Trails } from './fx/trails'
 import { clamp, damp } from './math'
+import { teammateSeat } from './match-plan'
+import { CUE_BOX, MATE_MARK_LIFT, passTarget, placeScreenCue, type CueBox, type ScreenCue } from './markers'
 import {
   controlledFlyer,
   createSnitchState,
@@ -100,6 +102,8 @@ export interface FrameInfo {
   /** Seconds of the catch call still showing. */
   catch: number
   mark: { x: number; y: number; inView: boolean; dist: number } | null
+  /** Teammate cue. `pass` is the hold highlight. Team and carrier come from the caller. */
+  mate: { x: number; y: number; inView: boolean; angle: number; team: 0 | 1; pass: boolean } | null
   match: {
     phase: MatchSnapshot['phase']
     clock: number
@@ -462,6 +466,7 @@ export class Game {
     ball?: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number }
     role?: SeatRole
     snitch?: { x: number; y: number; z: number; yaw?: number; speed?: number; caught?: boolean }
+    mate?: { x: number; y: number; z: number }
   }): void {
     const lead = this.flyers[0]
     if (pose.reset) Object.assign(lead, createFlightState())
@@ -475,6 +480,11 @@ export class Game {
     lead.slip = 0
     lead.roll = 0
     Object.assign(this.flyers[1], createTeammateState(lead))
+    if (pose.mate) {
+      this.flyers[1].x = pose.mate.x
+      this.flyers[1].y = pose.mate.y
+      this.flyers[1].z = pose.mate.z
+    }
     this.seats.seat = pose.seat ?? 0
     this.seats.blend = 0
     this.seats.passTo = -1
@@ -996,6 +1006,76 @@ export class Game {
     )
   }
 
+  /**
+   * Teammate ring or edge arrow.
+   * In a room, the pose and the carrier are the server snapshot. Solo flight has no server,
+   * so it reads the local flyer the match already simulates.
+   */
+  private mateCue(): FrameInfo['mate'] {
+    const box = document.body.classList.contains('touch-ui') ? CUE_BOX.phone : CUE_BOX.desktop
+    let wx: number
+    let wy: number
+    let wz: number
+    let seat: number
+    let carrier: number
+    let team: 0 | 1
+    if (this.netMatch) {
+      const pose = this.serverMate()
+      if (!pose) return null
+      wx = pose.x
+      wy = pose.y
+      wz = pose.z
+      seat = this.onlineSeat
+      carrier = this.netMatch.carrier
+      team = seat < 2 ? 0 : 1
+    } else if (this.onlinePose) {
+      return null
+    } else {
+      seat = this.seats.seat
+      const mate = this.flyers[teammateSeat(seat)]
+      if (!mate) return null
+      wx = mate.x
+      wy = mate.y
+      wz = mate.z
+      carrier = this.quaffle.carried ? this.seats.carrier : -1
+      team = 0
+    }
+    const placed = this.projectCue(wx, wy + MATE_MARK_LIFT, wz, box)
+    return {
+      x: placed.x,
+      y: placed.y,
+      inView: placed.inView,
+      angle: placed.angle,
+      team,
+      pass: this.input.holdingPass() && passTarget(seat, carrier) >= 0,
+    }
+  }
+
+  /** Latest server pose for the other seat on this side. Not a client prediction. */
+  private serverMate(): { x: number; y: number; z: number } | null {
+    const want = teammateSeat(this.onlineSeat)
+    if (want < 0 || want > 3) return null
+    const now = performance.now() / 1000
+    for (const samples of this.remotes.values()) {
+      const tagged = samples[samples.length - 1]
+      if (!tagged || tagged.seat !== want) continue
+      return sampleRemote(samples, now)
+    }
+    return null
+  }
+
+  private projectCue(x: number, y: number, z: number, box: CueBox): ScreenCue {
+    this.camera.updateMatrixWorld()
+    this.camera.getWorldPosition(this.mote)
+    const dx = x - this.mote.x
+    const dy = y - this.mote.y
+    const dz = z - this.mote.z
+    this.camera.getWorldDirection(this.forward)
+    const ahead = dx * this.forward.x + dy * this.forward.y + dz * this.forward.z > 0.5
+    this.mote.set(x, y, z).project(this.camera)
+    return placeScreenCue(this.mote.x, this.mote.y, ahead, box)
+  }
+
   private moteMark(): { x: number; y: number; inView: boolean; dist: number } | null {
     if (!this.snitch.live || this.snitch.over) return null
     this.camera.updateMatrixWorld()
@@ -1161,6 +1241,7 @@ export class Game {
       matchOver: net ? net.phase === 'over' : this.snitch.over,
       catch: net ? net.catch : this.snitch.flash,
       mark: this.moteMark(),
+      mate: this.mateCue(),
       match: net
         ? {
             phase: net.phase,

@@ -22,6 +22,9 @@ export class Input {
   private lookYaw = 0
   private lookPitch = 0
   private passEdge = false
+  private passKey = false
+  private passButton = false
+  private passMouse = false
   private batEdge = false
   private seekerEdge = false
   private shootKey = false
@@ -59,6 +62,8 @@ export class Input {
     this.boostEl.addEventListener('pointerup', this.onBoostUp)
     this.boostEl.addEventListener('pointercancel', this.onBoostUp)
     this.passEl.addEventListener('pointerdown', this.onPassDown)
+    this.passEl.addEventListener('pointerup', this.onPassUp)
+    this.passEl.addEventListener('pointercancel', this.onPassUp)
     this.batEl.addEventListener('pointerdown', this.onBatDown)
     this.seekerEl.addEventListener('pointerdown', this.onSeekerDown)
     this.shootEl.addEventListener('pointerdown', this.onShootDown)
@@ -106,6 +111,11 @@ export class Input {
       lift: clamp(lift, -1, 1),
       boost,
     }
+  }
+
+  /** True while Pass, E, or the right mouse button is held. The pass itself stays an edge. */
+  holdingPass(): boolean {
+    return this.passKey || this.passButton || this.passMouse
   }
 
   /** Pass is an edge. Shoot stays down until the pointer, key, or locked mouse button lifts. */
@@ -234,7 +244,11 @@ export class Input {
   private onKeyDown = (e: KeyboardEvent): void => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC'].includes(e.code)) e.preventDefault()
-    if (e.code === 'KeyE' && !e.repeat) this.passEdge = true
+    if (e.code === 'KeyE') {
+      this.passKey = true
+      if (!e.repeat) this.passEdge = true
+      this.paintPass()
+    }
     if (e.code === 'KeyQ' && !e.repeat) this.batEdge = true
     if (e.code === 'KeyV' && !e.repeat) this.seekerEdge = true
     if (e.code === 'KeyF') this.shootKey = true
@@ -245,19 +259,38 @@ export class Input {
   private onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code)
     if (e.code === 'KeyF') this.shootKey = false
+    if (e.code === 'KeyE') {
+      this.passKey = false
+      this.paintPass()
+    }
   }
 
   private releaseShot = (): void => {
     this.shootKey = false
     this.shootPointer = false
     this.shootMouse = false
+    this.passKey = false
+    this.passButton = false
+    this.passMouse = false
+    this.paintPass()
+  }
+
+  private paintPass(): void {
+    this.passEl.classList.toggle('is-hot', this.holdingPass())
   }
 
   private onPassDown = (e: PointerEvent): void => {
     this.mark(e)
+    this.passButton = true
     this.passEdge = true
-    this.passEl.classList.add('is-hot')
-    window.setTimeout(() => this.passEl.classList.remove('is-hot'), 140)
+    this.paintPass()
+    this.passEl.setPointerCapture(e.pointerId)
+  }
+
+  private onPassUp = (e: PointerEvent): void => {
+    this.passButton = false
+    this.paintPass()
+    if (this.passEl.hasPointerCapture(e.pointerId)) this.passEl.releasePointerCapture(e.pointerId)
   }
 
   private onBatDown = (e: PointerEvent): void => {
@@ -288,10 +321,18 @@ export class Input {
   private onMouseDown = (e: MouseEvent): void => {
     if (document.pointerLockElement !== this.canvas) return
     if (e.button === 0) this.shootMouse = true
-    if (e.button === 2) this.passEdge = true
+    if (e.button === 2) {
+      this.passMouse = true
+      this.passEdge = true
+      this.paintPass()
+    }
   }
 
   private onMouseUp = (e: MouseEvent): void => {
     if (e.button === 0) this.shootMouse = false
+    if (e.button === 2) {
+      this.passMouse = false
+      this.paintPass()
+    }
   }
 }
