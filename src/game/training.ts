@@ -24,6 +24,7 @@ export class Training {
   readonly seat: number
   result = ''
   readonly drill: Drill
+  private readonly scripted: number[]
   constructor(drill: Drill) {
     this.drill = drill
     const sim = this.sim
@@ -73,13 +74,20 @@ export class Training {
       const r = sim.states[sim.carrier]
       Object.assign(sim.quaffle, { x: r.x, y: r.y, z: r.z, carried: true, caughtBy: sim.carrier })
     }
+    // Scripted flyers keep the speed they were given. Coasting would climb to the new cruise and outrun a pass.
+    this.scripted = sim.states.map((state) => state.speed)
   }
   step(cmd: FlightCmd, action: Partial<MatchAction>) {
     if (this.result) return
     const s = this.sim
     s.clock = MATCH.seconds
     s.hold(this.seat, cmd, action)
-    for (let i = 0; i < 4; i++) if (i !== this.seat) s.hold(i, idleCommand())
+    for (let i = 0; i < 4; i++) {
+      if (i === this.seat) continue
+      // The pass drill's receiver is scripted at 27 m/s. Coasting up to cruise leaves the intercept.
+      if (this.drill === 'Pass' && i === 1) s.states[i].speed = this.scripted[i]
+      s.hold(i, idleCommand())
+    }
     s.tick(TICK_DT)
     stepBoostPads(this.pads, s.states, TICK_DT)
     const stats = s.stats[this.seat]

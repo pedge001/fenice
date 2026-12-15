@@ -284,7 +284,10 @@ check(
   `role=${fieldSeat?.role} bot=${fieldSeat?.bot}`,
 )
 
-check('cruise, goal, snitch, and the clock are unchanged', FLIGHT.cruise === 27 && FLIGHT.boostMax === 66 && QUAFFLE.goalPoints === 10 && MATCH.seconds === 480 && MATCH.extra === 45)
+check(
+  'cruise, boost, goal, snitch, and the clock stay on the 5× defaults',
+  FLIGHT.cruise === 33.75 && FLIGHT.boostMax === 82.5 && QUAFFLE.goalPoints === 10 && MATCH.seconds === 480 && MATCH.extra === 45,
+)
 
 function waitOpen(ws: WebSocket): Promise<void> {
   return new Promise((resolve, reject) => {

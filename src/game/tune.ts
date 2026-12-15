@@ -10,9 +10,9 @@ function writeTune(key: NumericTune, value: number): void {
 const STORE = 'fenice-flight-tune'
 
 const ROWS: { key: NumericTune; label: string; min: number; max: number; step: number }[] = [
-  { key: 'cruise', label: 'Cruise', min: 8, max: 50, step: 1 },
+  { key: 'cruise', label: 'Cruise', min: 8, max: 50, step: 0.25 },
   { key: 'maxSpeed', label: 'Max speed', min: 16, max: 80, step: 1 },
-  { key: 'boostMax', label: 'Boost speed', min: 24, max: 110, step: 1 },
+  { key: 'boostMax', label: 'Boost speed', min: 24, max: 110, step: 0.25 },
   { key: 'accel', label: 'Accel', min: 8, max: 120, step: 1 },
   { key: 'brake', label: 'Brake', min: 10, max: 160, step: 1 },
   { key: 'drag', label: 'Drag', min: 0, max: 40, step: 0.5 },

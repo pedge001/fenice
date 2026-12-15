@@ -32,7 +32,7 @@ const idle = {
   boost: false,
 }
 
-check('cruise stays 27 m/s', FLIGHT.cruise === 27, `cruise=${FLIGHT.cruise}`)
+check('cruise is 33.75 m/s', FLIGHT.cruise === 33.75, `cruise=${FLIGHT.cruise}`)
 check('a goal is 10', QUAFFLE.goalPoints === 10)
 check('a snitch catch is 30', SNITCH.points === 30)
 check('the cap is 8 minutes', MATCH.seconds === 480)
@@ -309,7 +309,7 @@ const pose = hub.pose(host.room.playerId)
 const board = hub.matchOf(host.room.playerId)
 check('a client cannot set the score', board !== null && board.scores[0] === 0 && board.scores[1] === 0, `scores=${board?.scores.join(',')}`)
 check('a client cannot set its position', pose !== null && pose.x !== 9999, `x=${pose?.x}`)
-check('cruise is still 27 after the match steps', FLIGHT.cruise === 27)
+check('cruise is still 33.75 after the match steps', FLIGHT.cruise === 33.75)
 
 let moved = hub.tick()
 for (let i = 0; i < 90; i++) moved = hub.tick()

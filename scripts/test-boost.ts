@@ -1,4 +1,5 @@
 import { BOOST_PAD, createBoostPads, stepBoostPads } from '../src/game/boost-pads.ts'
+import { getWorldScale } from '../src/game/scale.ts'
 import { FLIGHT, boostEngaged, createFlightState, stepFlight, type FlightCmd, type FlightState } from '../src/game/flight.ts'
 import { createPredictor, reconcile } from '../src/net/predict.ts'
 import { RoomHub, spawnForSeat } from '../src/net/rooms.ts'
@@ -31,8 +32,8 @@ function ticks(state: FlightState, n: number, boost: boolean, lookYaw = 0): void
   for (let i = 0; i < n; i++) stepFlight(state, cmd, TICK_DT)
 }
 
-check('cruise stays 27 m/s', FLIGHT.cruise === 27)
-check('boost speed stays 66 m/s', FLIGHT.boostMax === 66)
+check('cruise is 33.75 m/s', FLIGHT.cruise === 33.75)
+check('boost speed is 82.5 m/s', FLIGHT.boostMax === 82.5)
 check('max speed stays 43 m/s', FLIGHT.maxSpeed === 43)
 check('boost drains at 0.34 per second', FLIGHT.boostDrain === 0.34)
 check('boost refills at 0.1 per second', FLIGHT.boostRegen === 0.1)
@@ -105,6 +106,24 @@ check(
 
 const pads = createBoostPads()
 check('four pads sit around the pitch', pads.length === 4 && pads.every((pad) => pad.live))
+const padRadius = BOOST_PAD.radius * getWorldScale()
+check('boost pad radius follows the world scale', Math.abs(padRadius - 3.6 * getWorldScale()) < 1e-9, `r=${padRadius}`)
+const outside = createFlightState()
+outside.boost = 0.2
+outside.x = pads[0].x + padRadius + 0.3
+outside.y = pads[0].y
+outside.z = pads[0].z
+stepBoostPads(pads, [outside], TICK_DT)
+check('a rider outside the pad radius is ignored', pads[0].live && outside.boost === 0.2, `boost=${outside.boost}`)
+const inside = createFlightState()
+inside.boost = 0.2
+inside.x = pads[0].x + padRadius - 0.3
+inside.y = pads[0].y
+inside.z = pads[0].z
+stepBoostPads(pads, [inside], TICK_DT)
+check('a rider inside the pad radius collects it', pads[0].live === false && inside.boost > 0.2, `boost=${inside.boost}`)
+pads[0].live = true
+pads[0].respawn = 0
 const rider = createFlightState()
 rider.boost = 0.2
 rider.x = pads[0].x

@@ -1,9 +1,9 @@
 import { clamp } from './math.ts'
 
 /** Stadium multiplier. The broom, the rider, and the quaffle stay at 1. */
-export const WORLD_SCALE_DEFAULT = 4
+export const WORLD_SCALE_DEFAULT = 5
 export const WORLD_SCALE_MIN = 3
-export const WORLD_SCALE_MAX = 6
+export const WORLD_SCALE_MAX = 7
 
 /** Distances authored for the 1× stadium. `viewNow` multiplies them by the world scale. */
 export const VIEW_BASE = {
@@ -24,7 +24,7 @@ export function getWorldScale(): number {
   return worldScale
 }
 
-/** Clamps to 3×–6× and notifies listeners when the value changes. */
+/** Clamps to 3×–7× and notifies listeners when the value changes. */
 export function setWorldScale(next: number): number {
   if (!Number.isFinite(next)) return worldScale
   const clamped = clamp(next, WORLD_SCALE_MIN, WORLD_SCALE_MAX)
