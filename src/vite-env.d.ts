@@ -29,6 +29,7 @@ interface Window {
     ballX?: number
     ballY?: number
     ballZ?: number
+    offscreen?: string[]
     role?: 'field' | 'seeker'
     matchOver?: boolean
     snitchX?: number

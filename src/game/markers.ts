@@ -32,6 +32,47 @@ const VIEW = { minX: 0.04, maxX: 0.96, minY: 0.04, maxY: 0.94 }
 /** Meters above the flyer pose, so the ring sits on the rider. */
 export const MATE_MARK_LIFT = 1.4
 
+export type BallKind = 'quaffle' | 'snitch' | 'iron'
+
+/** Short names already used in the match. Two iron balls share the name and stay separate chips. */
+export const BALL_LABEL: Record<BallKind, string> = {
+  quaffle: 'Quaffle',
+  snitch: 'Snitch',
+  iron: 'Iron',
+}
+
+/**
+ * Inset for ball chips, inside the teammate box.
+ * On a phone the bottom stops above the touch deck, and above the teammate arrow's lowest line.
+ */
+export const BALL_BOX = {
+  desktop: { minX: 0.12, maxX: 0.88, minY: 0.17, maxY: 0.78 },
+  phone: { minX: 0.14, maxX: 0.86, minY: 0.18, maxY: 0.42 },
+} as const
+
+/** Minimum gap before a chip steps aside, in 0–1 screen space. Phone labels are wider. */
+export const BALL_GAP = {
+  desktop: { x: 0.07, y: 0.08 },
+  phone: { x: 0.34, y: 0.07 },
+} as const
+
+export interface BallSpot {
+  id: string
+  kind: BallKind
+  ndcX: number
+  ndcY: number
+  ahead: boolean
+}
+
+export interface BallCue {
+  id: string
+  kind: BallKind
+  label: string
+  x: number
+  y: number
+  angle: number
+}
+
 /**
  * Who would receive a pass from `seat`.
  * −1 unless `carrier` is that seat. The carrier value is the caller's;
@@ -85,4 +126,87 @@ export function placeScreenCue(ndcX: number, ndcY: number, ahead: boolean, box: 
     inView: false,
     angle: Math.atan2(dx, -dy),
   }
+}
+
+function clampTo(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n))
+}
+
+function crowded(a: { x: number; y: number }, b: { x: number; y: number }, gap: { x: number; y: number }): boolean {
+  const nx = (a.x - b.x) / Math.max(gap.x, 1e-4)
+  const ny = (a.y - b.y) / Math.max(gap.y, 1e-4)
+  return nx * nx + ny * ny < 1
+}
+
+function nearestEdge(cue: { x: number; y: number }, box: CueBox): 'left' | 'right' | 'top' | 'bottom' {
+  const left = Math.abs(cue.x - box.minX)
+  const right = Math.abs(cue.x - box.maxX)
+  const top = Math.abs(cue.y - box.minY)
+  const bottom = Math.abs(cue.y - box.maxY)
+  const best = Math.min(left, right, top, bottom)
+  if (best === left) return 'left'
+  if (best === right) return 'right'
+  if (best === top) return 'top'
+  return 'bottom'
+}
+
+/** Slide along the box edge, away from `other`. The aim angle stays put. */
+function stepAside(cue: BallCue, other: { x: number; y: number }, box: CueBox, gap: { x: number; y: number }): void {
+  const edge = nearestEdge(cue, box)
+  if (edge === 'left' || edge === 'right') {
+    const sign = cue.y === other.y ? 1 : Math.sign(cue.y - other.y)
+    cue.y = clampTo(cue.y + sign * gap.y, box.minY, box.maxY)
+    if (crowded(cue, other, gap)) {
+      const inward = edge === 'left' ? 1 : -1
+      cue.x = clampTo(cue.x + inward * gap.x, box.minX, box.maxX)
+    }
+    return
+  }
+  const sign = cue.x === other.x ? 1 : Math.sign(cue.x - other.x)
+  cue.x = clampTo(cue.x + sign * gap.x, box.minX, box.maxX)
+  if (crowded(cue, other, gap)) {
+    const inward = edge === 'top' ? 1 : -1
+    cue.y = clampTo(cue.y + inward * gap.y, box.minY, box.maxY)
+  }
+}
+
+/**
+ * Chips for balls that are off screen. A ball already in view is left out.
+ * Chips step away from `reserved` (the teammate cue) and from each other.
+ * Order is the caller's. Two iron balls stay two chips.
+ */
+export function offscreenBallCues(
+  spots: readonly BallSpot[],
+  box: CueBox,
+  gap: { x: number; y: number },
+  reserved: { x: number; y: number } | null,
+): BallCue[] {
+  const cues: BallCue[] = []
+  for (const spot of spots) {
+    if (spot.kind !== 'quaffle' && spot.kind !== 'snitch' && spot.kind !== 'iron') continue
+    const placed = placeScreenCue(spot.ndcX, spot.ndcY, spot.ahead, box)
+    if (placed.inView) continue
+    const cue: BallCue = {
+      id: spot.id,
+      kind: spot.kind,
+      label: BALL_LABEL[spot.kind],
+      x: placed.x,
+      y: placed.y,
+      angle: placed.angle,
+    }
+    const blockers = reserved ? [reserved, ...cues] : [...cues]
+    for (let pass = 0; pass < 8; pass++) {
+      let moved = false
+      for (const other of blockers) {
+        if (!crowded(cue, other, gap)) continue
+        stepAside(cue, other, box, gap)
+        moved = true
+      }
+      if (!moved) break
+    }
+    cue.x = clampTo(cue.x, box.minX, box.maxX)
+    cue.y = clampTo(cue.y, box.minY, box.maxY)
+    cues.push(cue)
+  }
+  return cues
 }

@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), and the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate).
+checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
 
 ## Fly
 
@@ -64,7 +64,7 @@ One Node process. Create a room on this machine, then join it from another windo
 3. Pick Ember or Indigo, and Field or Seeker. **Start match**. Empty seats are AI, including one AI teammate if your partner seat is open.
 4. Another window can **Join** with that code before the match starts and take a free seat.
 
-The server decides who holds the four seats and where each flyer is. Your broom predicts with the same flight step and keeps that pose when the server agrees. If the gap is large, the view rewinds to the server pose and replays the commands the server has not acknowledged. Other flyers are drawn from the server poses. The teammate marker and the pass highlight read those poses and the server's carrier. The client does not decide who holds the quaffle. The match — clock, score, quaffle, iron balls, and the snitch — is the server's. A client cannot declare a position or a score.
+The server decides who holds the four seats and where each flyer is. Your broom predicts with the same flight step and keeps that pose when the server agrees. If the gap is large, the view rewinds to the server pose and replays the commands the server has not acknowledged. Other flyers are drawn from the server poses. The teammate marker and the pass highlight read those poses and the server's carrier. The client does not decide who holds the quaffle. Off screen, a chip names each ball the server placed outside the view: Quaffle, Snitch, and each iron ball. A ball already on screen is left to the scene. The match — clock, score, quaffle, iron balls, and the snitch — is the server's. A client cannot declare a position or a score.
 
 ## Stack
 
