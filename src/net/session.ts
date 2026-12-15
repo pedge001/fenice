@@ -71,6 +71,8 @@ export class RoomSession {
       aimX: action?.aim?.x ?? 0,
       aimY: action?.aim?.y ?? 0,
       aimZ: action?.aim?.z ?? 0,
+      tackle: action?.tackle === true,
+      defend: action?.defend === true,
     }
     this.ws.send(JSON.stringify(msg))
   }

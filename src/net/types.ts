@@ -52,6 +52,12 @@ export interface MatchSnapshot {
   warn: number[]
   swing: number[]
   banner: string
+  /** Seconds left on each seat's steal window. The client draws this. */
+  tackle?: number[]
+  /** Seconds until that seat can open another steal window. */
+  tackleCool?: number[]
+  /** Seconds left on each seat's shrunk rings. */
+  defend?: number[]
 }
 
 /** Integrator state the server is willing to admit. Enough to replay `stepFlight`. */
@@ -95,6 +101,10 @@ export interface InputMessage {
   aimX?: number
   aimY?: number
   aimZ?: number
+  /** Edge. Opens a steal window. The server tests the geometry. */
+  tackle?: boolean
+  /** Held. Shrinks your own rings while you are close to them. */
+  defend?: boolean
 }
 
 export type ClientMessage =

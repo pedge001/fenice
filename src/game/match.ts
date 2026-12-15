@@ -1,6 +1,14 @@
 import { botCommand } from './ai.ts'
 import { ARENA } from './arena.ts'
 import {
+  DEFENSE,
+  looseToward,
+  nearOwnHoop,
+  resolveShotBlock,
+  stealConnects,
+  teamOf,
+} from './defense.ts'
+import {
   applyKnock,
   createBludgers,
   createRiderGuards,
@@ -40,6 +48,10 @@ export interface MatchAction {
   aim?: Vec | null
   /** Keep the current shoot hold. A missed packet is not a release. */
   repeat?: boolean
+  /** Edge. Opens the steal window. */
+  tackle: boolean
+  /** Held. Shrinks your rings while you are in range. */
+  defend: boolean
 }
 
 interface Held {
@@ -47,15 +59,28 @@ interface Held {
   pass: boolean
   shoot: boolean
   bat: boolean
+  tackle: boolean
+  defend: boolean
   shootLeft: number
   hold: number | null
   aim: Vec | null
 }
 
+interface Guard {
+  /** Seconds left in the steal window. */
+  window: number
+  /** Seconds until Tackle can open again. */
+  cool: number
+  /** Seconds left on the shrunk rings. */
+  guard: number
+  /** Seconds until Defend can shrink again. */
+  guardCool: number
+}
+
 const AI_STEP = 0.1
 
 function blankHeld(): Held {
-  return { cmd: idleCommand(), pass: false, shoot: false, bat: false, shootLeft: 0, hold: null, aim: null }
+  return { cmd: idleCommand(), pass: false, shoot: false, bat: false, tackle: false, defend: false, shootLeft: 0, hold: null, aim: null }
 }
 
 function unitAim(raw: Vec | null | undefined): Vec | null {
@@ -63,6 +88,10 @@ function unitAim(raw: Vec | null | undefined): Vec | null {
   const len = Math.hypot(raw.x, raw.y, raw.z)
   if (len < 1e-4) return null
   return { x: raw.x / len, y: raw.y / len, z: raw.z / len }
+}
+
+function blankGuard(): Guard {
+  return { window: 0, cool: 0, guard: 0, guardCool: 0 }
 }
 
 /**
@@ -97,6 +126,11 @@ export class MatchSim {
   private readonly contact = [0, 0, 0, 0]
   private aiWait = 0
   private passTo = -1
+  /** Seat that released the live shot, or −1. */
+  shotFrom = -1
+  /** Where that shot left the hand. */
+  shotOrigin: Vec = { x: 0, y: 0, z: 0 }
+  private readonly guard: Guard[] = [blankGuard(), blankGuard(), blankGuard(), blankGuard()]
 
   constructor(states: FlightState[], bots: boolean[]) {
     this.states = states
@@ -112,6 +146,7 @@ export class MatchSim {
     const slot = this.held[seat]
     if (!slot) return
     slot.cmd = cmd
+    slot.defend = action.defend === true
     if (action.repeat) return
     slot.pass = action.pass === true
     slot.shoot = action.shoot === true
@@ -119,6 +154,7 @@ export class MatchSim {
     if (action.hold == null || !Number.isFinite(action.hold)) slot.hold = null
     else slot.hold = clamp(action.hold, 0, 2)
     slot.aim = unitAim(action.aim)
+    slot.tackle = action.tackle === true
   }
 
   setBot(seat: number, bot: boolean): void {
@@ -158,6 +194,7 @@ export class MatchSim {
     this.fly(dt)
     this.iron(dt)
     if (this.phaseNow() === 'over') return
+    this.stepDefense(dt)
     this.ball(dt)
     if (this.phaseNow() === 'over') return
     this.mote(dt)
@@ -199,6 +236,9 @@ export class MatchSim {
       warn: this.guards.map((guard) => guard.warn),
       swing: this.swings.map((swing) => swing.time),
       banner: this.banner,
+      tackle: this.guard.map((item) => item.window),
+      tackleCool: this.guard.map((item) => item.cool),
+      defend: this.guard.map((item) => item.guard),
     }
   }
 
@@ -218,6 +258,8 @@ export class MatchSim {
     for (const slot of this.held) {
       slot.pass = false
       slot.bat = false
+      slot.tackle = false
+      slot.defend = false
     }
   }
 
@@ -254,6 +296,8 @@ export class MatchSim {
       slot.pass = act.pass
       slot.shoot = act.shoot
       slot.bat = act.bat
+      slot.tackle = false
+      slot.defend = false
       slot.shootLeft = act.shootLeft
       slot.hold = null
       slot.aim = null
@@ -326,6 +370,86 @@ export class MatchSim {
     }
   }
 
+  private stepDefense(dt: number): void {
+    for (let seat = 0; seat < this.states.length; seat++) {
+      const slot = this.held[seat]
+      const guard = this.guard[seat]
+      if (!slot || !guard) continue
+      if (guard.cool > 0 && guard.window <= 0) guard.cool = Math.max(0, guard.cool - dt)
+      const pressed = slot.tackle && this.carrier !== seat && guard.cool <= 0 && guard.window <= 0
+      if (pressed) guard.window = DEFENSE.stealWindow
+      if (guard.window > 0) {
+        if (this.connectSteal(seat)) {
+          guard.window = 0
+          guard.cool = DEFENSE.stealCooldown
+        } else {
+          guard.window = Math.max(0, guard.window - dt)
+          if (guard.window === 0) guard.cool = DEFENSE.stealCooldown
+        }
+      }
+      const state = this.states[seat]
+      const holding = slot.defend && nearOwnHoop(teamOf(seat), state)
+      if (guard.guard > 0) {
+        if (!holding) {
+          guard.guard = 0
+          guard.guardCool = DEFENSE.defendCooldown
+        } else {
+          guard.guard = Math.max(0, guard.guard - dt)
+          if (guard.guard === 0) guard.guardCool = DEFENSE.defendCooldown
+        }
+      } else if (guard.guardCool > 0) {
+        guard.guardCool = Math.max(0, guard.guardCool - dt)
+      }
+      if (guard.guard <= 0 && guard.guardCool <= 0 && holding) guard.guard = DEFENSE.defendWindow
+    }
+  }
+
+  /** Knock the quaffle loose toward this seat. False when the window does not connect. */
+  private connectSteal(seat: number): boolean {
+    const carrier = this.carrier
+    if (carrier < 0 || carrier === seat) return false
+    if (teamOf(carrier) === teamOf(seat)) return false
+    const holder = this.states[carrier]
+    const tackler = this.states[seat]
+    if (!holder || !tackler) return false
+    const from = { x: holder.x, y: holder.y, z: holder.z }
+    const to = { x: tackler.x, y: tackler.y, z: tackler.z }
+    if (!stealConnects({
+      tackler: to,
+      tacklerNose: flightForward(tackler),
+      tacklerVel: flyerVelocity(tackler),
+      carrier: from,
+      carrierVel: flyerVelocity(holder),
+    })) return false
+    const loose = looseToward(riderPoint(holder, QUAFFLE.carry), to)
+    const q = this.quaffle
+    q.carried = false
+    q.caughtBy = -1
+    q.passFlight = false
+    q.lob = -1
+    q.charge = 0
+    q.releases = 0
+    q.lock = QUAFFLE.releaseLock
+    q.x = loose.x
+    q.y = loose.y
+    q.z = loose.z
+    q.vx = loose.vx
+    q.vy = loose.vy
+    q.vz = loose.vz
+    this.carrier = -1
+    this.passTo = -1
+    this.shotFrom = -1
+    return true
+  }
+
+  private mouthScale(facing: -1 | 1): number {
+    for (let seat = 0; seat < this.guard.length; seat++) {
+      if (this.guard[seat].guard <= 0) continue
+      if (teamOf(seat) === 0 ? facing === 1 : facing === -1) return DEFENSE.defendShrink
+    }
+    return 1
+  }
+
   private ball(dt: number): void {
     const q = this.quaffle
     const before = q.score
@@ -367,12 +491,27 @@ export class MatchSim {
         primary.shootHold = slot.hold
       }
     }
+    const striker = carrier >= 0 ? carrier : this.shotFrom
+    const origin = carrier >= 0 ? { x: q.x, y: q.y, z: q.z } : this.shotOrigin
+    const bodies = this.states.map((state, id) => ({ id, pos: { x: state.x, y: state.y, z: state.z } }))
     const catchers = carrier >= 0 ? [] : this.states.map((_, seat) => {
       const input = this.body(seat, flightForward(this.states[seat]))
       input.dt = dt
       return input
     })
-    stepQuaffle(q, { ...primary, catchers })
+    stepQuaffle(q, {
+      ...primary,
+      catchers,
+      mouth: (facing) => this.mouthScale(facing),
+      beforeScore: (state, from) => {
+        resolveShotBlock(state, from, { striker, origin, bodies })
+      },
+    })
+    if (carrier >= 0 && !q.carried && q.releaseKind === 'shot' && q.score === before && q.releases > 0) {
+      this.shotFrom = carrier
+      this.shotOrigin = origin
+    }
+    if (q.carried || q.score !== before) this.shotFrom = -1
 
     if (q.score === before && !q.carried && this.passTo >= 0) {
       const target = this.states[this.passTo]

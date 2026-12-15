@@ -403,6 +403,44 @@ body.touch-ui .mate-pass {
 #crosshair i:nth-child(3) { top: 0; }
 #crosshair i:nth-child(4) { bottom: 0; }
 
+/* Steal window. A short bar under the crosshair. The server says how much is left. */
+#tackle-mark {
+  position: absolute;
+  left: 50%;
+  top: calc(46% + 22px);
+  width: 92px;
+  height: 8px;
+  transform: translateX(-50%);
+  border-radius: 99px;
+  background: rgba(16, 10, 28, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(240, 197, 110, 0.55);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#tackle-mark.is-on { opacity: 1; }
+
+#tackle-mark i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  transform: scaleX(var(--tackle, 1));
+  transform-origin: left center;
+  background: linear-gradient(90deg, #c2410c, #ffe1a8);
+}
+
+#tackle-mark span {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  font: 600 10px Cinzel, Palatino, serif;
+  letter-spacing: 0.22em;
+  color: #ffe1a8;
+  text-shadow: 0 0 8px rgba(255, 106, 44, 0.85);
+}
+
 #boost-meter {
   position: absolute;
   right: calc(18px + env(safe-area-inset-right));
@@ -761,7 +799,7 @@ body.touch-ui #controls { display: flex; }
   pointer-events: none;
 }
 
-#pass, #bat, #shoot, #seeker {
+#pass, #bat, #shoot, #seeker, #tackle, #defend {
   position: relative;
   pointer-events: auto;
   touch-action: none;
@@ -792,6 +830,10 @@ body.touch-ui #controls { display: flex; }
 #pass.is-hot,
 #bat.is-hot,
 #shoot.is-hot,
+#tackle.is-hot,
+#tackle.is-live,
+#defend.is-hot,
+#defend.is-live,
 #seeker.is-on {
   background: radial-gradient(circle at 40% 35%, #ffe1a8, #ff6a2c 62%, #8a220c);
   color: #2a1008;
@@ -818,6 +860,9 @@ body.touch-ui #quaffle {
   transform: translateX(-50%);
   bottom: calc(46% - 68px);
   gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: min(336px, calc(100vw - 16px));
 }
 
 #room {
