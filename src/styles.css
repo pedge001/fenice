@@ -479,6 +479,11 @@ body.touch-ui #charge-meter {
   bottom: calc(46% - 96px);
 }
 
+#boost-meter.is-locked #boost-fill {
+  filter: grayscale(0.35);
+  opacity: 0.72;
+}
+
 #sound {
   pointer-events: auto;
   position: absolute;

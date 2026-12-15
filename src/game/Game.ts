@@ -16,10 +16,12 @@ import {
   WebGLRenderer,
 } from 'three'
 import { BROOM_AXIS } from './broom-axis'
-import { FLIGHT, createFlightState, flightForward, rigAngles, stepFlight, type FlightCmd, type FlightState } from './flight'
+import { createBoostPads, rescaleBoostPads, stepBoostPads, type BoostPad } from './boost-pads'
+import { FLIGHT, boostEngaged, createFlightState, flightForward, rigAngles, stepFlight, type FlightCmd, type FlightState } from './flight'
+import { createBoostMarker } from './world/boost-marker'
 import { createPredictor, predictStep, reconcile, sampleRemote, stateFromSnapshot, type Predictor, type RemoteSample } from '../net/predict'
 import { spawnForSeat } from '../net/rooms'
-import { SEAT_COUNT, TICK_DT, type MatchSnapshot, type RiderSnapshot } from '../net/types'
+import { SEAT_COUNT, TICK_DT, type BoostPadSnapshot, type MatchSnapshot, type RiderSnapshot } from '../net/types'
 import { applyCarrySpeed, createQuaffleState, QUAFFLE, shotMeter, type QuaffleState } from './quaffle'
 import {
   applyKnock,
@@ -171,6 +173,10 @@ export class Game {
   private readonly mote = new Vector3()
   private readonly bludgers: [BludgerState, BludgerState] = createBludgers()
   private readonly bludgerMeshes: [Group, Group]
+  private readonly pads: BoostPad[] = createBoostPads()
+  private readonly padMeshes: Group[]
+  /** Server pad list while a room owns the flyer. Null until the first snapshot. */
+  private netPads: BoostPadSnapshot[] | null = null
   private readonly bat: Group
   private readonly swing = createSwing()
   private readonly guards = createRiderGuards()
@@ -319,6 +325,8 @@ export class Game {
     this.bludgerMeshes = [createBludgerMesh(0), createBludgerMesh(1)]
     this.scene.add(this.bludgerMeshes[0])
     this.scene.add(this.bludgerMeshes[1])
+    this.padMeshes = this.pads.map(() => createBoostMarker())
+    for (const mesh of this.padMeshes) this.scene.add(mesh)
     this.scene.add(this.snitchView.root)
     this.trails = new Trails(this.scene, this.camera, quality)
     this.pipeline = createPipeline(this.renderer, this.scene, this.camera, quality)
@@ -373,6 +381,7 @@ export class Game {
     this.onlineSeat = seat
     this.netMatch = null
     this.predictor = createPredictor(spawnForSeat(seat))
+    this.netPads = null
     this.onlinePose = this.predictor.state
     this.onlineAcc = 0
     this.remotes.clear()
@@ -395,6 +404,7 @@ export class Game {
     this.feel.reset()
     this.wake.clear()
     this.predictor = null
+    this.netPads = null
     this.onlinePose = null
     this.selfId = ''
     this.netMatch = null
@@ -407,9 +417,13 @@ export class Game {
   }
 
   /** Record server poses. The local flyer reconciles; the match objects are copied. */
-  applyNetState(msg: { riders: RiderSnapshot[]; match?: MatchSnapshot | null }, now = performance.now() / 1000): void {
+  applyNetState(
+    msg: { riders: RiderSnapshot[]; match?: MatchSnapshot | null; pads?: BoostPadSnapshot[] },
+    now = performance.now() / 1000,
+  ): void {
     const predictor = this.predictor
     if (!predictor) return
+    this.netPads = msg.pads ?? []
     const riders = msg.riders
     const previous = this.netMatch
     this.netMatch = msg.match ?? null
@@ -653,8 +667,9 @@ export class Game {
     if (actions.seeker) this.toggleRole()
     if (this.input.touched) this.feel.sound.unlock()
     this.stepWorld(dt, cmd, actions)
+    stepBoostPads(this.pads, this.flyers, dt)
     const seat = this.seatState()
-    this.present(dt, cmd.boost && seat.boost > 0.03)
+    this.present(dt, boostEngaged(cmd, seat.boost))
   }
 
   /** Same `stepFlight` as solo, on the 30 Hz clock the server uses. The match itself stays on the server. */
@@ -677,12 +692,12 @@ export class Game {
         this.noteShot(action)
         this.camera.getWorldDirection(this.aim)
         action.aim = { x: this.aim.x, y: this.aim.y, z: this.aim.z }
-        this.onlineBoost = cmd.boost
         const carrying = this.netMatch?.carrier === this.onlineSeat
         const boostBefore = predictor.state.boost
         if (carrying) applyCarrySpeed(predictor.state, cmd, boostBefore)
         const seq = predictStep(predictor, cmd)
         if (carrying) applyCarrySpeed(predictor.state, cmd, boostBefore)
+        this.onlineBoost = boostEngaged(cmd, predictor.state.boost)
         this.onNetInput?.(cmd, seq, action)
       }
     }
@@ -698,7 +713,7 @@ export class Game {
       this.poseBat()
       this.syncSnitch()
     }
-    this.present(dt, this.onlineBoost && predictor.state.boost > 0.03)
+    this.present(dt, this.onlineBoost)
   }
 
   /** Ball, iron balls, and the snitch are drawn from the server snapshot. */
@@ -1091,6 +1106,22 @@ export class Game {
     mesh.rotation.set(this.quaffle.travel * 1.4, this.quaffle.travel * 0.6, 0)
   }
 
+  /** Solo pads are local. In a room the meshes follow the server snapshot. */
+  private syncPads(): void {
+    const source = this.predictor ? this.netPads : this.pads
+    for (let i = 0; i < this.padMeshes.length; i++) {
+      const mesh = this.padMeshes[i]
+      const pad = source?.[i]
+      if (!pad?.live) {
+        mesh.visible = false
+        continue
+      }
+      mesh.visible = true
+      mesh.position.set(pad.x, pad.y, pad.z)
+      if (!this.reduced) mesh.rotation.y = this.elapsed * 0.6
+    }
+  }
+
   private syncBludgers(): void {
     for (let i = 0; i < 2; i++) {
       const ball = this.bludgers[i]
@@ -1357,6 +1388,7 @@ export class Game {
     const state = this.seatState()
     const air = Math.hypot(state.speed, state.slip)
     const kick = boosting ? 1 : Math.max(0, (air - 24) / 34)
+    this.syncPads()
     this.pipeline.setKick(this.reduced ? 0 : Math.min(1, kick + this.feel.skim * 0.42))
     const carried = this.netMatch ? this.netMatch.carrier >= 0 : this.quaffle.carried
     if (this.reduced || carried || this.quaffle.goalFlash > 0 || this.quaffleMesh === null) this.wake.clear()
@@ -1478,6 +1510,7 @@ export class Game {
       this.quaffle.z *= k
     }
     rescaleBludgers(this.bludgers, prev, next)
+    rescaleBoostPads(this.pads, prev, next)
     this.snitch.x *= k
     this.snitch.y *= k
     this.snitch.z *= k

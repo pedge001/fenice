@@ -19,6 +19,7 @@ const ROWS: { key: NumericTune; label: string; min: number; max: number; step: n
   { key: 'boostAccel', label: 'Boost accel', min: 10, max: 160, step: 1 },
   { key: 'boostDrain', label: 'Boost drain', min: 0.05, max: 1.2, step: 0.01 },
   { key: 'boostRegen', label: 'Boost regen', min: 0.02, max: 1, step: 0.01 },
+  { key: 'boostFloor', label: 'Boost floor', min: 0.02, max: 0.5, step: 0.01 },
   { key: 'yawRate', label: 'Turn', min: 0.4, max: 4.5, step: 0.05 },
   { key: 'pitchRate', label: 'Pitch', min: 0.4, max: 4, step: 0.05 },
   { key: 'bankGain', label: 'Bank', min: 0, max: 1.2, step: 0.01 },
