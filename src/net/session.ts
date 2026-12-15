@@ -1,9 +1,11 @@
 import type { FlightCmd } from '../game/flight.ts'
+import type { ActionCmd } from '../game/input.ts'
 import type { ClientMessage, ServerMessage } from './types.ts'
 
 export interface RoomHandlers {
   onWelcome: (msg: Extract<ServerMessage, { t: 'welcome' }>) => void
   onRoom: (msg: Extract<ServerMessage, { t: 'room' }>) => void
+  onSeat: (msg: Extract<ServerMessage, { t: 'seat' }>) => void
   onState: (msg: Extract<ServerMessage, { t: 'state' }>) => void
   onLeft: () => void
   onError: (reason: string) => void
@@ -28,12 +30,27 @@ export class RoomSession {
     this.enqueue({ t: 'join', code })
   }
 
+  pick(team: 0 | 1, role: 'field' | 'special'): void {
+    this.ensure()
+    this.enqueue({ t: 'pick', team, role })
+  }
+
+  start(): void {
+    this.ensure()
+    this.enqueue({ t: 'start' })
+  }
+
+  rematch(): void {
+    if (!this.inRoom) return
+    this.enqueue({ t: 'rematch' })
+  }
+
   leave(): void {
     if (!this.inRoom) return
     this.enqueue({ t: 'leave' })
   }
 
-  sendInput(cmd: FlightCmd, seq: number): void {
+  sendInput(cmd: FlightCmd, seq: number, action?: ActionCmd): void {
     if (!this.inRoom || !this.ws || this.ws.readyState !== WebSocket.OPEN) return
     const msg: ClientMessage = {
       t: 'input',
@@ -47,6 +64,9 @@ export class RoomSession {
       strafe: cmd.strafe,
       lift: cmd.lift,
       boost: cmd.boost,
+      pass: action?.pass === true,
+      shoot: action?.shootHeld === true,
+      bat: action?.bat === true,
     }
     this.ws.send(JSON.stringify(msg))
   }
@@ -96,6 +116,10 @@ export class RoomSession {
     }
     if (msg.t === 'room') {
       this.handlers.onRoom(msg)
+      return
+    }
+    if (msg.t === 'seat') {
+      this.handlers.onSeat(msg)
       return
     }
     if (msg.t === 'state') {

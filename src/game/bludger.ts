@@ -82,8 +82,8 @@ export interface BludgerState {
   striker: number
   /** Seconds that flyer cannot be hit by this ball. */
   immune: number
-  /** Seconds until this ball can hit flyer 0 and flyer 1 again. */
-  quiet: [number, number]
+  /** Seconds until this ball can hit that flyer again. Index is the rider. */
+  quiet: number[]
 }
 
 export interface SwingState {
@@ -111,6 +111,8 @@ export interface BludgerInput {
   nose: Vec
   striker: number
   riders: readonly Vec[]
+  /** More swings this step. The balls still move once. */
+  swings?: readonly { swing: SwingState; aim: Vec; nose: Vec; striker: number; edge: boolean }[]
 }
 
 export interface BludgerHit {
@@ -381,30 +383,34 @@ export function stepBludgers(
   decayGuards(guards, dt)
   for (const ball of balls) {
     ball.immune = Math.max(0, ball.immune - dt)
-    ball.quiet[0] = Math.max(0, ball.quiet[0] - dt)
-    ball.quiet[1] = Math.max(0, ball.quiet[1] - dt)
+    for (let i = 0; i < ball.quiet.length; i++) ball.quiet[i] = Math.max(0, ball.quiet[i] - dt)
   }
 
+  const actors = [
+    { swing, aim: input.aim, nose: input.nose, striker: input.striker, edge: input.swing },
+    ...(input.swings ?? []),
+  ]
   const struck: number[] = []
-  if (swing.time < 0 && input.swing) {
-    swing.time = 0
-    swing.struck = []
-  }
-  if (swing.time >= 0) {
-    const prev = swing.time
-    swing.time += dt
-    const inWindow = prev < BLUDGER.windowEnd && swing.time > BLUDGER.windowStart
-    const from = input.riders[input.striker]
+  for (const actor of actors) {
+    if (actor.swing.time < 0 && actor.edge) {
+      actor.swing.time = 0
+      actor.swing.struck = []
+    }
+    if (actor.swing.time < 0) continue
+    const prev = actor.swing.time
+    actor.swing.time += dt
+    const inWindow = prev < BLUDGER.windowEnd && actor.swing.time > BLUDGER.windowStart
+    const from = input.riders[actor.striker]
     if (inWindow && from) {
       for (let i = 0; i < balls.length; i++) {
-        if (swing.struck.includes(i)) continue
-        if (!batConnects(input.nose, from, ballVec(balls[i]))) continue
-        strike(balls[i], input, guards)
-        swing.struck.push(i)
+        if (actor.swing.struck.includes(i)) continue
+        if (!batConnects(actor.nose, from, ballVec(balls[i]))) continue
+        strike(balls[i], { ...input, aim: actor.aim, nose: actor.nose, striker: actor.striker }, guards)
+        actor.swing.struck.push(i)
         struck.push(i)
       }
     }
-    if (swing.time >= BLUDGER.swingSeconds) swing.time = -1
+    if (actor.swing.time >= BLUDGER.swingSeconds) actor.swing.time = -1
   }
 
   const hits: BludgerHit[] = []
@@ -417,7 +423,8 @@ export function stepBludgers(
     else stepReturn(ball, dt)
     contain(ball)
     const next = ballVec(ball)
-    for (let rider = 0; rider < input.riders.length && rider < 2; rider++) {
+    for (let rider = 0; rider < input.riders.length; rider++) {
+      while (ball.quiet.length <= rider) ball.quiet.push(0)
       if (ball.quiet[rider] > 0) continue
       if (rider === ball.striker && ball.immune > 0) continue
       if (!segmentHits(prev, next, input.riders[rider], touch)) continue

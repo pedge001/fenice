@@ -1,0 +1,319 @@
+import { hoopMarks } from '../src/game/hoop-marks.ts'
+import { FLIGHT } from '../src/game/flight.ts'
+import { MATCH, matchSpawn, SEAT_PLAN } from '../src/game/match-plan.ts'
+import { MatchSim } from '../src/game/match.ts'
+import { BLUDGER } from '../src/game/bludger.ts'
+import { QUAFFLE } from '../src/game/quaffle.ts'
+import { SNITCH } from '../src/game/snitch.ts'
+import { snitchVolume } from '../src/game/snitch.ts'
+import { RoomHub } from '../src/net/rooms.ts'
+import { TICK_DT } from '../src/net/types.ts'
+import { createFeniceServer } from '../server/index.mjs'
+
+let failed = 0
+function check(name: string, ok: boolean, detail = ''): void {
+  if (ok) {
+    console.log(`ok  ${name}`)
+    return
+  }
+  failed += 1
+  console.error(`FAIL ${name} ${detail}`)
+}
+
+const idle = {
+  lookYaw: 0,
+  lookPitch: 0,
+  yaw: 0,
+  pitch: 0,
+  thrust: 0,
+  brake: 0,
+  strafe: 0,
+  lift: 0,
+  boost: false,
+}
+
+check('cruise stays 27 m/s', FLIGHT.cruise === 27, `cruise=${FLIGHT.cruise}`)
+check('a goal is 10', QUAFFLE.goalPoints === 10)
+check('a snitch catch is 30', SNITCH.points === 30)
+check('the cap is 8 minutes', MATCH.seconds === 480)
+check('extra time is 45 seconds', MATCH.extra === 45)
+check('the snitch waits 60 seconds', MATCH.release === 60)
+check('iron balls still knock at 16 m/s', BLUDGER.knockback === 16)
+
+check(
+  'two teams and two roles',
+  SEAT_PLAN.length === 4 &&
+    SEAT_PLAN.filter((seat) => seat.team === 0).length === 2 &&
+    SEAT_PLAN.filter((seat) => seat.team === 1).length === 2 &&
+    SEAT_PLAN.filter((seat) => seat.role === 'field').length === 2 &&
+    SEAT_PLAN.filter((seat) => seat.role === 'special').length === 2,
+)
+
+function fresh(): MatchSim {
+  const states = [0, 1, 2, 3].map((seat) => matchSpawn(seat))
+  return new MatchSim(states, [false, false, false, false])
+}
+
+const labels = fresh()
+labels.phase = 'live'
+check('special starts as the beater', labels.view().roles[1] === 'Beater' && labels.view().roles[0] === 'Field')
+labels.elapsed = 61
+check('special becomes the seeker at 60 seconds', labels.view().roles[1] === 'Seeker' && labels.view().roles[3] === 'Seeker')
+
+const clock = fresh()
+clock.phase = 'live'
+for (let i = 0; i < 30; i++) clock.tick(TICK_DT)
+check('the clock counts down', clock.clock < 480 && clock.clock > 478, `clock=${clock.clock}`)
+
+const goal = fresh()
+goal.phase = 'live'
+const north = hoopMarks().find((hoop) => hoop.facing === -1 && hoop.x === 0)
+if (!north) throw new Error('missing north hoop')
+goal.quaffle.x = north.x
+goal.quaffle.y = north.y
+goal.quaffle.z = north.z + 0.5
+goal.quaffle.vx = 0
+goal.quaffle.vy = 0
+goal.quaffle.vz = -40
+goal.quaffle.carried = false
+goal.quaffle.lock = 0
+goal.tick(TICK_DT)
+check('a north hoop is 10 for Ember', goal.scores[0] === 10 && goal.scores[1] === 0, `scores=${goal.scores.join(',')}`)
+check('a goal does not end the match', goal.phase === 'live')
+
+const own = fresh()
+own.phase = 'live'
+const south = hoopMarks().find((hoop) => hoop.facing === 1 && hoop.x === 0)
+if (!south) throw new Error('missing south hoop')
+own.quaffle.x = south.x
+own.quaffle.y = south.y
+own.quaffle.z = south.z - 0.5
+own.quaffle.vz = 40
+own.quaffle.carried = false
+own.quaffle.lock = 0
+own.tick(TICK_DT)
+check('a south hoop is 10 for Indigo', own.scores[1] === 10 && own.scores[0] === 0, `scores=${own.scores.join(',')}`)
+
+const knock = fresh()
+knock.phase = 'live'
+const rider = knock.states[0]
+rider.x = 0
+rider.y = 40
+rider.z = 0
+rider.yaw = 0
+rider.pitch = 0
+rider.speed = 0
+rider.slip = 0
+rider.vy = 0
+const iron = knock.bludgers[0]
+iron.mode = 'live'
+iron.target = -1
+iron.striker = -1
+iron.immune = 0
+iron.live = 0.2
+iron.quiet = [0, 0, 0, 0]
+iron.x = 0
+iron.y = 40
+iron.z = 0.4
+iron.vx = 0
+iron.vy = 0
+iron.vz = -38
+const before = rider.speed
+knock.tick(TICK_DT)
+check(
+  'an iron ball adds 16 m/s of knockback',
+  rider.speed > before + 12,
+  `speed ${before} -> ${rider.speed}`,
+)
+
+function parkOnMote(sim: MatchSim, seat: number): void {
+  const vol = snitchVolume()
+  const y = (vol.minY + vol.maxY) * 0.5
+  const state = sim.states[seat]
+  state.x = 10
+  state.y = y
+  state.z = 10
+  state.yaw = 0
+  state.pitch = 0
+  state.roll = 0
+  state.speed = 28
+  state.slip = 0
+  state.vy = 0
+  sim.snitch.live = true
+  sim.snitch.over = false
+  sim.snitch.caught = false
+  sim.snitch.x = 10
+  sim.snitch.y = y
+  sim.snitch.z = 10
+  sim.snitch.yaw = 0
+  sim.snitch.speed = 28
+  sim.snitch.wait = 5
+  sim.snitch.vx = 0
+  sim.snitch.vy = 0
+  sim.snitch.vz = -28
+  for (let i = 0; i < 4; i++) sim['contact'][i] = 0
+}
+
+const seeker = fresh()
+seeker.phase = 'live'
+seeker.elapsed = 61
+parkOnMote(seeker, 1)
+for (let i = 0; i < 2; i++) seeker.states[i === 0 ? 0 : 2].y = 4
+seeker.states[3].y = 4
+for (let i = 0; i < 6; i++) seeker.tick(TICK_DT)
+check('the seeker catch is 30 and ends the match', seeker.phase === 'over' && seeker.reason === 'snitch' && seeker.scores[0] === 30, `phase=${seeker.phase} scores=${seeker.scores.join(',')} reason=${seeker.reason}`)
+
+const banked = seeker.scores[0]
+seeker.quaffle.x = north.x
+seeker.quaffle.y = north.y
+seeker.quaffle.z = north.z + 0.5
+seeker.quaffle.vz = -40
+seeker.quaffle.carried = false
+seeker.quaffle.lock = 0
+seeker.tick(TICK_DT)
+check('nothing scores after the catch', seeker.scores[0] === banked && seeker.scores[1] === 0, `scores=${seeker.scores.join(',')}`)
+
+const field = fresh()
+field.phase = 'live'
+field.elapsed = 61
+parkOnMote(field, 0)
+field.states[1].y = 4
+field.states[2].y = 4
+field.states[3].y = 4
+for (let i = 0; i < 8; i++) field.tick(TICK_DT)
+check('the field seat cannot catch the snitch', field.phase === 'live' && field.scores[0] === 0 && field.scores[1] === 0, `phase=${field.phase} scores=${field.scores.join(',')}`)
+
+const early = fresh()
+early.phase = 'live'
+early.elapsed = 10
+parkOnMote(early, 1)
+early.states[0].y = 4
+early.states[2].y = 4
+early.states[3].y = 4
+for (let i = 0; i < 8; i++) early.tick(TICK_DT)
+check('a beater cannot catch the snitch before 60 seconds', early.phase === 'live' && early.snitch.caught === false, `phase=${early.phase} caught=${early.snitch.caught}`)
+
+const timeUp = fresh()
+timeUp.phase = 'live'
+timeUp.clock = TICK_DT
+timeUp.scores = [20, 10]
+timeUp.tick(TICK_DT)
+check('time awards the higher score', timeUp.phase === 'over' && timeUp.winner === 0 && timeUp.reason === 'clock', `phase=${timeUp.phase} winner=${timeUp.winner} reason=${timeUp.reason}`)
+
+const tied = fresh()
+tied.phase = 'live'
+tied.clock = TICK_DT
+tied.scores = [10, 10]
+tied.tick(TICK_DT)
+check('a tie plays 45 seconds', tied.phase === 'extra' && tied.clock > 44 && tied.clock <= 45, `phase=${tied.phase} clock=${tied.clock}`)
+
+const drawn = fresh()
+drawn.phase = 'extra'
+drawn.clock = TICK_DT
+drawn.scores = [10, 10]
+drawn.tick(TICK_DT)
+check('a second tie is a draw', drawn.phase === 'over' && drawn.winner === -1 && drawn.reason === 'draw', `winner=${drawn.winner} reason=${drawn.reason}`)
+
+const sudden = fresh()
+sudden.phase = 'extra'
+sudden.clock = 20
+sudden.quaffle.x = north.x
+sudden.quaffle.y = north.y
+sudden.quaffle.z = north.z + 0.5
+sudden.quaffle.vz = -40
+sudden.quaffle.carried = false
+sudden.quaffle.lock = 0
+sudden.tick(TICK_DT)
+check('the next goal in extra time ends it', sudden.phase === 'over' && sudden.reason === 'extra' && sudden.winner === 0 && sudden.scores[0] === 10, `phase=${sudden.phase} reason=${sudden.reason} scores=${sudden.scores.join(',')}`)
+
+const hub = new RoomHub()
+const host = hub.create()
+if (!host.ok) throw new Error('create failed')
+const started = hub.start(host.room.playerId)
+check('start fills the room', started.ok && started.ok && started.seats.length === 4)
+const mine = started.ok ? started.seats.find((seat) => seat.id === host.room.playerId) : undefined
+const mates = started.ok ? started.seats.filter((seat) => seat.bot && mine && seat.team === mine.team) : []
+const foes = started.ok ? started.seats.filter((seat) => seat.bot && mine && seat.team !== mine.team) : []
+check('an empty partner seat is one AI teammate', mates.length === 1 && mates[0].role === 'special', `mates=${mates.length}`)
+check('the other side is filled too', foes.length === 2, `foes=${foes.length}`)
+
+const again = hub.start(host.room.playerId)
+check('a match cannot be started twice', !again.ok && again.reason === 'closed')
+
+hub.pushInput(host.room.playerId, { t: 'input', seq: 1, ...idle, thrust: 1, x: 9999, y: 1, z: 2, score: 500 } as never)
+for (let i = 0; i < 120; i++) hub.tick()
+const pose = hub.pose(host.room.playerId)
+const board = hub.matchOf(host.room.playerId)
+check('a client cannot set the score', board !== null && board.scores[0] === 0 && board.scores[1] === 0, `scores=${board?.scores.join(',')}`)
+check('a client cannot set its position', pose !== null && pose.x !== 9999, `x=${pose?.x}`)
+check('cruise is still 27 after the match steps', FLIGHT.cruise === 27)
+
+let moved = hub.tick()
+for (let i = 0; i < 90; i++) moved = hub.tick()
+const room = moved.find((item) => item.code === host.room.code)
+const bot = room?.riders.find((rider) => rider.id === 'ai1')
+const spawnZ = matchSpawn(1).z
+check('the AI teammate flies', bot !== undefined && Math.abs(bot.z - spawnZ) > 4, `z=${bot?.z} spawn=${spawnZ}`)
+
+const picked = new RoomHub()
+const opener = picked.create()
+if (!opener.ok) throw new Error('pick create failed')
+const movedSeat = picked.pick(opener.room.playerId, 1, 'field')
+check('a flyer can take Indigo field', movedSeat.ok && movedSeat.seats.some((seat) => seat.id === opener.room.playerId && seat.seat === 2 && seat.team === 1))
+const blocked = picked.pick(opener.room.playerId, 1, 'field')
+check('the seat they already hold is not taken', blocked.ok === true)
+
+function waitOpen(ws: WebSocket): Promise<void> {
+  return new Promise((resolve, reject) => {
+    ws.addEventListener('open', () => resolve())
+    ws.addEventListener('error', () => reject(new Error('socket failed')))
+  })
+}
+
+function nextMatch(ws: WebSocket, pred: (msg: { t?: string }) => boolean, ms = 1500): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.removeEventListener('message', onMessage)
+      reject(new Error('timed out waiting for a match message'))
+    }, ms)
+    function onMessage(ev: MessageEvent): void {
+      const msg = JSON.parse(String(ev.data)) as { t?: string }
+      if (!pred(msg)) return
+      clearTimeout(timer)
+      ws.removeEventListener('message', onMessage)
+      resolve(msg as Record<string, unknown>)
+    }
+    ws.addEventListener('message', onMessage)
+  })
+}
+
+const server = createFeniceServer()
+await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
+const address = server.address()
+const port = typeof address === 'object' && address ? address.port : 0
+const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`)
+await waitOpen(ws)
+const welcomePromise = nextMatch(ws, (msg) => msg.t === 'welcome')
+ws.send(JSON.stringify({ t: 'create' }))
+const welcome = await welcomePromise
+const statePromise = nextMatch(
+  ws,
+  (msg) => msg.t === 'state' && (msg as { match?: { phase?: string } | null }).match?.phase === 'countdown',
+)
+ws.send(JSON.stringify({ t: 'start' }))
+const state = await statePromise
+const match = state.match as { phase: string; clock: number; scores: number[]; roles: string[] }
+const riders = state.riders as unknown[]
+check('the socket match is on the same server', match.phase === 'countdown' && match.clock === 480 && match.scores[0] === 0 && match.scores[1] === 0, `phase=${match?.phase}`)
+check('the socket state has four flyers', riders.length === 4)
+check('roles travel with the state', match.roles[0] === 'Field' && match.roles[1] === 'Beater')
+
+ws.close()
+server.closeAllConnections()
+await new Promise<void>((resolve) => server.close(() => resolve()))
+
+if (failed > 0) {
+  console.error(`${failed} failed`)
+  process.exit(1)
+}
+console.log('match ok')

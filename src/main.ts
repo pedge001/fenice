@@ -21,6 +21,15 @@ const seeker = document.querySelector<HTMLElement>('#seeker')
 const shoot = document.querySelector<HTMLElement>('#shoot')
 const shootFill = document.querySelector<HTMLElement>('#shoot-fill')
 const scoreNum = document.querySelector<HTMLElement>('#score-num')
+const scoreLine = document.querySelector<HTMLElement>('#score')
+const matchBar = document.querySelector<HTMLElement>('#match-bar')
+const scoreEmber = document.querySelector<HTMLElement>('#score-ember')
+const scoreIndigo = document.querySelector<HTMLElement>('#score-indigo')
+const clock = document.querySelector<HTMLElement>('#clock')
+const countdown = document.querySelector<HTMLElement>('#countdown')
+const endTitle = document.querySelector<HTMLElement>('#end-title')
+const endScore = document.querySelector<HTMLElement>('#end-score')
+const endWhy = document.querySelector<HTMLElement>('#end-why')
 const goal = document.querySelector<HTMLElement>('#goal')
 const role = document.querySelector<HTMLElement>('#role')
 const mark = document.querySelector<HTMLElement>('#mote-mark')
@@ -71,31 +80,81 @@ const roomCreate = document.querySelector<HTMLButtonElement>('#room-create')
 const roomForm = document.querySelector<HTMLFormElement>('#room-join-form')
 const roomCodeInput = document.querySelector<HTMLInputElement>('#room-code-input')
 const roomSeats = document.querySelector<HTMLElement>('#room-seats')
+const roomPick = document.querySelector<HTMLElement>('#room-pick')
+const roomStart = document.querySelector<HTMLButtonElement>('#room-start')
 const roomFly = document.querySelector<HTMLButtonElement>('#room-fly')
 const roomLeave = document.querySelector<HTMLButtonElement>('#room-leave')
 const roomChip = document.querySelector<HTMLButtonElement>('#room-chip')
 document.body.classList.add('room-open')
 
 const started = performance.now()
+function formatClock(seconds: number): string {
+  const whole = Math.max(0, Math.ceil(seconds - 1e-4))
+  const mins = Math.floor(whole / 60)
+  const rest = whole % 60
+  return `${mins}:${rest.toString().padStart(2, '0')}`
+}
+
 const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, seeker, (info) => {
   if (speedNum) speedNum.textContent = String(Math.round(info.speed))
-  if (scoreNum) scoreNum.textContent = String(info.score)
+  const live = info.match
+  if (scoreLine) scoreLine.hidden = !!live
+  if (matchBar) matchBar.hidden = !live
+  if (live && scoreEmber && scoreIndigo && clock) {
+    scoreEmber.textContent = `Ember ${live.scores[0]}`
+    scoreIndigo.textContent = `Indigo ${live.scores[1]}`
+    clock.textContent = formatClock(live.clock)
+  } else if (scoreNum) scoreNum.textContent = String(info.score)
+  if (countdown) {
+    const show = live?.phase === 'countdown'
+    countdown.classList.toggle('is-on', show)
+    countdown.textContent = show ? String(Math.max(1, Math.ceil(live.countdown))) : ''
+  }
   if (role) {
-    if (info.matchOver) role.textContent = info.role === 'seeker' ? 'Seeker' : ''
+    if (live) {
+      const side = live.team === 0 ? 'Ember' : 'Indigo'
+      const extra = live.phase === 'extra' ? 'Extra' : ''
+      const mote = live.snitchLive ? `Snitch ${Math.round(live.snitchSpeed)}` : ''
+      role.textContent = [side, live.roleLabel, live.banner || extra || mote].filter(Boolean).join(' · ')
+    } else if (info.matchOver) role.textContent = info.role === 'seeker' ? 'Seeker' : ''
     else if (info.snitchLive && info.role === 'seeker') role.textContent = `Seeker · Snitch ${Math.round(info.snitchSpeed)}`
     else if (info.snitchLive) role.textContent = `Snitch ${Math.round(info.snitchSpeed)}`
     else role.textContent = info.role === 'seeker' ? 'Seeker' : ''
   }
   if (goal) {
     const caught = info.catch > 0
-    goal.textContent = caught ? 'Caught' : info.goal > 0 ? 'Goal' : ''
-    const fade = caught ? info.catch : info.goal
+    const banner = live?.banner && info.goal <= 0 && info.catch <= 0 ? live.banner : ''
+    goal.textContent = caught ? 'Caught' : info.goal > 0 ? 'Goal' : banner
+    const fade = caught ? info.catch : info.goal > 0 ? info.goal : banner ? 1 : 0
     goal.style.opacity = fade > 0 ? String(Math.min(1, fade)) : '0'
   }
   seeker.classList.toggle('is-on', info.role === 'seeker')
   seeker.setAttribute('aria-pressed', info.role === 'seeker' ? 'true' : 'false')
-  document.body.classList.toggle('is-seeker', info.role === 'seeker')
-  matchEnd?.classList.toggle('is-on', info.matchOver)
+  document.body.classList.toggle('is-seeker', !live && info.role === 'seeker')
+  document.body.classList.toggle('match-on', !!live)
+  const over = live ? live.phase === 'over' : info.matchOver
+  matchEnd?.classList.toggle('is-on', over)
+  if (over && live && endTitle && endScore && endWhy) {
+    endScore.textContent = `Ember ${live.scores[0]} · Indigo ${live.scores[1]}`
+    const name = live.winner === 0 ? 'Ember' : live.winner === 1 ? 'Indigo' : ''
+    if (live.reason === 'draw' || live.winner < 0) {
+      endTitle.textContent = 'Draw'
+      endWhy.textContent = 'Level after extra time'
+    } else if (live.reason === 'snitch') {
+      endTitle.textContent = `${name} wins`
+      endWhy.textContent = 'Snitch caught'
+    } else if (live.reason === 'extra') {
+      endTitle.textContent = `${name} wins`
+      endWhy.textContent = 'Scored in extra time'
+    } else {
+      endTitle.textContent = `${name} wins`
+      endWhy.textContent = 'Time'
+    }
+  } else if (over && endTitle && endScore && endWhy) {
+    endTitle.textContent = 'Match over'
+    endScore.textContent = ''
+    endWhy.textContent = 'Caught'
+  }
   if (mark) {
     const spot = info.mark
     const show = !!spot && (spot.dist > 4 || !spot.inView)
@@ -126,7 +185,10 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
   tune?.stats(info)
 })
 
-document.querySelector('#again')?.addEventListener('click', () => game.rematch())
+document.querySelector('#again')?.addEventListener('click', () => {
+  if (game.inMatch()) session.rematch()
+  else game.rematch()
+})
 
 sound?.addEventListener('click', () => {
   const on = game.toggleSound()
@@ -141,10 +203,33 @@ const reasonText: Record<string, string> = {
   unknown: 'No room with that code.',
   full: 'That room is full.',
   busy: 'Leave this room first.',
+  taken: 'That seat is taken.',
+  closed: 'The match has already started.',
 }
 
 let selfId = ''
+let selfSeat = 0
 let roomCode = ''
+let pickTeam: 0 | 1 = 0
+let pickRole: 'field' | 'special' = 'field'
+let matchStarted = false
+
+function seatJob(seat: number): { team: 0 | 1; role: 'field' | 'special' } {
+  return { team: seat < 2 ? 0 : 1, role: seat % 2 === 0 ? 'field' : 'special' }
+}
+
+function paintPick(): void {
+  document.querySelectorAll<HTMLButtonElement>('#pick-team button').forEach((button) => {
+    const on = Number(button.dataset.team) === pickTeam
+    button.classList.toggle('is-on', on)
+    button.setAttribute('aria-pressed', on ? 'true' : 'false')
+  })
+  document.querySelectorAll<HTMLButtonElement>('#pick-role button').forEach((button) => {
+    const on = button.dataset.role === pickRole
+    button.classList.toggle('is-on', on)
+    button.setAttribute('aria-pressed', on ? 'true' : 'false')
+  })
+}
 
 function setCollapsed(collapsed: boolean): void {
   roomCard?.classList.toggle('is-collapsed', collapsed)
@@ -155,6 +240,8 @@ function setCollapsed(collapsed: boolean): void {
 function showLobby(message: string): void {
   selfId = ''
   roomCode = ''
+  matchStarted = false
+  delete document.body.dataset.room
   game.leaveOnline()
   if (roomTitle) {
     roomTitle.textContent = 'Open a room'
@@ -164,14 +251,29 @@ function showLobby(message: string): void {
   if (roomStatus) roomStatus.textContent = message
   if (roomCreate) roomCreate.hidden = false
   if (roomForm) roomForm.hidden = false
+  if (roomPick) roomPick.hidden = true
   if (roomSeats) {
     roomSeats.hidden = true
     roomSeats.replaceChildren()
   }
+  if (roomStart) roomStart.hidden = true
   if (roomFly) roomFly.hidden = true
   if (roomLeave) roomLeave.hidden = true
   if (roomChip) roomChip.hidden = true
   setCollapsed(false)
+}
+
+function seatLabel(seat: number, who: SeatInfo | undefined): string {
+  const job = who ? { team: who.team, role: who.role } : seatJob(seat)
+  const side = job.team === 0 ? 'Ember' : 'Indigo'
+  const roleName = job.role === 'special' ? 'Special' : 'Field'
+  let name = 'Open'
+  if (who) {
+    if (who.id === selfId) name = 'You'
+    else if (who.bot) name = job.team === seatJob(selfSeat).team ? 'AI teammate' : 'AI'
+    else name = 'Flyer'
+  }
+  return `${side} · ${roleName} · ${name}`
 }
 
 function renderSeats(seats: SeatInfo[]): void {
@@ -182,24 +284,34 @@ function renderSeats(seats: SeatInfo[]): void {
     const who = seats.find((item) => item.seat === seat)
     const li = document.createElement('li')
     if (who && who.id === selfId) li.classList.add('is-you')
-    li.textContent = who ? `Seat ${seat + 1} · ${who.id === selfId ? 'You' : 'Flyer'}` : `Seat ${seat + 1} · Open`
+    li.textContent = seatLabel(seat, who)
     roomSeats.append(li)
   }
 }
 
 function showRoom(code: string, seat: number, seats: SeatInfo[]): void {
   roomCode = code
+  document.body.dataset.room = code
+  selfSeat = seat
+  const job = seatJob(seat)
+  pickTeam = job.team
+  pickRole = job.role
+  paintPick()
   if (roomTitle) {
     roomTitle.textContent = code
     roomTitle.classList.add('is-code')
     roomTitle.setAttribute('aria-label', `Room code ${code}`)
   }
-  if (roomStatus) roomStatus.textContent = `You are in seat ${seat + 1} of 4. Share the code.`
+  if (roomStatus) {
+    roomStatus.textContent = `You are ${job.team === 0 ? 'Ember' : 'Indigo'} ${job.role === 'special' ? 'Special' : 'Field'}. Share the code, then start.`
+  }
   if (roomCreate) roomCreate.hidden = true
   if (roomForm) roomForm.hidden = true
-  if (roomFly) roomFly.hidden = false
+  if (roomPick) roomPick.hidden = matchStarted
+  if (roomStart) roomStart.hidden = matchStarted
+  if (roomFly) roomFly.hidden = matchStarted
   if (roomLeave) roomLeave.hidden = false
-  if (roomChip) roomChip.textContent = `${code} · seat ${seat + 1}`
+  if (roomChip) roomChip.textContent = code
   renderSeats(seats)
   setCollapsed(false)
 }
@@ -207,23 +319,51 @@ function showRoom(code: string, seat: number, seats: SeatInfo[]): void {
 const session = new RoomSession({
   onWelcome: (msg) => {
     selfId = msg.playerId
+    selfSeat = msg.seat
+    matchStarted = false
     game.enterOnline(msg.playerId, msg.seat)
     showRoom(msg.code, msg.seat, msg.seats)
   },
   onRoom: (msg) => {
     if (!selfId || msg.code !== roomCode) return
     const mine = msg.seats.find((seat) => seat.id === selfId)
-    if (roomStatus && mine) roomStatus.textContent = `You are in seat ${mine.seat + 1} of 4. Share the code.`
-    if (roomChip && mine) roomChip.textContent = `${msg.code} · seat ${mine.seat + 1}`
+    if (mine) selfSeat = mine.seat
+    if (msg.seats.some((seat) => seat.bot)) matchStarted = true
+    if (roomStatus && mine && !matchStarted) {
+      const job = seatJob(mine.seat)
+      roomStatus.textContent = `You are ${job.team === 0 ? 'Ember' : 'Indigo'} ${job.role === 'special' ? 'Special' : 'Field'}. Share the code, then start.`
+    }
+    if (matchStarted) {
+      if (roomPick) roomPick.hidden = true
+      if (roomStart) roomStart.hidden = true
+      if (roomFly) roomFly.hidden = true
+    }
     renderSeats(msg.seats)
   },
+  onSeat: (msg) => {
+    selfSeat = msg.seat
+    pickTeam = msg.team
+    pickRole = msg.role
+    paintPick()
+    game.retargetSeat(msg.seat)
+    if (roomStatus) {
+      roomStatus.textContent = `You are ${msg.team === 0 ? 'Ember' : 'Indigo'} ${msg.role === 'special' ? 'Special' : 'Field'}. Share the code, then start.`
+    }
+  },
   onState: (msg) => {
-    game.applyNetState(msg.riders)
+    if (msg.match) matchStarted = true
+    game.applyNetState(msg)
   },
   onLeft: () => {
-    showLobby('Create a room and share the code, or join with one. Four seats.')
+    showLobby('Create a room and share the code, or join with one. Four seats, two a side.')
   },
   onError: (reason) => {
+    if (reason === 'taken') {
+      const job = seatJob(selfSeat)
+      pickTeam = job.team
+      pickRole = job.role
+      paintPick()
+    }
     if (selfId && reason === 'busy') return
     if (roomStatus) roomStatus.textContent = reasonText[reason] ?? 'The room could not be opened.'
   },
@@ -232,7 +372,7 @@ const session = new RoomSession({
   },
 })
 
-game.bindNet((cmd, seq) => session.sendInput(cmd, seq))
+game.bindNet((cmd, seq, action) => session.sendInput(cmd, seq, action))
 
 roomCreate?.addEventListener('click', () => {
   if (roomStatus) roomStatus.textContent = 'Opening a room…'
@@ -252,6 +392,28 @@ roomForm?.addEventListener('submit', (event) => {
 
 roomLeave?.addEventListener('click', () => {
   session.leave()
+})
+
+roomStart?.addEventListener('click', () => {
+  if (roomStatus) roomStatus.textContent = 'Starting. Empty seats fly as AI.'
+  session.start()
+  setCollapsed(true)
+})
+
+document.querySelectorAll<HTMLButtonElement>('#pick-team button').forEach((button) => {
+  button.addEventListener('click', () => {
+    pickTeam = button.dataset.team === '1' ? 1 : 0
+    paintPick()
+    session.pick(pickTeam, pickRole)
+  })
+})
+
+document.querySelectorAll<HTMLButtonElement>('#pick-role button').forEach((button) => {
+  button.addEventListener('click', () => {
+    pickRole = button.dataset.role === 'special' ? 'special' : 'field'
+    paintPick()
+    session.pick(pickTeam, pickRole)
+  })
 })
 
 roomFly?.addEventListener('click', () => setCollapsed(true))

@@ -17,9 +17,9 @@ import {
 } from 'three'
 import { BROOM_AXIS } from './broom-axis'
 import { FLIGHT, createFlightState, flightForward, rigAngles, stepFlight, type FlightCmd, type FlightState } from './flight'
-import { createPredictor, predictStep, reconcile, sampleRemote, type Predictor, type RemoteSample } from '../net/predict'
+import { createPredictor, predictStep, reconcile, sampleRemote, stateFromSnapshot, type Predictor, type RemoteSample } from '../net/predict'
 import { spawnForSeat } from '../net/rooms'
-import { SEAT_COUNT, TICK_DT, type RiderSnapshot } from '../net/types'
+import { SEAT_COUNT, TICK_DT, type MatchSnapshot, type RiderSnapshot } from '../net/types'
 import { applyCarrySpeed, createQuaffleState, QUAFFLE, type QuaffleState } from './quaffle'
 import {
   applyKnock,
@@ -44,7 +44,7 @@ import {
   type RiderBody,
   type ViewPose,
 } from './possession'
-import { Input } from './input'
+import { Input, type ActionCmd } from './input'
 import { Wind } from './audio'
 import { createPipeline, type Pipeline } from './render/pipeline'
 import { detectTier, profileFor, shotMode, type Tier } from './quality'
@@ -97,6 +97,21 @@ export interface FrameInfo {
   /** Seconds of the catch call still showing. */
   catch: number
   mark: { x: number; y: number; inView: boolean; dist: number } | null
+  match: {
+    phase: MatchSnapshot['phase']
+    clock: number
+    countdown: number
+    scores: [number, number]
+    roleLabel: string
+    team: 0 | 1
+    goalTeam: -1 | 0 | 1
+    catchTeam: -1 | 0 | 1
+    winner: -1 | 0 | 1
+    reason: string
+    banner: string
+    snitchSpeed: number
+    snitchLive: boolean
+  } | null
 }
 
 export class Game {
@@ -146,7 +161,9 @@ export class Game {
   private selfId = ''
   private readonly remotes = new Map<string, RemoteSample[]>()
   private readonly remoteRigs: Object3D[] = []
-  private onNetInput: ((cmd: FlightCmd, seq: number) => void) | null = null
+  private onNetInput: ((cmd: FlightCmd, seq: number, action: ActionCmd) => void) | null = null
+  private netMatch: MatchSnapshot | null = null
+  private onlineSeat = 0
   private readonly carryLocal = new Vector3()
   private readonly carryWorld = new Vector3()
   private readonly aim = new Vector3()
@@ -298,13 +315,20 @@ export class Game {
   }
 
   /** The room session sends each predicted command. Solo flight does not call this. */
-  bindNet(send: (cmd: FlightCmd, seq: number) => void): void {
+  bindNet(send: (cmd: FlightCmd, seq: number, action: ActionCmd) => void): void {
     this.onNetInput = send
+  }
+
+  /** True while this client is inside a match the server is running. */
+  inMatch(): boolean {
+    return this.netMatch !== null
   }
 
   /** Switch the camera onto the server seat. The solo ball and teammate wait. */
   enterOnline(playerId: string, seat: number): void {
     this.selfId = playerId
+    this.onlineSeat = seat
+    this.netMatch = null
     this.predictor = createPredictor(spawnForSeat(seat))
     this.onlinePose = this.predictor.state
     this.onlineAcc = 0
@@ -315,10 +339,21 @@ export class Game {
     for (const rig of this.remoteRigs) rig.visible = false
   }
 
+  /** A lobby seat change. The match itself ignores this and keeps the server pose. */
+  retargetSeat(seat: number): void {
+    this.onlineSeat = seat
+    if (!this.predictor || this.netMatch) return
+    this.predictor = createPredictor(spawnForSeat(seat))
+    this.onlinePose = this.predictor.state
+    this.onlineAcc = 0
+  }
+
   leaveOnline(): void {
     this.predictor = null
     this.onlinePose = null
     this.selfId = ''
+    this.netMatch = null
+    this.onlineSeat = 0
     this.onlineAcc = 0
     this.remotes.clear()
     this.mateRig.visible = true
@@ -326,15 +361,24 @@ export class Game {
     for (const rig of this.remoteRigs) rig.visible = false
   }
 
-  /** Record server poses. The local flyer reconciles; the others are buffered. */
-  applyNetState(riders: RiderSnapshot[], now = performance.now() / 1000): void {
+  /** Record server poses. The local flyer reconciles; the match objects are copied. */
+  applyNetState(msg: { riders: RiderSnapshot[]; match?: MatchSnapshot | null }, now = performance.now() / 1000): void {
     const predictor = this.predictor
     if (!predictor) return
+    const riders = msg.riders
+    this.netMatch = msg.match ?? null
+    const phase = this.netMatch?.phase
     const seen = new Set<string>()
     for (const rider of riders) {
       seen.add(rider.id)
       if (rider.id === this.selfId) {
-        reconcile(predictor, rider)
+        if (phase === 'countdown' || phase === 'over') {
+          predictor.state = stateFromSnapshot(rider)
+          predictor.history = []
+          if (rider.seq > predictor.seq) predictor.seq = rider.seq
+        } else {
+          reconcile(predictor, rider)
+        }
         this.onlinePose = predictor.state
         continue
       }
@@ -358,6 +402,7 @@ export class Game {
     for (const id of this.remotes.keys()) {
       if (!seen.has(id)) this.remotes.delete(id)
     }
+    this.copyMatchVisuals()
   }
 
   private resize = (): void => {
@@ -534,27 +579,75 @@ export class Game {
     this.present(dt, cmd.boost && seat.boost > 0.03)
   }
 
-  /** Same `stepFlight` as solo, on the 30 Hz clock the server uses. */
+  /** Same `stepFlight` as solo, on the 30 Hz clock the server uses. The match itself stays on the server. */
   private tickOnline(dt: number): void {
     const predictor = this.predictor
     if (!predictor) return
     if (this.input.touched) this.wind.unlock()
-    this.onlineAcc += dt
-    if (this.onlineAcc > TICK_DT * 4) this.onlineAcc = TICK_DT * 4
-    while (this.onlineAcc >= TICK_DT) {
-      this.onlineAcc -= TICK_DT
-      const cmd = this.input.frame()
-      this.onlineBoost = cmd.boost
-      const seq = predictStep(predictor, cmd)
-      this.onNetInput?.(cmd, seq)
+    const phase = this.netMatch?.phase
+    const simulate = !phase || phase === 'live' || phase === 'extra'
+    if (!simulate) {
+      this.input.frame()
+      this.input.takeActions()
+    } else {
+      this.onlineAcc += dt
+      if (this.onlineAcc > TICK_DT * 4) this.onlineAcc = TICK_DT * 4
+      while (this.onlineAcc >= TICK_DT) {
+        this.onlineAcc -= TICK_DT
+        const cmd = this.input.frame()
+        const action = this.input.takeActions()
+        this.onlineBoost = cmd.boost
+        const carrying = this.netMatch?.carrier === this.onlineSeat
+        const boostBefore = predictor.state.boost
+        if (carrying) applyCarrySpeed(predictor.state, cmd, boostBefore)
+        const seq = predictStep(predictor, cmd)
+        if (carrying) applyCarrySpeed(predictor.state, cmd, boostBefore)
+        this.onNetInput?.(cmd, seq, action)
+      }
     }
-    this.input.takeActions()
     this.onlinePose = predictor.state
+    this.copyMatchVisuals()
     this.decayShake(dt)
     this.poseObject(this.rig, predictor.state)
     this.poseRemotes()
     this.placeCamera(0)
+    if (this.netMatch) {
+      this.syncQuaffle()
+      this.syncBludgers()
+      this.poseBat()
+      this.syncSnitch()
+    }
     this.present(dt, this.onlineBoost && predictor.state.boost > 0.03)
+  }
+
+  /** Ball, iron balls, and the snitch are drawn from the server snapshot. */
+  private copyMatchVisuals(): void {
+    const net = this.netMatch
+    if (!net) return
+    const ball = this.quaffle
+    ball.x = net.quaffle.x
+    ball.y = net.quaffle.y
+    ball.z = net.quaffle.z
+    ball.carried = false
+    ball.goalFlash = net.goal
+    const mote = this.snitch
+    mote.x = net.snitch.x
+    mote.y = net.snitch.y
+    mote.z = net.snitch.z
+    mote.speed = net.snitch.speed
+    mote.live = net.snitch.live || net.snitch.caught
+    mote.caught = net.snitch.caught
+    mote.over = net.snitch.caught
+    mote.flash = net.catch
+    for (let i = 0; i < 2; i++) {
+      const iron = net.bludgers[i]
+      if (!iron) continue
+      this.bludgers[i].x = iron.x
+      this.bludgers[i].y = iron.y
+      this.bludgers[i].z = iron.z
+    }
+    const swing = net.swing[this.onlineSeat]
+    if (swing !== undefined) this.swing.time = swing
   }
 
   private poseObject(rig: Object3D, state: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number }): void {
@@ -828,6 +921,12 @@ export class Game {
   private syncQuaffle(): void {
     const mesh = this.quaffleMesh
     if (!mesh) return
+    if (this.netMatch) {
+      this.scene.attach(mesh)
+      mesh.position.set(this.quaffle.x, this.quaffle.y, this.quaffle.z)
+      mesh.rotation.set(this.elapsed * 1.4, this.elapsed * 0.6, 0)
+      return
+    }
     if (this.quaffle.carried && this.seats.carrier >= 0) {
       this.rigFor(this.seats.carrier).attach(mesh)
       mesh.position.set(QUAFFLE.carry.x, QUAFFLE.carry.y, QUAFFLE.carry.z)
@@ -855,7 +954,8 @@ export class Game {
 
   private poseBat(): void {
     const pose = batPose(this.swing.time)
-    this.rigFor(this.seats.seat).add(this.bat)
+    const rig = this.onlinePose ? this.rig : this.rigFor(this.seats.seat)
+    rig.add(this.bat)
     this.bat.position.set(pose.x, pose.y, pose.z)
     this.bat.rotation.set(pose.rx, pose.ry, pose.rz)
   }
@@ -983,6 +1083,9 @@ export class Game {
     this.pipeline.setKick(this.reduced ? kick * 0.25 : kick)
     this.pipeline.render()
     this.wind.apply(air, boosting)
+    const net = this.netMatch
+    const team: 0 | 1 = this.onlineSeat < 2 ? 0 : 1
+    const roleLabel = net?.roles[this.onlineSeat] ?? ''
     this.onFrame({
       boost: state.boost,
       speed: air,
@@ -993,18 +1096,41 @@ export class Game {
       yaw: state.yaw,
       pitch: state.pitch,
       roll: state.roll,
-      score: matchScore(this.quaffle.score, this.snitch),
-      charge: this.quaffle.carried ? Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold) : 0,
-      carried: this.quaffle.carried,
-      goal: this.quaffle.goalFlash,
-      warn: this.guards[this.seats.seat].warn,
+      score: net ? net.scores[team] : matchScore(this.quaffle.score, this.snitch),
+      charge: net
+        ? net.carrier === this.onlineSeat
+          ? net.charge
+          : 0
+        : this.quaffle.carried
+          ? Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold)
+          : 0,
+      carried: net ? net.carrier === this.onlineSeat : this.quaffle.carried,
+      goal: net ? net.goal : this.quaffle.goalFlash,
+      warn: net ? (net.warn[this.onlineSeat] ?? 0) : this.guards[this.seats.seat].warn,
       flash: this.flash,
-      role: this.role,
-      snitchSpeed: this.snitch.live ? this.snitch.speed : 0,
-      snitchLive: this.snitch.live,
-      matchOver: this.snitch.over,
-      catch: this.snitch.flash,
+      role: net ? (roleLabel === 'Seeker' ? 'seeker' : 'field') : this.role,
+      snitchSpeed: net ? net.snitch.speed : this.snitch.live ? this.snitch.speed : 0,
+      snitchLive: net ? net.snitch.live : this.snitch.live,
+      matchOver: net ? net.phase === 'over' : this.snitch.over,
+      catch: net ? net.catch : this.snitch.flash,
       mark: this.moteMark(),
+      match: net
+        ? {
+            phase: net.phase,
+            clock: net.clock,
+            countdown: net.countdown,
+            scores: net.scores,
+            roleLabel,
+            team,
+            goalTeam: net.goalTeam,
+            catchTeam: net.catchTeam,
+            winner: net.winner,
+            reason: net.reason,
+            banner: net.banner,
+            snitchSpeed: net.snitch.speed,
+            snitchLive: net.snitch.live,
+          }
+        : null,
     })
     this.adapt(dt)
     const mate = this.flyers[otherFlyer(this.seats.seat)]

@@ -126,6 +126,28 @@ export function createFeniceServer() {
 
       if (!playerId) return
 
+      if (msg.t === 'pick') {
+        const result = hub.pick(playerId, msg.team, msg.role)
+        if (!result.ok) {
+          conn.send(JSON.stringify({ t: 'error', reason: result.reason }))
+          return
+        }
+        const mine = result.seats.find((seat) => seat.id === playerId)
+        if (mine) conn.send(JSON.stringify({ t: 'seat', seat: mine.seat, team: mine.team, role: mine.role }))
+        sendRoom(result.code)
+        return
+      }
+
+      if (msg.t === 'start' || msg.t === 'rematch') {
+        const result = msg.t === 'start' ? hub.start(playerId) : hub.rematch(playerId)
+        if (!result.ok) {
+          conn.send(JSON.stringify({ t: 'error', reason: result.reason }))
+          return
+        }
+        sendRoom(result.code)
+        return
+      }
+
       if (msg.t === 'input') {
         hub.pushInput(playerId, msg)
         return
@@ -151,7 +173,12 @@ export function createFeniceServer() {
 
   const timer = setInterval(() => {
     for (const state of hub.tick()) {
-      const payload = JSON.stringify({ t: 'state', tick: state.tick, riders: state.riders })
+      const payload = JSON.stringify({
+        t: 'state',
+        tick: state.tick,
+        riders: state.riders,
+        match: state.match,
+      })
       for (const [conn, id] of sockets) {
         if (hub.codeOf(id) === state.code) conn.send(payload)
       }

@@ -28,6 +28,11 @@
     <header id="hud">
       <p id="wordmark">Fenice</p>
       <p id="score" aria-label="Score"><span id="score-num">0</span></p>
+      <p id="match-bar" aria-label="Match score" hidden>
+        <span id="score-ember">Ember 0</span>
+        <span id="clock">8:00</span>
+        <span id="score-indigo">Indigo 0</span>
+      </p>
       <p id="speed"><span id="speed-num">26</span><span class="unit">m/s</span></p>
       <p id="role" aria-live="polite"></p>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -42,8 +47,11 @@
       <p id="stall" aria-live="polite">Stall</p>
     </header>
     <div id="reset-veil" aria-hidden="true"><p>Rise</p></div>
+    <div id="countdown" aria-live="polite"></div>
     <div id="match-end" aria-live="polite">
-      <p>Match over</p>
+      <p id="end-title">Match over</p>
+      <p id="end-score"></p>
+      <p id="end-why"></p>
       <button id="again" type="button">Again</button>
     </div>
     <div id="quaffle">
@@ -72,7 +80,7 @@
       <div class="room-card">
         <p class="room-kicker">Together</p>
         <h2 id="room-title">Open a room</h2>
-        <p id="room-status">Create a room and share the code, or join with one. Four seats.</p>
+        <p id="room-status">Create a room and share the code, or join with one. Four seats, two a side.</p>
         <button id="room-create" type="button">Create room</button>
         <form id="room-join-form">
           <label for="room-code-input">Join with a code</label>
@@ -81,9 +89,21 @@
             <button id="room-join" type="submit">Join</button>
           </div>
         </form>
+        <div id="room-pick" hidden>
+          <p class="room-kicker">Side and seat</p>
+          <div class="pick-row" id="pick-team">
+            <button type="button" data-team="0" aria-pressed="true">Ember</button>
+            <button type="button" data-team="1" aria-pressed="false">Indigo</button>
+          </div>
+          <div class="pick-row" id="pick-role">
+            <button type="button" data-role="field" aria-pressed="true">Field</button>
+            <button type="button" data-role="special" aria-pressed="false">Special</button>
+          </div>
+        </div>
         <ul id="room-seats" hidden></ul>
         <div class="room-actions">
-          <button id="room-fly" type="button" hidden>Fly</button>
+          <button id="room-start" type="button" hidden>Start match</button>
+          <button id="room-fly" type="button" hidden>Look</button>
           <button id="room-leave" type="button" hidden>Leave room</button>
         </div>
       </div>
