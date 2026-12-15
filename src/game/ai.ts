@@ -1,4 +1,7 @@
-import { nearOwnHoop } from './defense.ts'
+import { QUAFFLE } from './quaffle.ts'
+import { flyerVelocity } from './possession.ts'
+import { TICK_DT } from '../net/types.ts'
+import { DEFENSE, defendedFacing, nearOwnHoop } from './defense.ts'
 import type { BoostPad } from './boost-pads.ts'
 import { BLUDGER } from './bludger.ts'
 import { FLIGHT, flightForward, flightRight, type FlightCmd, type FlightState } from './flight.ts'
@@ -38,13 +41,27 @@ export const AI_LEVEL: Record<AiLevel, AiTuning> = {
   hard: { react: 0.1, shootSlop: 0.07, passMargin: 0.04, boostGap: 5, minBoost: 0.32, catchEase: 14 },
 }
 
-const SHOT_HOLD = { easy: 0.27, normal: 0.36, hard: 0.45 }
+const tactics = {
+  easy: { hold: 0.27, close: 0.23, press: 7, lead: 0, guard: 0.21, horizon: 0.7, refill: 0.23, detour: 12 },
+  normal: { hold: 0.36, close: 0.29, press: 13, lead: 0.15, guard: 0.32, horizon: 1.45, refill: 0.34, detour: 20 },
+  hard: {
+    hold: QUAFFLE.shotFullHold,
+    close: 0.34,
+    press: 18,
+    lead: 0.25,
+    guard: 0.36,
+    horizon: 2.5,
+    refill: 0.44,
+    detour: 28,
+  },
+}
 
 const SHOOT_RANGE = 22
 const EVADE = 7
 const BAT_REACH = BLUDGER.reach + 0.45
 
 export interface BotRead {
+  defense?: { cool: number; window: number; guard: number; guardCool: number }
   pads?: readonly BoostPad[]
   seat: number
   team: TeamId
@@ -53,7 +70,7 @@ export interface BotRead {
   self: FlightState
   riders: readonly FlightState[]
   carrier: number
-  quaffle: { x: number; y: number; z: number; vx: number; vy: number; vz: number }
+  quaffle: { shotFlight?: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number }
   bludgers: readonly { x: number; y: number; z: number; vx: number; vy: number; vz: number }[]
   snitch: { x: number; y: number; z: number; live: boolean; speed: number; vx: number; vy: number; vz: number } | null
   shootLeft: number
@@ -108,7 +125,11 @@ function dist(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 }
 
-function steer(state: FlightState, target: Point, opts: { thrust?: boolean; brake?: boolean; boost?: boolean }): FlightCmd {
+function steer(
+  state: FlightState,
+  target: Point,
+  opts: { thrust?: boolean; brake?: boolean; boost?: boolean },
+): FlightCmd {
   const dx = target.x - state.x
   const dy = target.y - state.y
   const dz = target.z - state.z
@@ -244,6 +265,99 @@ function face(self: FlightState, target: Point, bat: boolean): BotAct {
   return act(steer(self, target, { thrust: dist(self, target) > 6, brake: false, boost: false }), { bat })
 }
 
+// Predict a crossing from visible velocity. The same gravity and fixed step drive a live shot.
+export function inbound(read: BotRead) {
+  const b = read.quaffle
+  const facing = defendedFacing(read.team)
+  if (b.vz * facing <= 0) return null
+  for (const h of hoopMarks()) {
+    if (h.facing !== facing) continue
+    const t = (h.z - b.z) / b.vz
+    if (t <= 0 || t > tactics[read.level].horizon) continue
+    const x = b.x + b.vx * t
+    const y = b.y + b.vy * t - (b.shotFlight ? 0.5 * QUAFFLE.shotDrop * t * (t + TICK_DT) : 0)
+    if (Math.hypot(x - h.x, y - h.y) <= h.r + 1) return { x, y, z: h.z - facing * 1.5, t }
+  }
+  return null
+}
+
+function coverShot(read: BotRead): BotAct | null {
+  const { self, quaffle: b, defense: d } = read
+  const near = nearOwnHoop(read.team, self)
+  const shot = read.carrier < 0 ? inbound(read) : null
+  if (shot && (near || dist(self, shot) < shot.t * FLIGHT.boostMax)) {
+    const gap = dist(self, shot)
+    const defend = near && !d?.guardCool && (!!d?.guard || shot.t <= tactics[read.level].guard)
+    const cmd = steer(self, shot, {
+      thrust: gap > 10,
+      boost: gap > 35 && self.boost > FLIGHT.boostFloor,
+      brake: gap < 9,
+    })
+    // Slide into the lane while facing upfield instead of turning through the ring.
+    if (near && gap < 18) {
+      const right = flightRight(self)
+      cmd.strafe = clamp(((shot.x - self.x) * right.x + (shot.z - self.z) * right.z) / 6, -1, 1)
+      cmd.lift = clamp((shot.y - self.y) / 5, -1, 1)
+    }
+    return { ...act(cmd), defend }
+  }
+  // Carried finishes and a contested ball directly at the mouth are also dangerous.
+  if (!near || b.shotFlight || dist(self, b) > 25) return null
+  const ring = nearestHoop(b, read.team === 0 ? 1 : 0)
+  if (dist(b, ring) > 22 || b.vz * ring.facing < 0) return null
+  return { ...act(steer(self, b, { brake: true })), defend: !d?.guardCool }
+}
+
+function pressure(read: BotRead, enemy: FlightState): BotAct {
+  const { self, defense: d } = read
+  const style = tactics[read.level]
+  const gap = dist(self, enemy)
+  const e = flyerVelocity(enemy),
+    v = flyerVelocity(self)
+  const lead = gap < 4 ? 0 : style.lead
+  const intercept = { x: enemy.x + e.x * lead, y: enemy.y + e.y * lead, z: enemy.z + e.z * lead }
+  const relative = Math.hypot(e.x - v.x, e.y - v.y, e.z - v.z)
+  const closing =
+    ((enemy.x - self.x) * (v.x - e.x) + (enemy.y - self.y) * (v.y - e.y) + (enemy.z - self.z) * (v.z - e.z)) /
+    Math.max(0.01, gap)
+  const reach = DEFENSE.stealReach + clamp(closing, 0, DEFENSE.stealRelSpeed) * DEFENSE.stealWindow
+  const ready = !d?.cool && !d?.window && aimAngle(self, enemy) <= DEFENSE.stealFace
+  const cmd = steer(self, intercept, {
+    thrust: closing < 6 && gap > 2,
+    brake: closing > 10 || (relative > 20 && gap < 6),
+  })
+  return {
+    ...act(cmd),
+    tackle: ready && gap <= reach && (gap <= DEFENSE.stealReach || relative < DEFENSE.stealRelSpeed + 3),
+  }
+}
+
+function refill(read: BotRead) {
+  const { self, pads } = read
+  const style = tactics[read.level]
+  if (!pads || self.boost >= style.refill || read.carrier === read.seat) return null
+  const goal = read.role === 'seeker' && read.snitch?.live ? read.snitch : read.quaffle
+  const direct = dist(self, goal)
+  if (direct < 45) return null
+  const mate = read.riders[teammateSeat(read.seat)]
+  let best: BoostPad | null = null
+  let cost = Infinity
+  for (const p of pads) {
+    const distance = dist(self, p)
+    if (!p.live || distance > 85) continue
+    if (mate && mate.boost < style.refill && dist(mate, p) + 5 < distance) continue
+    const extra = distance + dist(p, goal) - direct
+    const turn = aimAngle(self, p)
+    if (extra > style.detour || turn > 1.8) continue
+    const score = extra + distance * 0.24 + turn * 9
+    if (score < cost) {
+      best = p
+      cost = score
+    }
+  }
+  return best
+}
+
 /** One held command. The match calls this on the level's reaction cadence. */
 export function botCommand(read: BotRead): BotAct {
   const tune = AI_LEVEL[read.level]
@@ -275,34 +389,23 @@ export function botCommand(read: BotRead): BotAct {
   }
 
   const enemy = read.carrier >= 0 && planBySeat(read.carrier).team !== read.team ? read.riders[read.carrier] : null
-  if (enemy && dist(self, enemy) < 7) {
-    const cmd = steer(self, enemy, {
-      thrust: self.speed < enemy.speed,
-      brake: self.speed > enemy.speed + 6,
-      boost: false,
-    })
-    return {
-      ...act(cmd),
-      tackle: aimAngle(self, enemy) < 0.95 && dist(self, enemy) < 4.5,
-      defend: nearOwnHoop(read.team, self),
+  const style = tactics[read.level]
+  if (enemy || read.carrier < 0) {
+    const cover = coverShot(read)
+    if (cover) {
+      if (enemy && dist(self, enemy) < style.press) return { ...pressure(read, enemy), defend: cover.defend }
+      return cover
     }
   }
   if (
-    nearOwnHoop(read.team, self) &&
-    read.carrier !== read.seat &&
-    (enemy || read.carrier < 0) &&
-    dist(self, read.quaffle) < 38
+    enemy &&
+    dist(self, enemy) < style.press &&
+    (read.role === 'field' || dist(self, enemy) < 7 || !read.snitch?.live)
   ) {
-    return { ...act(steer(self, read.quaffle, { thrust: false, brake: true, boost: false })), defend: true }
+    return pressure(read, enemy)
   }
-  if (self.boost < 0.28 && read.pads && read.carrier !== read.seat) {
-    const goal = read.role === 'seeker' && read.snitch?.live ? read.snitch : read.quaffle
-    const direct = dist(self, goal)
-    const pad = read.pads
-      .filter((p) => p.live && dist(self, p) < 65 && dist(self, p) + dist(p, goal) < direct + 18)
-      .sort((a, b) => dist(self, a) - dist(self, b))[0]
-    if (pad && direct > 45) return act(steer(self, pad, { thrust: true, boost: false }))
-  }
+  const pad = refill(read)
+  if (pad) return act(steer(self, pad, { thrust: true, boost: false }))
   if (read.role === 'seeker' && read.carrier !== read.seat && read.snitch?.live) {
     return chaseSnitch(read, tune, iron.near)
   }
@@ -349,6 +452,30 @@ function chaseSnitch(read: BotRead, tune: AiTuning, iron: boolean): BotAct {
   return act(steer(self, target, { thrust, brake, boost }))
 }
 
+// A guarded lane can cost more than a longer flight to an open ring.
+export function attackRing(read: BotRead, enemies: readonly FlightState[]) {
+  const self = read.self
+  const nearest = nearestHoop(self, read.team)
+  if (read.level === 'easy' || dist(self, nearest) > 125) return nearest
+  const cost = (h: HoopMark) => {
+    const gap = dist(self, h)
+    const blocked = laneBlocked(self, h, enemies, 6) || enemies.some((e) => dist(e, h) < 12)
+    const turn = aimAngle(self, h)
+    return gap + turn * 18 + (blocked ? (read.level === 'hard' ? 65 : 35) : 0)
+  }
+  let best = nearest
+  let score = cost(best)
+  for (const h of hoopMarks()) {
+    if (h.facing !== nearest.facing) continue
+    const candidate = cost(h)
+    if (candidate < score) {
+      best = h
+      score = candidate
+    }
+  }
+  return best
+}
+
 function playBall(
   read: BotRead,
   tune: AiTuning,
@@ -358,7 +485,12 @@ function playBall(
 ): BotAct {
   const self = read.self
   const scale = getWorldScale()
-  const hoop = nearestHoop(self, read.team)
+  const hoop = attackRing(read, enemies)
+  // Re-enter from the scoring side after an overshoot.
+  if ((hoop.z - self.z) * hoop.facing < 0) {
+    const reset = { x: hoop.x, y: hoop.y, z: hoop.z - hoop.facing * 52 }
+    return act(steer(self, reset, { thrust: true }))
+  }
   const mine = shotQuality(self, read.team, enemies)
   const theirs = mate ? shotQuality(mate, read.team, enemies) : 0
   const pass = mate !== undefined && theirs > mine + tune.passMargin
@@ -367,12 +499,18 @@ function playBall(
     return act(cmd, { pass: true })
   }
 
-  const range = SHOOT_RANGE * scale
+  const range = (read.level === 'hard' ? 28 : SHOOT_RANGE) * scale
   const gap = dist(self, hoop)
-  const openLane = !laneBlocked(self, hoop, enemies, 8) && !enemies.some((enemy) => dist(self, enemy) < 8)
+  const pressure = enemies.some((enemy) => dist(self, enemy) < 7)
+  const openLane = !laneBlocked(self, hoop, enemies, 8)
+  const style = tactics[read.level]
   if (gap < range && openLane) {
     const aligned = aimAngle(self, hoop) <= tune.shootSlop
-    if (aligned) return act(holdShot(self), { shoot: true, shootLeft: SHOT_HOLD[read.level] })
+    if (aligned)
+      return act(holdShot(self), {
+        shoot: true,
+        shootLeft: gap < 32 || (pressure && gap < 55) ? style.close : style.hold,
+      })
     return act(steer(self, hoop, { thrust: gap > 16 * scale, brake: gap < 10, boost: false }))
   }
 
@@ -401,6 +539,18 @@ function chaseQuaffle(read: BotRead, iron: boolean): BotAct {
     thrust = air < 18 && gap > 2
     brake = air > 20 || (gap < 6 && closing > 16)
   }
+  // Use the look input for the final turn so a rider cannot orbit a slow ball.
+  // Spread the correction across a reaction period and keep enough speed for lift.
+  if (gap < 22 && ballSpeed < 12) {
+    const reaction = AI_LEVEL[read.level].react
+    const turn = Math.atan2(target.x - self.x, self.z - target.z) - self.yaw
+    const delta = Math.atan2(Math.sin(turn), Math.cos(turn))
+    const cmd = steer(self, target, { brake: air > 19 && gap > 5, thrust: air < 12 })
+    cmd.yaw = 0
+    cmd.lookYaw = clamp((delta * TICK_DT) / reaction, -0.22, 0.22)
+    cmd.lift = clamp((target.y - self.y) / 8, -0.65, 0.65)
+    return act(cmd)
+  }
   const arriveSlow = gap < 14
   const recover = air < FLIGHT.cruise - 8 && gap > 20
   const boost = wantBoost(read.level, gap, self.boost, { recover, arriveSlow, iron })
@@ -411,7 +561,8 @@ function support(read: BotRead, mate: FlightState, iron: boolean): BotAct {
   const hoop = nearestHoop(mate, read.team)
   const right = flightRight(mate)
   const along = 0.42
-  const side = 8 * getWorldScale()
+  const spread = read.level === 'easy' ? 6 : read.level === 'hard' ? 10 : 8
+  const side = spread * getWorldScale() * (mate.x > 0 ? -1 : 1)
   const spot = {
     x: mate.x + (hoop.x - mate.x) * along + right.x * side,
     y: mate.y + (hoop.y - mate.y) * along,
@@ -432,7 +583,9 @@ function defend(read: BotRead, iron: boolean): BotAct {
   const dy = hoop.y - carrier.y
   const dz = hoop.z - carrier.z
   const span = Math.hypot(dx, dy, dz) || 1
-  const stand = Math.min(8 * getWorldScale(), span * 0.45)
+  // When close enough to beat the ball back, take the inside line to the ring.
+  const cover = read.level !== 'easy' && span < 110 && dist(read.self, hoop) < span + 10
+  const stand = cover ? Math.max(0, span - 9) : Math.min(8 * getWorldScale(), span * 0.45)
   const t = stand / span
   const spot = {
     x: carrier.x + dx * t,

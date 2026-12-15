@@ -119,7 +119,17 @@ From the room menu, choose Shoot, Pass, Tackle, Defend or Seek. Each drill start
 - E passes to the moving teammate. The diamond shows the predicted meeting point. Read the possession line and watch for directional tackle and iron warnings.
 - Tap T to tackle from close range. Hold R near your own rings to narrow the scoring area. X dismisses a goal replay.
 - After 15 seconds without possession, a three-second warning precedes a neutral restart at midfield. Completed passes to the scorer earn assists. Saves include opposing shots turned aside in the lane and edge goals denied by guarding. Catches count seeker captures.
-- Bots use pads, tackle and guard. Hard seekers pursue at Normal cadence until the final two minutes, then react twice as often. Run `npm run balance` for 20 seeded bot matches per difficulty. Reported times use the match clock and exclude stoppages.
+## Playing against bots
+
+| Difficulty | Field decisions | Open shot | Quick finish | Shot prediction |
+| --- | --- | --- | --- | --- |
+| Easy | Every 300 ms | 270 ms | 230 ms | 0.70 s |
+| Normal | Every 200 ms | 360 ms | 290 ms | 1.45 s |
+| Hard | Every 100 ms | 450 ms | 340 ms | 2.50 s |
+
+Easy players favor the closest hoop. Normal and Hard weigh the turn, distance and defenders in each lane. Bots shorten their windup near goal or under pressure. They match speed before tackling, move into a shot's path and time their guard around its predicted crossing. Riders with low boost consider the extra distance to a live pickup and yield to a closer teammate who also needs it. Hard seekers pursue at Normal cadence until the final two minutes, then react twice as often.
+
+Run `npm run balance` to compare 20 seeded matches per difficulty. The clock excludes stoppages. Pickup counts include incidental collections. The separate defense trial sends the same 72 edge shots at each level to compare defenders independently of their opponents.
 
 ## Licenses
 

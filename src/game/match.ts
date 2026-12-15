@@ -360,6 +360,12 @@ export class MatchSim {
     for (let i = 0; i < this.held.length; i++) {
       const slot = this.held[i]
       if (!this.bots[i] || !slot.shoot) continue
+      if (!this.quaffle.carried || this.carrier !== i) {
+        slot.shoot = false
+        slot.shootLeft = 0
+        this.aiCool[i] = 0
+        continue
+      }
       slot.shootLeft = Math.max(0, slot.shootLeft - dt)
       if (!slot.shootLeft) {
         slot.shoot = false
@@ -385,10 +391,11 @@ export class MatchSim {
         continue
       }
       this.aiCool[seat] -= step
-      if (this.aiCool[seat] > 0) continue
+      if (this.aiCool[seat] > 1e-6) continue
       const quaffle = this.quaffle
       const act = botCommand({
         pads: this.pads,
+        defense: this.guard[seat],
         seat,
         team: planBySeat(seat).team,
         role: planBySeat(seat).role,
@@ -408,7 +415,7 @@ export class MatchSim {
       slot.tackle = act.tackle === true
       slot.defend = act.defend === true
       slot.shootLeft = act.shootLeft
-      slot.hold = null
+      slot.hold = act.shoot ? act.shootLeft : null
       slot.aim = null
       // Keep the hunt competitive early. Hard seekers switch to full reaction
       // speed for the final window and whenever they rejoin field play.
@@ -612,12 +619,10 @@ export class MatchSim {
     primary.shootHeld = shoot
     primary.aim = aim
     // Count only ticks in possession. Accept sub-tick release timing within one step.
-    if (carrier >= 0 && !this.bots[carrier] && !shoot && q.charge > 0) {
+    if (carrier >= 0 && !shoot && q.charge > 0) {
       const report = this.held[carrier].hold
       if (report != null && report > 0) primary.shootHold = clamp(report, q.charge - dt, q.charge + dt)
     }
-    if (carrier >= 0 && this.bots[carrier] && !shoot && q.charge > 0)
-      primary.shootHold = Math.min(q.charge, QUAFFLE.shotFullHold)
     if (carrier >= 0) this.saved = false
     const striker = carrier >= 0 ? carrier : this.shotFrom
     const origin = carrier >= 0 ? { x: q.x, y: q.y, z: q.z } : this.shotOrigin
