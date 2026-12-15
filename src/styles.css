@@ -170,6 +170,105 @@ html, body {
   margin: -7px 0 0 -7px;
 }
 
+#mate-mark {
+  --cue: var(--ember);
+  --cue-soft: rgba(255, 106, 44, 0.55);
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  display: none;
+  pointer-events: none;
+}
+
+#mate-mark.is-on { display: block; }
+
+#mate-mark.is-indigo {
+  --cue: #9eb4ff;
+  --cue-soft: rgba(70, 94, 243, 0.6);
+}
+
+.mate-pip {
+  position: absolute;
+  inset: 8px;
+  border: 2px solid var(--cue);
+  border-radius: 50%;
+  background: rgba(16, 10, 28, 0.28);
+  box-shadow: 0 0 0 1px rgba(16, 10, 28, 0.85), 0 0 12px var(--cue-soft);
+}
+
+.mate-pip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--cue);
+}
+
+.mate-arrow {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin: -14px 0 0 -9px;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-bottom: 16px solid var(--cue);
+  filter: drop-shadow(0 0 1px #140c24) drop-shadow(0 0 6px var(--cue-soft));
+}
+
+#mate-mark.is-edge .mate-pip { display: none; }
+#mate-mark.is-edge .mate-arrow { display: block; }
+
+.mate-pass {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  transform: translate(-50%, -100%);
+  padding: 2px 8px 1px;
+  border-radius: 999px;
+  border: 1px solid var(--cue);
+  background: rgba(16, 10, 28, 0.78);
+  color: var(--cue);
+  font: 600 11px Cinzel, Palatino, serif;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+#mate-mark.is-pass .mate-pass { display: block; }
+
+#mate-mark.is-pass .mate-pip {
+  inset: 1px;
+  border-width: 3px;
+  box-shadow: 0 0 0 1px rgba(16, 10, 28, 0.9), 0 0 18px var(--cue);
+}
+
+#mate-mark.is-pass .mate-arrow {
+  margin: -18px 0 0 -12px;
+  border-left-width: 12px;
+  border-right-width: 12px;
+  border-bottom-width: 22px;
+  filter: drop-shadow(0 0 1px #140c24) drop-shadow(0 0 8px var(--cue));
+}
+
+body.touch-ui #mate-mark {
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+}
+
+body.touch-ui .mate-pass {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
 #match-end {
   position: fixed;
   z-index: 7;

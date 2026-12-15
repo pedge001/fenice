@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), room codes (create, join, a full room, and that a client cannot set its own position), and the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat).
+checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), and the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate).
 
 ## Fly
 
@@ -43,9 +43,11 @@ The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Dr
 | Altitude | Left pad, up and down | Space climbs, Ctrl or C descends |
 | Boost | Boost button | Shift |
 | Shoot | Shoot button, hold then release | Hold F, or hold the left mouse button while looking. Charge grows from 0.12 s to 0.45 s |
-| Pass | Pass button. It goes to your teammate, and you switch onto their broom when they catch it | E, or right click. Same switch |
+| Pass | Pass button. It goes to your teammate, and you switch onto their broom when they catch it. Hold the button and the marker shows who receives it | E, or right click. Hold either and the marker shows who receives it |
 | Bat | Bat button | Q, or the Bat button. The swing is 0.20 s |
 | Seeker | Seeker button. Stay with the snitch and match its speed | V, or the Seeker button. The catch is 30 and the match ends |
+
+A marker sits on your teammate while they are on screen. Off screen, an arrow at the edge points toward them, in Ember or Indigo. Hold Pass while you have the quaffle and that marker highlights the flyer who would receive it.
 
 `?tune=1` opens a flight tuner (world scale from 3× to 6×, speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). World scale grows the stadium. The broom stays human-sized. Without that flag the built-in defaults are used, including a 4× stadium. Add `?touch=1` to force the on-screen controls.
 
@@ -62,7 +64,7 @@ One Node process. Create a room on this machine, then join it from another windo
 3. Pick Ember or Indigo, and Field or Seeker. **Start match**. Empty seats are AI, including one AI teammate if your partner seat is open.
 4. Another window can **Join** with that code before the match starts and take a free seat.
 
-The server decides who holds the four seats and where each flyer is. Your broom predicts with the same flight step and keeps that pose when the server agrees. If the gap is large, the view rewinds to the server pose and replays the commands the server has not acknowledged. Other flyers are drawn from the server poses. The match — clock, score, quaffle, iron balls, and the snitch — is the server's. A client cannot declare a position or a score.
+The server decides who holds the four seats and where each flyer is. Your broom predicts with the same flight step and keeps that pose when the server agrees. If the gap is large, the view rewinds to the server pose and replays the commands the server has not acknowledged. Other flyers are drawn from the server poses. The teammate marker and the pass highlight read those poses and the server's carrier. The client does not decide who holds the quaffle. The match — clock, score, quaffle, iron balls, and the snitch — is the server's. A client cannot declare a position or a score.
 
 ## Stack
 
