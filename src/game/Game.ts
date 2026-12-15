@@ -66,7 +66,19 @@ import { SUN_DIR, simCamera, simTime } from './world/uniforms'
 import { Trails } from './fx/trails'
 import { clamp, damp } from './math'
 import { teammateSeat } from './match-plan'
-import { CUE_BOX, MATE_MARK_LIFT, passTarget, placeScreenCue, type CueBox, type ScreenCue } from './markers'
+import {
+  BALL_BOX,
+  BALL_GAP,
+  CUE_BOX,
+  MATE_MARK_LIFT,
+  offscreenBallCues,
+  passTarget,
+  placeScreenCue,
+  type BallCue,
+  type BallSpot,
+  type CueBox,
+  type ScreenCue,
+} from './markers'
 import {
   controlledFlyer,
   createSnitchState,
@@ -104,6 +116,8 @@ export interface FrameInfo {
   mark: { x: number; y: number; inView: boolean; dist: number } | null
   /** Teammate cue. `pass` is the hold highlight. Team and carrier come from the caller. */
   mate: { x: number; y: number; inView: boolean; angle: number; team: 0 | 1; pass: boolean } | null
+  /** Off-screen balls only. Positions are the ones already copied from the server, or the solo sim. */
+  balls: BallCue[]
   match: {
     phase: MatchSnapshot['phase']
     clock: number
@@ -1051,6 +1065,31 @@ export class Game {
     }
   }
 
+  /**
+   * One chip per ball that is off the view. The quaffle, the snitch, and each iron ball.
+   * In a room those coordinates were copied from the server snapshot. This does not move them.
+   * A snitch the seeker mark already has on screen is skipped, so it is not drawn twice.
+   */
+  private ballCues(mate: FrameInfo['mate'], snitchOnScreen: boolean): BallCue[] {
+    const phone = document.body.classList.contains('touch-ui')
+    const box = phone ? BALL_BOX.phone : BALL_BOX.desktop
+    const gap = phone ? BALL_GAP.phone : BALL_GAP.desktop
+    const spots: BallSpot[] = []
+    spots.push({ id: 'quaffle', kind: 'quaffle', ...this.projectNdc(this.quaffle.x, this.quaffle.y, this.quaffle.z) })
+    const snitchLive = this.netMatch
+      ? this.netMatch.snitch.live && !this.netMatch.snitch.caught
+      : this.snitch.live && !this.snitch.over && !this.snitch.caught
+    if (snitchLive && !snitchOnScreen) {
+      spots.push({ id: 'snitch', kind: 'snitch', ...this.projectNdc(this.snitch.x, this.snitch.y, this.snitch.z) })
+    }
+    for (let i = 0; i < this.bludgers.length; i++) {
+      const ball = this.bludgers[i]
+      spots.push({ id: `iron-${i}`, kind: 'iron', ...this.projectNdc(ball.x, ball.y, ball.z) })
+    }
+    const reserved = mate ? { x: mate.x, y: mate.y } : null
+    return offscreenBallCues(spots, box, gap, reserved)
+  }
+
   /** Latest server pose for the other seat on this side. Not a client prediction. */
   private serverMate(): { x: number; y: number; z: number } | null {
     const want = teammateSeat(this.onlineSeat)
@@ -1064,7 +1103,7 @@ export class Game {
     return null
   }
 
-  private projectCue(x: number, y: number, z: number, box: CueBox): ScreenCue {
+  private projectNdc(x: number, y: number, z: number): { ndcX: number; ndcY: number; ahead: boolean } {
     this.camera.updateMatrixWorld()
     this.camera.getWorldPosition(this.mote)
     const dx = x - this.mote.x
@@ -1073,7 +1112,12 @@ export class Game {
     this.camera.getWorldDirection(this.forward)
     const ahead = dx * this.forward.x + dy * this.forward.y + dz * this.forward.z > 0.5
     this.mote.set(x, y, z).project(this.camera)
-    return placeScreenCue(this.mote.x, this.mote.y, ahead, box)
+    return { ndcX: this.mote.x, ndcY: this.mote.y, ahead }
+  }
+
+  private projectCue(x: number, y: number, z: number, box: CueBox): ScreenCue {
+    const projected = this.projectNdc(x, y, z)
+    return placeScreenCue(projected.ndcX, projected.ndcY, projected.ahead, box)
   }
 
   private moteMark(): { x: number; y: number; inView: boolean; dist: number } | null {
@@ -1213,6 +1257,9 @@ export class Game {
     const net = this.netMatch
     const team: 0 | 1 = this.onlineSeat < 2 ? 0 : 1
     const roleLabel = net?.roles[this.onlineSeat] ?? ''
+    const mark = this.moteMark()
+    const mateCue = this.mateCue()
+    const balls = this.ballCues(mateCue, mark?.inView === true)
     this.onFrame({
       boost: state.boost,
       speed: air,
@@ -1240,8 +1287,9 @@ export class Game {
       snitchLive: net ? net.snitch.live : this.snitch.live,
       matchOver: net ? net.phase === 'over' : this.snitch.over,
       catch: net ? net.catch : this.snitch.flash,
-      mark: this.moteMark(),
-      mate: this.mateCue(),
+      mark,
+      mate: mateCue,
+      balls,
       match: net
         ? {
             phase: net.phase,
@@ -1291,6 +1339,7 @@ export class Game {
       ballX: this.bludgers[0].x,
       ballY: this.bludgers[0].y,
       ballZ: this.bludgers[0].z,
+      offscreen: balls.map((cue) => cue.label),
     }
     if (!this.presented) {
       this.presented = true

@@ -33,6 +33,7 @@ const endWhy = document.querySelector<HTMLElement>('#end-why')
 const goal = document.querySelector<HTMLElement>('#goal')
 const role = document.querySelector<HTMLElement>('#role')
 const mark = document.querySelector<HTMLElement>('#mote-mark')
+const ballMarks = document.querySelector<HTMLElement>('#ball-marks')
 const mateMark = document.querySelector<HTMLElement>('#mate-mark')
 const mateArrow = document.querySelector<HTMLElement>('#mate-mark .mate-arrow')
 const matchEnd = document.querySelector<HTMLElement>('#match-end')
@@ -90,6 +91,39 @@ const roomChip = document.querySelector<HTMLButtonElement>('#room-chip')
 document.body.classList.add('room-open')
 
 const started = performance.now()
+
+function paintBalls(cues: { id: string; kind: string; label: string; x: number; y: number; angle: number }[]): void {
+  if (!ballMarks) return
+  const seen = new Set<string>()
+  for (const cue of cues) {
+    seen.add(cue.id)
+    let node = ballMarks.querySelector<HTMLElement>(`[data-ball="${cue.id}"]`)
+    if (!node) {
+      node = document.createElement('div')
+      node.className = 'ball-chip'
+      node.dataset.ball = cue.id
+      const chevron = document.createElement('span')
+      chevron.className = 'ball-chevron'
+      const name = document.createElement('span')
+      name.className = 'ball-name'
+      node.append(chevron, name)
+      ballMarks.append(node)
+    }
+    node.classList.toggle('is-quaffle', cue.kind === 'quaffle')
+    node.classList.toggle('is-snitch', cue.kind === 'snitch')
+    node.classList.toggle('is-iron', cue.kind === 'iron')
+    node.style.left = `${cue.x * 100}%`
+    node.style.top = `${cue.y * 100}%`
+    const chevron = node.querySelector<HTMLElement>('.ball-chevron')
+    const name = node.querySelector<HTMLElement>('.ball-name')
+    if (chevron) chevron.style.transform = `rotate(${cue.angle + Math.PI / 4}rad)`
+    if (name && name.textContent !== cue.label) name.textContent = cue.label
+  }
+  for (const node of ballMarks.querySelectorAll<HTMLElement>('[data-ball]')) {
+    if (!seen.has(node.dataset.ball ?? '')) node.remove()
+  }
+}
+
 function formatClock(seconds: number): string {
   const whole = Math.max(0, Math.ceil(seconds - 1e-4))
   const mins = Math.floor(whole / 60)
@@ -159,17 +193,18 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
   }
   if (mark) {
     const spot = info.mark
-    const show = !!spot && (spot.dist > 4 || !spot.inView)
+    const show = !!spot && spot.inView && spot.dist > 4
     mark.classList.toggle('is-on', show)
+    mark.classList.remove('is-edge')
     if (spot && show) {
       const maxY = touchUi ? 0.48 : 0.82
       const x = Math.min(0.92, Math.max(0.08, spot.x))
       const y = Math.min(maxY, Math.max(0.12, spot.y))
       mark.style.left = `${x * 100}%`
       mark.style.top = `${y * 100}%`
-      mark.classList.toggle('is-edge', !spot.inView)
     }
   }
+  paintBalls(info.balls)
   if (mateMark && mateArrow) {
     const cue = info.mate
     mateMark.classList.toggle('is-on', !!cue)
