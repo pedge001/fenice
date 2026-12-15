@@ -108,6 +108,15 @@
             <button type="button" data-role="seeker" aria-pressed="false">Seeker</button>
           </div>
         </div>
+        <div id="room-level" hidden>
+          <p class="room-kicker">AI</p>
+          <div class="pick-row" id="pick-level" role="group" aria-label="AI level">
+            <button type="button" data-level="easy" aria-pressed="false">Easy</button>
+            <button type="button" data-level="normal" aria-pressed="true">Normal</button>
+            <button type="button" data-level="hard" aria-pressed="false">Hard</button>
+          </div>
+          <p class="room-note">Empty seats fly at this level. Normal is the practice default.</p>
+        </div>
         <ul id="room-seats" hidden></ul>
         <div class="room-actions">
           <button id="room-start" type="button" hidden>Start match</button>

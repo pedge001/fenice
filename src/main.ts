@@ -5,7 +5,7 @@ import { registerSW } from 'virtual:pwa-register'
 import { Game } from './game/Game'
 import { mountTune } from './game/tune'
 import { RoomSession } from './net/session'
-import type { SeatInfo } from './net/types'
+import type { AiLevel, SeatInfo } from './net/types'
 
 registerSW({ immediate: true })
 
@@ -84,6 +84,7 @@ const roomForm = document.querySelector<HTMLFormElement>('#room-join-form')
 const roomCodeInput = document.querySelector<HTMLInputElement>('#room-code-input')
 const roomSeats = document.querySelector<HTMLElement>('#room-seats')
 const roomPick = document.querySelector<HTMLElement>('#room-pick')
+const roomLevel = document.querySelector<HTMLElement>('#room-level')
 const roomStart = document.querySelector<HTMLButtonElement>('#room-start')
 const roomFly = document.querySelector<HTMLButtonElement>('#room-fly')
 const roomLeave = document.querySelector<HTMLButtonElement>('#room-leave')
@@ -265,7 +266,21 @@ let selfSeat = 0
 let roomCode = ''
 let pickTeam: 0 | 1 = 0
 let pickRole: 'field' | 'seeker' = 'field'
+let aiLevel: AiLevel = 'normal'
+let confirmedLevel: AiLevel = 'normal'
+let levelLocked = false
 let matchStarted = false
+
+function levelName(level: AiLevel): string {
+  if (level === 'easy') return 'Easy'
+  if (level === 'hard') return 'Hard'
+  return 'Normal'
+}
+
+function takeLevel(value: unknown): AiLevel {
+  if (value === 'easy' || value === 'hard' || value === 'normal') return value
+  return 'normal'
+}
 
 function seatJob(seat: number): { team: 0 | 1; role: 'field' | 'seeker' } {
   return { team: seat < 2 ? 0 : 1, role: seat % 2 === 0 ? 'field' : 'seeker' }
@@ -273,6 +288,15 @@ function seatJob(seat: number): { team: 0 | 1; role: 'field' | 'seeker' } {
 
 function roleTitle(role: 'field' | 'seeker'): string {
   return role === 'seeker' ? 'Seeker' : 'Field'
+}
+
+function paintLevel(): void {
+  document.querySelectorAll<HTMLButtonElement>('#pick-level button').forEach((button) => {
+    const on = button.dataset.level === aiLevel
+    button.classList.toggle('is-on', on)
+    button.setAttribute('aria-pressed', on ? 'true' : 'false')
+    button.disabled = levelLocked
+  })
 }
 
 function paintPick(): void {
@@ -298,6 +322,9 @@ function showLobby(message: string): void {
   selfId = ''
   roomCode = ''
   matchStarted = false
+  levelLocked = false
+  aiLevel = 'normal'
+  confirmedLevel = 'normal'
   delete document.body.dataset.room
   game.leaveOnline()
   if (roomTitle) {
@@ -309,6 +336,8 @@ function showLobby(message: string): void {
   if (roomCreate) roomCreate.hidden = false
   if (roomForm) roomForm.hidden = false
   if (roomPick) roomPick.hidden = true
+  if (roomLevel) roomLevel.hidden = true
+  paintLevel()
   if (roomSeats) {
     roomSeats.hidden = true
     roomSeats.replaceChildren()
@@ -360,11 +389,16 @@ function showRoom(code: string, seat: number, seats: SeatInfo[]): void {
     roomTitle.setAttribute('aria-label', `Room code ${code}`)
   }
   if (roomStatus) {
-    roomStatus.textContent = `You are ${job.team === 0 ? 'Ember' : 'Indigo'} ${roleTitle(job.role)}. Share the code, then start.`
+    const side = job.team === 0 ? 'Ember' : 'Indigo'
+    roomStatus.textContent = matchStarted
+      ? `You are ${side} ${roleTitle(job.role)}. Empty seats are ${levelName(aiLevel)} AI.`
+      : `You are ${side} ${roleTitle(job.role)}. Empty seats use ${levelName(aiLevel)}. Share the code, then start.`
   }
   if (roomCreate) roomCreate.hidden = true
   if (roomForm) roomForm.hidden = true
   if (roomPick) roomPick.hidden = matchStarted
+  if (roomLevel) roomLevel.hidden = false
+  paintLevel()
   if (roomStart) roomStart.hidden = matchStarted
   if (roomFly) roomFly.hidden = matchStarted
   if (roomLeave) roomLeave.hidden = false
@@ -378,17 +412,29 @@ const session = new RoomSession({
     selfId = msg.playerId
     selfSeat = msg.seat
     matchStarted = false
+    levelLocked = false
+    aiLevel = takeLevel(msg.level)
+    confirmedLevel = aiLevel
     game.enterOnline(msg.playerId, msg.seat)
     showRoom(msg.code, msg.seat, msg.seats)
   },
   onRoom: (msg) => {
     if (!selfId || msg.code !== roomCode) return
+    aiLevel = takeLevel(msg.level)
+    confirmedLevel = aiLevel
+    paintLevel()
     const mine = msg.seats.find((seat) => seat.id === selfId)
     if (mine) selfSeat = mine.seat
     if (msg.seats.some((seat) => seat.bot)) matchStarted = true
     if (roomStatus && mine && !matchStarted) {
       const job = seatJob(mine.seat)
-      roomStatus.textContent = `You are ${job.team === 0 ? 'Ember' : 'Indigo'} ${roleTitle(job.role)}. Share the code, then start.`
+      const side = job.team === 0 ? 'Ember' : 'Indigo'
+      roomStatus.textContent = `You are ${side} ${roleTitle(job.role)}. Empty seats use ${levelName(aiLevel)}. Share the code, then start.`
+    }
+    if (roomStatus && mine && matchStarted) {
+      const job = seatJob(mine.seat)
+      const side = job.team === 0 ? 'Ember' : 'Indigo'
+      roomStatus.textContent = `You are ${side} ${roleTitle(job.role)}. Empty seats are ${levelName(aiLevel)} AI.`
     }
     if (matchStarted) {
       if (roomPick) roomPick.hidden = true
@@ -404,11 +450,24 @@ const session = new RoomSession({
     paintPick()
     game.retargetSeat(msg.seat)
     if (roomStatus) {
-      roomStatus.textContent = `You are ${msg.team === 0 ? 'Ember' : 'Indigo'} ${roleTitle(msg.role)}. Share the code, then start.`
+      const side = msg.team === 0 ? 'Ember' : 'Indigo'
+      roomStatus.textContent = `You are ${side} ${roleTitle(msg.role)}. Empty seats use ${levelName(aiLevel)}. Share the code, then start.`
     }
   },
   onState: (msg) => {
-    if (msg.match) matchStarted = true
+    if (msg.match) {
+      const locked = msg.match.phase !== 'over'
+      const opened = !matchStarted
+      matchStarted = true
+      if (opened || locked !== levelLocked) {
+        levelLocked = locked
+        paintLevel()
+        if (roomPick) roomPick.hidden = true
+        if (roomStart) roomStart.hidden = true
+        if (roomFly) roomFly.hidden = true
+        if (roomLevel) roomLevel.hidden = false
+      }
+    }
     game.applyNetState(msg)
   },
   onLeft: () => {
@@ -420,6 +479,10 @@ const session = new RoomSession({
       pickTeam = job.team
       pickRole = job.role
       paintPick()
+    }
+    if (reason === 'closed') {
+      aiLevel = confirmedLevel
+      paintLevel()
     }
     if (selfId && reason === 'busy') return
     if (roomStatus) roomStatus.textContent = reasonText[reason] ?? 'The room could not be opened.'
@@ -452,9 +515,19 @@ roomLeave?.addEventListener('click', () => {
 })
 
 roomStart?.addEventListener('click', () => {
-  if (roomStatus) roomStatus.textContent = 'Starting. Empty seats fly as AI.'
+  if (roomStatus) roomStatus.textContent = `Starting. Empty seats fly as ${levelName(aiLevel)} AI.`
   session.start()
   setCollapsed(true)
+})
+
+document.querySelectorAll<HTMLButtonElement>('#pick-level button').forEach((button) => {
+  button.addEventListener('click', () => {
+    if (levelLocked) return
+    const next = takeLevel(button.dataset.level)
+    aiLevel = next
+    paintLevel()
+    session.setLevel(next)
+  })
 })
 
 document.querySelectorAll<HTMLButtonElement>('#pick-team button').forEach((button) => {

@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
+checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), empty-seat AI (a field seat passes and shoots, a seeker chases, easy misses more shots than hard, and an empty seat is filled by that seat's role), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
 
 ## Fly
 
@@ -61,7 +61,7 @@ One Node process. Create a room on this machine, then join it from another windo
 
 1. `npm run build` and `npm start`.
 2. Open the site. **Create room**. A four-character code is on the card.
-3. Pick Ember or Indigo, and Field or Seeker. **Start match**. Empty seats are AI, including one AI teammate if your partner seat is open.
+3. Pick Ember or Indigo, and Field or Seeker. Pick an AI level on the same card. **Normal** is the practice default. **Start match**. Empty seats are AI of that seat's role, including one AI teammate if your partner seat is open. The server flies them. The client only draws them.
 4. Another window can **Join** with that code before the match starts and take a free seat.
 
 The server decides who holds the four seats and where each flyer is. Your broom predicts with the same flight step and keeps that pose when the server agrees. If the gap is large, the view rewinds to the server pose and replays the commands the server has not acknowledged. Other flyers are drawn from the server poses. The teammate marker and the pass highlight read those poses and the server's carrier. The client does not decide who holds the quaffle. Off screen, a chip names each ball the server placed outside the view: Quaffle, Snitch, and each iron ball. A ball already on screen is left to the scene. The match — clock, score, quaffle, iron balls, and the snitch — is the server's. A client cannot declare a position or a score.
@@ -109,7 +109,7 @@ The snitch is a small ember. It flies the pitch, between 6 and 28 meters up at 1
 
 Two sides, Ember and Indigo, two seats each. Field plays the quaffle. Seeker chases the snitch for the whole match. Both seats can swing the bat. Only the seeker can catch the snitch. The clock is 8:00. A goal is 10. An iron ball still knocks a rider at 16 m/s and can drop the quaffle. The catch is 30 and the match ends on that frame. Nothing scores after it. When the clock hits zero, the higher score wins. A tie plays 45 seconds; the next goal or catch takes it. If that also ties, the match is a draw.
 
-Start one from a room. Pick Ember or Indigo, Field or Seeker, and press Start match. An empty seat is filled by AI. The empty seat on your side is one AI teammate. Cruise stays 27 m/s. Your broom may predict; the server owns the score.
+Start one from a room. Pick Ember or Indigo, Field or Seeker, and an AI level, then press Start match. An empty seat is filled by an AI of that seat's role. The empty seat on your side is one AI teammate. Easy reacts more slowly and misses more shots. Normal is the practice default. Hard reacts faster, passes sooner, and boosts with more judgment. A seeker chases the snitch and tries to catch it. A field seat catches, passes when a teammate has the better shot, and shoots when the hoop is open. Both avoid iron balls and can swing the bat. On defense the field seat stays near the carrier and gets between that carrier and their hoop. Cruise stays 27 m/s. Your broom may predict; the server owns the score and the AI.
 
 ## Licenses
 

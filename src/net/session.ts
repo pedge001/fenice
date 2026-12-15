@@ -1,6 +1,6 @@
 import type { FlightCmd } from '../game/flight.ts'
 import type { ActionCmd } from '../game/input.ts'
-import type { ClientMessage, ServerMessage } from './types.ts'
+import type { AiLevel, ClientMessage, ServerMessage } from './types.ts'
 
 export interface RoomHandlers {
   onWelcome: (msg: Extract<ServerMessage, { t: 'welcome' }>) => void
@@ -33,6 +33,12 @@ export class RoomSession {
   pick(team: 0 | 1, role: 'field' | 'seeker'): void {
     this.ensure()
     this.enqueue({ t: 'pick', team, role })
+  }
+
+  /** Ask the server to fly empty seats at this level. The server may refuse once the match is live. */
+  setLevel(level: AiLevel): void {
+    this.ensure()
+    this.enqueue({ t: 'level', level })
   }
 
   start(): void {
