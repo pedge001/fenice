@@ -8,6 +8,10 @@ export interface ActionCmd {
   bat: boolean
   /** Edge. Takes or leaves the seeker seat. */
   seeker: boolean
+  /** Edge. Opens a steal window. The server decides if it connects. */
+  tackle?: boolean
+  /** Held. Asks the server to shrink your rings. */
+  defend?: boolean
 }
 
 const STICK_R = 58
@@ -27,6 +31,9 @@ export class Input {
   private passMouse = false
   private batEdge = false
   private seekerEdge = false
+  private tackleEdge = false
+  private defendKey = false
+  private defendButton = false
   private shootKey = false
   private shootPointer = false
   private shootMouse = false
@@ -47,6 +54,8 @@ export class Input {
     private readonly shootEl: HTMLElement,
     private readonly batEl: HTMLElement,
     private readonly seekerEl: HTMLElement,
+    private readonly tackleEl: HTMLElement,
+    private readonly defendEl: HTMLElement,
   ) {
     this.stick.addEventListener('pointerdown', this.onStickDown)
     this.stick.addEventListener('pointermove', this.onStickMove)
@@ -66,6 +75,10 @@ export class Input {
     this.passEl.addEventListener('pointercancel', this.onPassUp)
     this.batEl.addEventListener('pointerdown', this.onBatDown)
     this.seekerEl.addEventListener('pointerdown', this.onSeekerDown)
+    this.tackleEl.addEventListener('pointerdown', this.onTackleDown)
+    this.defendEl.addEventListener('pointerdown', this.onDefendDown)
+    this.defendEl.addEventListener('pointerup', this.onDefendUp)
+    this.defendEl.addEventListener('pointercancel', this.onDefendUp)
     this.shootEl.addEventListener('pointerdown', this.onShootDown)
     this.shootEl.addEventListener('pointerup', this.onShootUp)
     this.shootEl.addEventListener('pointercancel', this.onShootUp)
@@ -127,6 +140,13 @@ export class Input {
     this.batEdge = false
     this.seekerEdge = false
     return { pass, shootHeld: this.shootKey || this.shootPointer || this.shootMouse, bat, seeker }
+  }
+
+  /** Tackle is an edge. Defend stays down while R or the button is held. */
+  defense(): { tackle: boolean; defend: boolean } {
+    const tackle = this.tackleEdge
+    this.tackleEdge = false
+    return { tackle, defend: this.defendKey || this.defendButton }
   }
 
   private mark(e: Event): void {
@@ -251,6 +271,8 @@ export class Input {
     }
     if (e.code === 'KeyQ' && !e.repeat) this.batEdge = true
     if (e.code === 'KeyV' && !e.repeat) this.seekerEdge = true
+    if (e.code === 'KeyT' && !e.repeat) this.tackleEdge = true
+    if (e.code === 'KeyR') this.defendKey = true
     if (e.code === 'KeyF') this.shootKey = true
     this.keys.add(e.code)
     this.touched = true
@@ -259,6 +281,7 @@ export class Input {
   private onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code)
     if (e.code === 'KeyF') this.shootKey = false
+    if (e.code === 'KeyR') this.defendKey = false
     if (e.code === 'KeyE') {
       this.passKey = false
       this.paintPass()
@@ -269,6 +292,9 @@ export class Input {
     this.shootKey = false
     this.shootPointer = false
     this.shootMouse = false
+    this.defendKey = false
+    this.defendButton = false
+    this.defendEl.classList.remove('is-hot')
     this.passKey = false
     this.passButton = false
     this.passMouse = false
@@ -298,6 +324,26 @@ export class Input {
     this.batEdge = true
     this.batEl.classList.add('is-hot')
     window.setTimeout(() => this.batEl.classList.remove('is-hot'), 180)
+  }
+
+  private onTackleDown = (e: PointerEvent): void => {
+    this.mark(e)
+    this.tackleEdge = true
+    this.tackleEl.classList.add('is-hot')
+    window.setTimeout(() => this.tackleEl.classList.remove('is-hot'), 180)
+  }
+
+  private onDefendDown = (e: PointerEvent): void => {
+    this.mark(e)
+    this.defendButton = true
+    this.defendEl.classList.add('is-hot')
+    this.defendEl.setPointerCapture(e.pointerId)
+  }
+
+  private onDefendUp = (e: PointerEvent): void => {
+    this.defendButton = false
+    this.defendEl.classList.remove('is-hot')
+    if (this.defendEl.hasPointerCapture(e.pointerId)) this.defendEl.releasePointerCapture(e.pointerId)
   }
 
   private onSeekerDown = (e: PointerEvent): void => {

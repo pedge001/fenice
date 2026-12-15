@@ -108,6 +108,10 @@ export interface QuaffleInput {
   catcherId?: number
   /** Other riders who may catch this step. They are not integrated. */
   catchers?: readonly QuaffleInput[]
+  /** Scales one hoop facing for this step. Missing, or 1, leaves the ring alone. */
+  mouth?: (facing: -1 | 1) => number
+  /** Server shot block. Runs after the move and before the hoop test. */
+  beforeScore?: (q: QuaffleState, prev: Vec) => void
 }
 
 export function createQuaffleState(): QuaffleState {
@@ -443,9 +447,12 @@ export function stepQuaffle(q: QuaffleState, input: QuaffleInput): void {
   }
 
   if (!q.carried) integrate(q, input.dt)
+  if (!q.carried && input.beforeScore) input.beforeScore(q, prev)
 
   for (const hoop of hoopMarks()) {
-    if (crossesHoop(prev, q, hoop)) {
+    const scale = input.mouth?.(hoop.facing) ?? 1
+    const mark = scale === 1 ? hoop : { ...hoop, r: hoop.r * scale }
+    if (crossesHoop(prev, q, mark)) {
       const t = (hoop.z - prev.z) / (q.z - prev.z)
       q.crossing = { x: prev.x + t * (q.x - prev.x), y: prev.y + t * (q.y - prev.y), z: hoop.z }
       award(q, hoop.facing)

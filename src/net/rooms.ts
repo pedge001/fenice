@@ -40,6 +40,8 @@ interface Queued {
   pass: boolean
   shoot: boolean
   bat: boolean
+  tackle: boolean
+  defend: boolean
 }
 
 interface Rider {
@@ -50,6 +52,8 @@ interface Rider {
   queue: Queued[]
   bot: boolean
   last: FlightCmd
+  /** Defend is a hold. A quiet tick keeps the last one instead of releasing it. */
+  lastDefend: boolean
 }
 
 interface Room {
@@ -266,6 +270,8 @@ export class RoomHub {
       pass: raw.pass === true,
       shoot: raw.shoot === true,
       bat: raw.bat === true,
+      tackle: raw.tackle === true,
+      defend: raw.defend === true,
     })
   }
 
@@ -297,9 +303,16 @@ export class RoomHub {
           if (next) {
             rider.last = next.cmd
             rider.seq = next.seq
-            room.match.hold(rider.seat, next.cmd, { pass: next.pass, shoot: next.shoot, bat: next.bat })
+            rider.lastDefend = next.defend
+            room.match.hold(rider.seat, next.cmd, {
+              pass: next.pass,
+              shoot: next.shoot,
+              bat: next.bat,
+              tackle: next.tackle,
+              defend: next.defend,
+            })
           } else {
-            room.match.hold(rider.seat, rider.last, {})
+            room.match.hold(rider.seat, rider.last, { defend: rider.lastDefend })
           }
         }
         room.match.tick(TICK_DT)
@@ -351,7 +364,7 @@ export class RoomHub {
   }
 
   private makeRider(id: string, seat: number): Rider {
-    return { id, seat, state: spawnForSeat(seat), seq: 0, queue: [], bot: false, last: restCmd() }
+    return { id, seat, state: spawnForSeat(seat), seq: 0, queue: [], bot: false, last: restCmd(), lastDefend: false }
   }
 
   private makeBot(seat: number): Rider {

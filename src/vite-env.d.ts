@@ -52,6 +52,8 @@ interface Window {
     role?: 'field' | 'seeker'
     snitch?: { x: number; y: number; z: number; yaw?: number; speed?: number; caught?: boolean }
     mate?: { x: number; y: number; z: number }
+    tackle?: number
+    mateCarried?: boolean
   }) => void
   __fenicePlayPass?: () => { seat: number; carrier: number; carried: boolean }
   __fenicePlayBat?: () => { swing: number; speed: number; struck: boolean }

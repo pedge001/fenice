@@ -114,6 +114,10 @@ export interface FrameInfo {
   matchOver: boolean
   /** Seconds of the catch call still showing. */
   catch: number
+  /** Seconds left on the local steal window. The server owns this in a room. */
+  tackle: number
+  /** Seconds left on the local hoop shrink. */
+  defend: number
   mark: { x: number; y: number; inView: boolean; dist: number } | null
   /** Teammate cue. `pass` is the hold highlight. Team and carrier come from the caller. */
   mate: { x: number; y: number; inView: boolean; angle: number; team: 0 | 1; pass: boolean } | null
@@ -198,6 +202,8 @@ export class Game {
   private readonly blendFrom: ViewPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }
   private blendArmed = false
   private shotHold = false
+  /** Steal-window seconds for a still. A live match uses the server snapshot. */
+  private tacklePaint = 0
   private samples: number[] = []
   private presented = false
   private running = false
@@ -216,6 +222,8 @@ export class Game {
     shoot: HTMLElement,
     bat: HTMLElement,
     seeker: HTMLElement,
+    tackle: HTMLElement,
+    defend: HTMLElement,
     private readonly onFrame: (info: FrameInfo) => void,
   ) {
     this.flyers[1] = createTeammateState(this.flyers[0])
@@ -320,7 +328,7 @@ export class Game {
     this.scene.add(this.snitchView.root)
     this.trails = new Trails(this.scene, this.camera, quality)
     this.pipeline = createPipeline(this.renderer, this.scene, this.camera, quality)
-    this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, seeker)
+    this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, seeker, tackle, defend)
     this.carryLocal.set(QUAFFLE.carry.x, QUAFFLE.carry.y, QUAFFLE.carry.z)
     this.resize()
     window.addEventListener('resize', this.resize)
@@ -509,6 +517,10 @@ export class Game {
     role?: SeatRole
     snitch?: { x: number; y: number; z: number; yaw?: number; speed?: number; caught?: boolean }
     mate?: { x: number; y: number; z: number }
+    /** Shot stills only. Shows the steal window for this many seconds. */
+    tackle?: number
+    /** Shot stills only. Puts the quaffle on the other flyer. */
+    mateCarried?: boolean
   }): void {
     const lead = this.flyers[0]
     if (pose.reset) Object.assign(lead, createFlightState())
@@ -543,6 +555,13 @@ export class Game {
       ball.vy = 0
       ball.vz = 0
       this.seats.carrier = this.seats.seat
+    } else if (pose.mateCarried) {
+      ball.carried = true
+      ball.lock = 0
+      ball.vx = 0
+      ball.vy = 0
+      ball.vz = 0
+      this.seats.carrier = 1
     } else {
       ball.carried = false
       this.seats.carrier = -1
@@ -580,6 +599,7 @@ export class Game {
       this.snitchView.seedTrail(mote.x, mote.y, mote.z, mote.yaw)
     }
     if (pose.hold !== false) this.shotHold = true
+    if (typeof pose.tackle === 'number' && Number.isFinite(pose.tackle)) this.tacklePaint = Math.max(0, pose.tackle)
   }
 
   /** Starts another flight after a catch. The bat and the flight model are unchanged. */
@@ -645,6 +665,7 @@ export class Game {
     }
     const cmd = this.input.frame()
     const actions = this.input.takeActions()
+    this.input.defense()
     if (actions.seeker) this.toggleRole()
     if (this.input.touched) this.feel.sound.unlock()
     this.stepWorld(dt, cmd, actions)
@@ -662,6 +683,7 @@ export class Game {
     if (!simulate) {
       this.input.frame()
       this.input.takeActions()
+      this.input.defense()
     } else {
       this.onlineAcc += dt
       if (this.onlineAcc > TICK_DT * 4) this.onlineAcc = TICK_DT * 4
@@ -669,6 +691,9 @@ export class Game {
         this.onlineAcc -= TICK_DT
         const cmd = this.input.frame()
         const action = this.input.takeActions()
+        const defense = this.input.defense()
+        action.tackle = defense.tackle
+        action.defend = defense.defend
         this.onlineBoost = cmd.boost
         const carrying = this.netMatch?.carrier === this.onlineSeat
         const boostBefore = predictor.state.boost
@@ -1369,6 +1394,8 @@ export class Game {
       snitchLive: net ? net.snitch.live : this.snitch.live,
       matchOver: net ? net.phase === 'over' : this.snitch.over,
       catch: net ? net.catch : this.snitch.flash,
+      tackle: this.tacklePaint > 0 ? this.tacklePaint : (net?.tackle?.[this.onlineSeat] ?? 0),
+      defend: net?.defend?.[this.onlineSeat] ?? 0,
       mark,
       mate: mateCue,
       balls,

@@ -67,6 +67,8 @@ export class RoomSession {
       pass: action?.pass === true,
       shoot: action?.shootHeld === true,
       bat: action?.bat === true,
+      tackle: action?.tackle === true,
+      defend: action?.defend === true,
     }
     this.ws.send(JSON.stringify(msg))
   }

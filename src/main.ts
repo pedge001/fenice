@@ -3,6 +3,7 @@ import '@fontsource/cinzel/600.css'
 import './styles.css'
 import { registerSW } from 'virtual:pwa-register'
 import { Game } from './game/Game'
+import { DEFENSE } from './game/defense'
 import { mountTune } from './game/tune'
 import { RoomSession } from './net/session'
 import type { SeatInfo } from './net/types'
@@ -17,6 +18,9 @@ const brake = document.querySelector<HTMLElement>('#brake')
 const boost = document.querySelector<HTMLElement>('#boost')
 const pass = document.querySelector<HTMLElement>('#pass')
 const bat = document.querySelector<HTMLElement>('#bat')
+const tackle = document.querySelector<HTMLElement>('#tackle')
+const defend = document.querySelector<HTMLElement>('#defend')
+const tackleMark = document.querySelector<HTMLElement>('#tackle-mark')
 const seeker = document.querySelector<HTMLElement>('#seeker')
 const shoot = document.querySelector<HTMLElement>('#shoot')
 const shootFill = document.querySelector<HTMLElement>('#shoot-fill')
@@ -48,7 +52,7 @@ const veil = document.querySelector<HTMLElement>('#reset-veil')
 const hint = document.querySelector<HTMLElement>('#hint')
 const sound = document.querySelector<HTMLButtonElement>('#sound')
 
-if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !pass || !bat || !seeker || !shoot || !loading || !bar || !status) {
+if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !pass || !bat || !tackle || !defend || !seeker || !shoot || !loading || !bar || !status) {
   throw new Error('Fenice markup missing')
 }
 
@@ -60,8 +64,8 @@ const touchUi =
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
-    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot · Pass switches to your teammate · Bat · Seeker'
-    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · V seeker'
+    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot · Pass switches to your teammate · Bat · Tackle · Hold Defend'
+    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · T tackles · Hold R to defend · V seeker'
 }
 if (params.has('shot')) hint?.classList.add('is-gone')
 const tune = mountTune()
@@ -131,7 +135,7 @@ function formatClock(seconds: number): string {
   return `${mins}:${rest.toString().padStart(2, '0')}`
 }
 
-const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, seeker, (info) => {
+const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, seeker, tackle, defend, (info) => {
   if (speedNum) speedNum.textContent = String(Math.round(info.speed))
   const live = info.match
   if (scoreLine) scoreLine.hidden = !!live
@@ -168,6 +172,14 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
     const fade = caught ? info.catch : info.goal > 0 ? info.goal : banner ? 1 : 0
     goal.style.opacity = fade > 0 ? String(Math.min(1, fade)) : '0'
   }
+  if (tackleMark) {
+    const open = info.tackle > 0.02
+    tackleMark.classList.toggle('is-on', open)
+    tackleMark.style.setProperty('--tackle', String(Math.min(1, info.tackle / DEFENSE.stealWindow)))
+    tackleMark.setAttribute('aria-hidden', open ? 'false' : 'true')
+  }
+  tackle.classList.toggle('is-live', info.tackle > 0.02)
+  defend.classList.toggle('is-live', info.defend > 0.02)
   seeker.classList.toggle('is-on', info.role === 'seeker')
   seeker.setAttribute('aria-pressed', info.role === 'seeker' ? 'true' : 'false')
   document.body.classList.toggle('is-seeker', !live && info.role === 'seeker')
