@@ -42,8 +42,8 @@ void main() {
   float h = max(dir.y, 0.0);
   float d = length(dir - uSun);
   float glow = exp(-d * 2.9);
-  vec3 amber = vec3(1.0, .24, .028);
-  vec3 sky = mix(vec3(.94,.31,.17), vec3(.16,.095,.19), smoothstep(.01,.33,h));
+  vec3 amber = vec3(1.0, .20, .014);
+  vec3 sky = mix(vec3(.98,.26,.095), vec3(.117,.083,.193), smoothstep(.01,.33,h));
   sky = mix(sky,vec3(.026,.04,.125),smoothstep(.22,.64,h));
   sky += amber * glow * 1.55;
   // Intersect the view ray with a high cloud deck. Thin edges transmit sunset light.
@@ -57,13 +57,16 @@ void main() {
     p = vec3(mat2(1.64,1.24,-1.24,1.64)*p.xy, p.z*2.07)+13.41;
     amp *= .51;
   }
+  // A second thin layer above the broken clouds catches the low light.
+  float veil = noise(vec3(uv*vec2(2.8,15.)+uTime*.004,2.8));
+  sky += vec3(.35,.11,.069)*smoothstep(.45,.85,veil)*(.12+glow);
   float density = n + .065*smoothstep(.1,.4,h) - .17*glow;
   float edge = 1.-smoothstep(.49,.63,density);
   vec3 shade = mix(vec3(.16,.068,.092),vec3(.022,.022,.062),smoothstep(.08,.43,h));
-  vec3 cloud = shade + vec3(1.,.25,.077)*(edge*edge*(.13+glow*1.65)+.31*glow);
+  vec3 cloud = shade*(1.28-.65*n) + vec3(1.,.25,.077)*(edge*edge*(.13+glow*1.65)+.31*glow);
   sky = mix(sky,cloud,smoothstep(.46,.545,density)*smoothstep(.03,.14,h));
   sky += vec3(1.,.27,.012)*3.2*exp(-d*12.);
-  sky += vec3(1.,.57,.14)*8.*exp(-d*47.);
+  sky += vec3(1.,.42,.037)*6.*exp(-d*47.);
   sky += vec3(14.,12.,8.)*(1.-smoothstep(.011,.015,d));
   gl_FragColor = vec4(sky, 1.);
   #include <tonemapping_fragment>

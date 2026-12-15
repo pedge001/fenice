@@ -1,7 +1,7 @@
 import { gallery } from './gallery'
 import {
   AdditiveBlending,
-  BoxGeometry,
+  IcosahedronGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -9,13 +9,13 @@ import {
   DoubleSide,
   Group,
   InstancedMesh,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
   PlaneGeometry,
-  Quaternion,
+  Points,
+  PointsMaterial,
   ShaderMaterial,
   Texture,
   TorusGeometry,
@@ -27,10 +27,39 @@ import { ARENA, STAND, ellipseOutward, ellipsePoint } from '../arena'
 import type { Quality } from '../quality'
 import { hash2 } from '../math'
 import { GEO, placed, span, unite } from './geom'
-import { makeBanner, makeBeamFade, makeFigure, makePennant, makePlaster, type BannerKind } from './textures'
+import { makeAshlar, makeBanner, makeBeamFade, makeSoft, makePennant, makePlaster, type BannerKind } from './textures'
 import { SUN_DIR, simCamera, simTime } from './uniforms'
 
 const stoneMat = new MeshStandardMaterial({ color: '#a77a58', roughness: 0.84, metalness: 0.05 })
+// Project masonry in arena coordinates so merged arches and boxes share a block scale.
+const ashlar = makeAshlar()
+stoneMat.color.set('#bc936e')
+stoneMat.onBeforeCompile = (shader) => {
+  shader.uniforms.ashlar = { value: ashlar }
+  shader.vertexShader =
+    'varying vec3 stoneP, stoneN;\n' +
+    shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `
+    #include <begin_vertex>
+    stoneP=position/5.6;
+    stoneN=normal;
+  `,
+    )
+  shader.fragmentShader =
+    'uniform sampler2D ashlar; varying vec3 stoneP, stoneN;\n' +
+    shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `
+    #include <color_fragment>
+    vec3 w=pow(abs(stoneN),vec3(6.));
+    w/=max(.0001,dot(w,vec3(1.)));
+    diffuseColor.rgb*=texture2D(ashlar,stoneP.zy).rgb*w.x
+                     +texture2D(ashlar,stoneP.xz).rgb*w.y
+                     +texture2D(ashlar,stoneP.xy).rgb*w.z;
+  `,
+    )
+}
 const plasterMat = new MeshStandardMaterial({
   color: '#291722',
   map: makePlaster(),
@@ -180,12 +209,6 @@ function sectionKind(angle: number, salt: number): BannerKind {
   let kind: BannerKind = u < 0.34 ? 'indigo' : u < 0.67 ? 'ember' : 'gold'
   if (flip) kind = kind === 'indigo' ? 'gold' : kind === 'gold' ? 'ember' : 'indigo'
   return kind
-}
-
-const SEAT_COLOR: Record<BannerKind, Color> = {
-  indigo: new Color('#241848'),
-  ember: new Color('#7a3018'),
-  gold: new Color('#a8843c'),
 }
 
 function addTower(stone: BufferGeometry[], gold: BufferGeometry[], ember: BufferGeometry[], x: number, z: number): void {
@@ -379,7 +402,10 @@ export function createStadium(quality: Quality): Group {
     }
   }
 
-  const bowlMesh = meshFrom(bowl, stoneMat, true)
+  const terraces = stoneMat.clone()
+  terraces.onBeforeCompile = stoneMat.onBeforeCompile
+  terraces.color.set('#68483e')
+  const bowlMesh = meshFrom(bowl, terraces, true)
   const wallMesh = meshFrom(wall, plasterMat, true)
   const railMesh = meshFrom(rail, goldMat, false)
   if (bowlMesh) root.add(bowlMesh)
@@ -406,6 +432,26 @@ export function createStadium(quality: Quality): Group {
   }
   addMerged(stone, stoneMat, true)
   addMerged(gold, goldMat, true)
+  // Share a single batch of soft halos across the braziers.
+  const lights = ember.map((g) => {
+    g.computeBoundingSphere()
+    return g.boundingSphere!.center
+  })
+  root.add(
+    new Points(
+      new BufferGeometry().setFromPoints(lights),
+      new PointsMaterial({
+        size: 4.8,
+        map: makeSoft(),
+        color: '#ff882a',
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.73,
+        blending: AdditiveBlending,
+        toneMapped: false,
+      }),
+    ),
+  )
   addMerged(ember, emberMat, false)
 
   if (quality.crowd && seats.length > 0) addCrowd(root, seats)
@@ -434,59 +480,51 @@ export function createStadium(quality: Quality): Group {
   return root
 }
 
-function addCrowd(root: Group, seats: Seat[]): void {
-  const seatGeo = new BoxGeometry(0.48, 0.2, 0.4)
-  const seatsMesh = new InstancedMesh(seatGeo, stoneMat, seats.length)
-  seatsMesh.castShadow = false
-  seatsMesh.receiveShadow = true
-  const dummy = new Object3D()
-  const q = new Quaternion()
-  const figures: Record<BannerKind, { mesh: InstancedMesh; index: number }> = {
-    indigo: makeFigures('indigo', seats),
-    ember: makeFigures('ember', seats),
-    gold: makeFigures('gold', seats),
+/** Volumetric spectators share three meshes across the bowl. */
+function addCrowd(root: Group, seats: Seat[]) {
+  const material = new MeshStandardMaterial({ roughness: 0.94 })
+  const coat = new CylinderGeometry(0.146, 0.255, 0.88, 6, 2, true)
+  const vertices = coat.attributes.position
+  for (let i = 0; i < vertices.count; i++) {
+    if (Math.abs(vertices.getY(i)) < 0.1) vertices.setXYZ(i, vertices.getX(i) * 1.62, 0.29, vertices.getZ(i) * 1.18)
   }
-  seats.forEach((s, i) => {
-    dummy.position.set(s.x, s.y, s.z)
-    dummy.scale.set(1, 1, 1)
-    q.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(s.ox, 0, s.oz).normalize())
-    dummy.quaternion.copy(q)
+  coat.computeVertexNormals()
+  const robe = new InstancedMesh(coat, material, seats.length)
+  const faces = new InstancedMesh(new IcosahedronGeometry(1, 0), material, seats.length)
+  const hood = new InstancedMesh(new IcosahedronGeometry(1, 0), material, seats.length)
+  const dummy = new Object3D()
+  const dye = new Color()
+  const coats = { indigo: '#3e3b87', ember: '#922f22', gold: '#a07540' }
+  const skins = ['#e5a276', '#a15c40', '#f1be94', '#814633', '#c58b63']
+  seats.forEach((seat, i) => {
+    const { x, y, z, ox, oz } = seat
+    const size = 0.78 + 0.4 * hash2(i, 52)
+    const h = y + size * (0.76 + 0.41 * hash2(i, 12))
+    const shift = (hash2(i, 30) - 0.5) * 0.65
+    const cx = x + ox * shift,
+      cz = z + oz * shift
+    dummy.position.set(cx, y + (h - y) * 0.5 - 0.12, cz)
+    dummy.rotation.set(0, Math.atan2(ox, oz), 0.18 * (hash2(i, 31) - 0.5))
+    dummy.scale.set(size, (h - y + 0.21) / 0.88, size)
     dummy.updateMatrix()
-    seatsMesh.setMatrixAt(i, dummy.matrix)
-    seatsMesh.setColorAt(i, SEAT_COLOR[s.kind])
-    const bucket = figures[s.kind]
-    const m = new Matrix4()
-    dummy.position.set(s.x - s.ox * 0.05, s.y + 0.61 + hash2(i,84)*.21, s.z - s.oz * 0.05)
-    dummy.lookAt(s.x - s.ox, s.y + 0.7, s.z - s.oz)
-    const size = .84 + hash2(i,33)*.45
-    dummy.scale.set(size, size, 1)
+    robe.setMatrixAt(i, dummy.matrix)
+    dye.set(hash2(i, 19) < 0.48 ? coats[seat.kind] : '#332739').multiplyScalar(0.22 + hash2(i, 16) * 0.85)
+    robe.setColorAt(i, dye)
+    dummy.position.set(cx - ox * 0.062, h + 0.096, cz - oz * 0.062)
+    dummy.scale.set(0.17, 0.209, 0.184).multiplyScalar(size)
     dummy.updateMatrix()
-    bucket.mesh.setColorAt(bucket.index, new Color().setScalar(.22 + hash2(i,71)*.92))
-    m.copy(dummy.matrix)
-    bucket.mesh.setMatrixAt(bucket.index, m)
-    bucket.index += 1
+    faces.setMatrixAt(i, dummy.matrix)
+    faces.setColorAt(i, dye.set(skins[i % skins.length]))
+    dummy.position.set(cx, h + 0.17, cz)
+    dummy.scale.set(0.191, 0.172, 0.188).multiplyScalar(size)
+    dummy.updateMatrix()
+    hood.setMatrixAt(i, dummy.matrix)
+    hood.setColorAt(i, dye.set(hash2(i, 68) < 0.75 ? '#281a21' : coats[seat.kind]))
   })
-  seatsMesh.instanceMatrix.needsUpdate = true
-  if (seatsMesh.instanceColor) seatsMesh.instanceColor.needsUpdate = true
-  root.add(seatsMesh)
-  root.add(figures.indigo.mesh, figures.ember.mesh, figures.gold.mesh)
-}
-
-function makeFigures(kind: BannerKind, seats: Seat[]): { mesh: InstancedMesh; index: number } {
-  const count = Math.max(1, seats.filter((s) => s.kind === kind).length)
-  const scarf = kind === 'indigo' ? '#f0c56e' : kind === 'ember' ? '#d8def8' : '#c2410c'
-  const robe = kind === 'indigo' ? '#2a1a55' : kind === 'ember' ? '#a33b18' : '#e6c27a'
-  const mat = new MeshStandardMaterial({
-    map: makeFigure(robe, scarf),
-    roughness: 0.8,
-    metalness: 0.0,
-    alphaTest: 0.35,
-    side: DoubleSide,
-  })
-  const mesh = new InstancedMesh(new PlaneGeometry(.87, 1.55), mat, count)
-  mesh.receiveShadow = true
-  mesh.count = count
-  return { mesh, index: 0 }
+  for (const mesh of [robe, faces, hood]) {
+    mesh.receiveShadow = true
+    root.add(mesh)
+  }
 }
 
 function addBeams(root: Group, towers: { x: number; z: number }[]): void {

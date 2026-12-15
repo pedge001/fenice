@@ -161,6 +161,8 @@ export class Game {
   private onlineAcc = 0
   private onlineBoost = false
   private selfId = ''
+  private readonly sleeves: Object3D[]
+  private readonly gloves: Object3D[]
   private readonly riders = [new Rider(), new Rider()]
   private readonly remoteRiders: Rider[] = []
   private readonly remotes = new Map<string, (RemoteSample & { seat: number })[]>()
@@ -268,6 +270,8 @@ export class Game {
     this.scene.add(this.rig)
     const mateBroom = broom.clone()
     mateBroom.name = 'teammate'
+    this.sleeves = [broom, mateBroom].map((model) => model.getObjectByName('first-person')!)
+    this.gloves = [broom, mateBroom].map((model) => model.getObjectByName('free-hand')!)
     this.mateRig.name = 'teammate-rig'
     this.mateRig.add(mateBroom, this.riders[1])
     this.scene.add(this.mateRig)
@@ -276,7 +280,9 @@ export class Game {
       remote.name = 'room-rider'
       remote.visible = false
       const rider = new Rider()
-      remote.add(broom.clone(), rider)
+      const mount = broom.clone()
+      mount.remove(mount.getObjectByName('first-person')!)
+      remote.add(mount, rider)
       this.remoteRiders.push(rider)
       this.scene.add(remote)
       this.remoteRigs.push(remote)
@@ -618,7 +624,7 @@ export class Game {
     this.copyMatchVisuals()
     this.decayShake(dt)
     this.poseObject(this.rig, predictor.state)
-    this.poseRemotes()
+    this.poseRemotes(dt)
     this.placeCamera(0)
     if (this.netMatch) {
       this.syncQuaffle()
@@ -669,7 +675,7 @@ export class Game {
     rig.updateMatrixWorld(true)
   }
 
-  private poseRemotes(): void {
+  private poseRemotes(dt: number): void {
     const now = performance.now() / 1000
     let slot = 0
     const used = new Set<Object3D>()
@@ -679,6 +685,7 @@ export class Game {
       const rig = this.remoteRigs[slot]
       slot += 1
       if (!rig || !pose) continue
+      if (!this.reduced) this.remoteRiders[slot - 1].animate(this.elapsed + slot, dt, pose.speed, pose.roll)
       this.remoteRiders[slot - 1].setSide(samples[samples.length - 1].seat >= 2)
       rig.visible = true
       this.poseObject(rig, pose)
@@ -1088,6 +1095,26 @@ export class Game {
   }
 
   private present(dt: number, boosting: boolean): void {
+    // Animate only the models. The camera and ball socket remain on the flight rig.
+    for (let i = 0; i < this.riders.length; i++) {
+      const rider = this.riders[i]
+      const pilot = this.onlinePose ?? this.flyers[i]
+      if (rider.visible && !this.reduced && !this.onlinePose)
+        rider.animate(this.elapsed + i, dt, pilot.speed, pilot.roll)
+      this.sleeves[i].visible = !rider.visible
+      if (rider.visible) continue
+      const hand = this.gloves[i]
+      const carrying = this.netMatch
+        ? this.netMatch.carrier === this.onlineSeat
+        : this.quaffle.carried && this.seats.carrier === i
+      const lift = carrying ? 1 : 0
+      const sway = this.reduced ? 0 : Math.sin(this.elapsed * 2.5 + i) * 0.009
+      const lean = this.reduced ? 0 : pilot.roll
+      hand.position.x = damp(hand.position.x, 0.17 + 0.056 * lift - 0.048 * lean, 12, dt)
+      hand.position.y = damp(hand.position.y, -0.116 - 0.085 * lift + sway - (boosting ? 0.038 : 0), 13, dt)
+      hand.rotation.z = damp(hand.rotation.z, -0.7 + 0.56 * lift + 0.35 * lean + 3 * sway, 10, dt)
+      hand.rotation.x = damp(hand.rotation.x, 0.18 - 0.34 * lift + 4 * sway, 10, dt)
+    }
     this.finishCamera(dt, boosting)
     this.light()
     const state = this.seatState()

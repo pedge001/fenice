@@ -1,4 +1,4 @@
-import { hash2 } from '../math'
+import { fbm2, hash2 } from '../math'
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'three'
 
 function canvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -60,13 +60,13 @@ export function makeWoodMaps(): { map: Texture; normal: Texture } {
   const img = ctx.createImageData(w, h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const n = Math.sin(x * 0.35 + Math.sin(y * 0.08) * 2.2) * 0.5 + 0.5 + Math.sin(y * 0.45 + x * 0.02) * 0.08
-      const pore = Math.sin(y * 1.7 + x * 0.4) > 0.92 ? 0.15 : 0
-      const g = Math.max(0, Math.min(1, 0.45 + n * 0.4 - pore))
+      const ring = x * 0.31 + 1.9 * Math.sin(y * 0.027 + x * 0.049) + fbm2(x * 0.057, y * 0.009) * 4
+      const fibre = hash2(Math.floor(x + Math.sin(y * 0.025)), Math.floor(y / 12))
+      const g = 0.51 + 0.23 * Math.sin(ring) + 0.11 * Math.sin(ring * 4) + 0.19 * fibre + 0.05 * hash2(x, y)
       const i = (y * w + x) * 4
-      img.data[i] = 92 + g * 70
-      img.data[i + 1] = 48 + g * 36
-      img.data[i + 2] = 24 + g * 18
+      img.data[i] = 55 + g * 139
+      img.data[i + 1] = 24 + g * 74
+      img.data[i + 2] = 16 + g * 38
       img.data[i + 3] = 255
     }
   }
@@ -160,37 +160,6 @@ export function makePennant(): Texture {
   return texOf(c)
 }
 
-export function makeFigure(robe: string, scarf: string): Texture {
-  const { canvas: c, ctx } = canvas(128, 256)
-  ctx.clearRect(0, 0, 128, 256)
-  const fabric = ctx.createRadialGradient(45, 80, 4, 68, 130, 114)
-  fabric.addColorStop(0, robe)
-  fabric.addColorStop(0.64, '#352331')
-  fabric.addColorStop(1, '#160f1b')
-  ctx.fillStyle = fabric
-  ctx.beginPath()
-  ctx.roundRect(10, 77, 108, 180, 42)
-  ctx.fill()
-  ctx.fillStyle = scarf
-  ctx.beginPath()
-  ctx.ellipse(64, 88, 36, 12, 0.08, 0, 2 * Math.PI)
-  ctx.fill()
-  ctx.fillStyle = '#261523'
-  ctx.beginPath()
-  ctx.ellipse(64, 53, 29, 36, 0, 0, 2 * Math.PI)
-  ctx.fill()
-  const skin = ctx.createLinearGradient(45, 30, 76, 80)
-  skin.addColorStop(0, '#f6ba88')
-  skin.addColorStop(1, '#692e2a')
-  ctx.fillStyle = skin
-  ctx.beginPath()
-  ctx.ellipse(62, 61, 21, 23, 0, 0, Math.PI * 2)
-  ctx.fill()
-  const t = texOf(c)
-  t.premultiplyAlpha = false
-  return t
-}
-
 export function makeSoft(): Texture {
   const { canvas: c, ctx } = canvas(64, 64)
   const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30)
@@ -232,13 +201,104 @@ export function makePlaster(): Texture {
   return t
 }
 
-export function makeGrain(): Texture {
-  const { canvas: c, ctx } = canvas(256, 256)
-  const image = ctx.createImageData(256, 256)
-  for (let i = 0; i < 65536; i++) {
-    const value = 255 * hash2(i % 256, i >> 8)
-    image.data.set([value, value, value, 255], i * 4)
+/** Pebbled hide. The dark valleys between cells also drive relief and gloss. */
+export function makeHide() {
+  const size = 256
+  const { canvas: c, ctx } = canvas(size, size)
+  const img = ctx.createImageData(size, size)
+  const seeds = Array.from({ length: 64 * 64 }, (_, i) => [hash2(i, 33), hash2(i, 65)])
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const u = x / 4,
+        v = y / 4
+      let a = 10,
+        b = 10
+      for (let iy = Math.floor(v) - 1; iy <= Math.floor(v) + 1; iy++)
+        for (let ix = Math.floor(u) - 1; ix <= Math.floor(u) + 1; ix++) {
+          const [sx, sy] = seeds[(iy & 63) * 64 + (ix & 63)]
+          const d = (ix + sx - u) ** 2 + (iy + sy - v) ** 2
+          if (d < a) {
+            b = a
+            a = d
+          } else if (d < b) b = d
+        }
+      const crease = Math.min(1, (b - a) * 3)
+      const wear = fbm2(x / 24, y / 32)
+      const value = 98 + 54 * crease + 104 * wear + hash2(x, y) * 30
+      const i = (y * size + x) * 4
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = value
+      img.data[i + 3] = 255
+    }
+  ctx.putImageData(img, 0, 0)
+  const map = texOf(c)
+  const relief = texOf(c, false)
+  return { map, relief }
+}
+
+export function makeBracer() {
+  const { canvas: c, ctx } = canvas(512, 512)
+  ctx.fillStyle = '#392428'
+  ctx.fillRect(0, 0, 512, 512)
+  for (let x = 0; x < 512; x += 64) {
+    const g = ctx.createLinearGradient(x, 0, x + 64, 0)
+    g.addColorStop(0, '#341f20')
+    g.addColorStop(0.18, '#734331')
+    g.addColorStop(0.8, '#562f26')
+    g.addColorStop(1, '#281822')
+    ctx.fillStyle = g
+    ctx.fillRect(x, 0, 64, 512)
+    ctx.strokeStyle = '#c88758'
+    ctx.lineWidth = 1.75
+    ctx.setLineDash([6, 5])
+    for (const d of [6, 58]) {
+      ctx.beginPath()
+      ctx.moveTo(x + d, 0)
+      ctx.lineTo(x + d, 512)
+      ctx.stroke()
+    }
   }
-  ctx.putImageData(image, 0, 0)
-  return texOf(c, false)
+  return texOf(c)
+}
+export function makeCape(indigo: boolean): Texture {
+  const { canvas: c, ctx } = canvas(256, 512)
+  const dye = ctx.createLinearGradient(0, 0, 0, 512)
+  dye.addColorStop(0, indigo ? '#182061' : '#651129')
+  dye.addColorStop(0.45, indigo ? '#465ef3' : '#f4471c')
+  dye.addColorStop(1, indigo ? '#172060' : '#6c0e21')
+  ctx.fillStyle = dye
+  ctx.fillRect(0, 0, 256, 512)
+  ctx.strokeStyle = '#ffcc71'
+  for (const d of [7, 17]) {
+    ctx.lineWidth = d === 7 ? 6 : 2
+    ctx.strokeRect(d, d, 256 - d * 2, 512 - d * 2)
+  }
+  drawCrest(ctx, 128, 238, 2.55, '#ffc67a', '#fff2bf', '#ffe39c')
+  return texOf(c)
+}
+
+/** A tile of offset sandstone courses with recessed mortar and chipped edges. */
+export function makeAshlar(): Texture {
+  const { canvas: c, ctx } = canvas(512, 512)
+  const img = ctx.createImageData(512, 512)
+  for (let y = 0; y < 512; y++)
+    for (let x = 0; x < 512; x++) {
+      const row = Math.floor(y / 64),
+        u = (x + 64 * (row % 2)) % 512
+      const d = Math.min(u % 128, 127 - (u % 128), y % 64, 63 - (y % 64))
+      const grit = hash2(x, y)
+      const stain = fbm2(x * 0.042, y * 0.042)
+      const val =
+        d < 1 + grit * 1.6
+          ? 92 + grit * 29
+          : 150 + hash2(Math.floor(u / 128), row) * 34 + stain * 65 + grit * 27 + (y % 64 < 5 ? 28 : 0)
+      const i = 4 * (y * 512 + x)
+      img.data[i] = val
+      img.data[i + 1] = val - 6
+      img.data[i + 2] = val - 11
+      img.data[i + 3] = 255
+    }
+  ctx.putImageData(img, 0, 0)
+  const t = texOf(c)
+  t.wrapS = t.wrapT = RepeatWrapping
+  return t
 }
