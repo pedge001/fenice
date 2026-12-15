@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), and the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s).
+checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), and the iron balls (orbit, bat window, knock, and the 16 m/s hit).
 
 ## Fly
 
@@ -44,6 +44,7 @@ The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Dr
 | Boost | Boost button | Shift |
 | Shoot | Shoot button, hold then release | Hold F, or hold the left mouse button while looking. Charge grows from 0.12 s to 0.45 s |
 | Pass | Pass button. It goes to your teammate, and you switch onto their broom when they catch it | E, or right click. Same switch |
+| Bat | Bat button | Q, or the Bat button. The swing is 0.20 s |
 
 `?tune=1` opens a flight tuner (world scale from 2× to 4×, speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). World scale grows the stadium. The broom stays human-sized. Without that flag the built-in defaults are used, including a 3× stadium. Add `?touch=1` to force the on-screen controls.
 
@@ -82,9 +83,13 @@ The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch
 
 The hoop posts and the quaffle are glTF meshes with CC0 PBR maps. See `ASSETS.md`.
 
+## Iron balls
+
+Two ember-iron balls orbit the pitch, opposite ways, at 10 m/s. Q or Bat swings. From 0.06 s to 0.16 s of that swing, a ball inside 1.5 m and inside a 70° arc in front of the nose is sent at 38 m/s along the aim. If that aim is within 12° of the other flyer and they are close enough, the ball turns toward them for 2.2 s and their view flashes Incoming. A ball whose path meets a flyer adds 16 m/s along its travel, dulls the stick for a moment, and drops a carried quaffle without handing it to the batter. The balls do not score. Orbit size follows the stadium scale. The balls themselves stay rider-sized.
+
 ## Later
 
-Heavy balls that can strike you, an ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap. The flight model stays in `src/game/flight.ts`.
+An ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap. The flight model stays in `src/game/flight.ts`.
 
 ## Licenses
 

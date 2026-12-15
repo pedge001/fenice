@@ -4,6 +4,8 @@ import { clamp } from './math'
 export interface ActionCmd {
   pass: boolean
   shootHeld: boolean
+  /** Edge. Starts a bat swing. */
+  bat: boolean
 }
 
 const STICK_R = 58
@@ -18,6 +20,7 @@ export class Input {
   private lookYaw = 0
   private lookPitch = 0
   private passEdge = false
+  private batEdge = false
   private shootKey = false
   private shootPointer = false
   private shootMouse = false
@@ -36,6 +39,7 @@ export class Input {
     private readonly boostEl: HTMLElement,
     private readonly passEl: HTMLElement,
     private readonly shootEl: HTMLElement,
+    private readonly batEl: HTMLElement,
   ) {
     this.stick.addEventListener('pointerdown', this.onStickDown)
     this.stick.addEventListener('pointermove', this.onStickMove)
@@ -51,6 +55,7 @@ export class Input {
     this.boostEl.addEventListener('pointerup', this.onBoostUp)
     this.boostEl.addEventListener('pointercancel', this.onBoostUp)
     this.passEl.addEventListener('pointerdown', this.onPassDown)
+    this.batEl.addEventListener('pointerdown', this.onBatDown)
     this.shootEl.addEventListener('pointerdown', this.onShootDown)
     this.shootEl.addEventListener('pointerup', this.onShootUp)
     this.shootEl.addEventListener('pointercancel', this.onShootUp)
@@ -100,8 +105,10 @@ export class Input {
   /** Pass is an edge. Shoot stays down until the pointer, key, or locked mouse button lifts. */
   takeActions(): ActionCmd {
     const pass = this.passEdge
+    const bat = this.batEdge
     this.passEdge = false
-    return { pass, shootHeld: this.shootKey || this.shootPointer || this.shootMouse }
+    this.batEdge = false
+    return { pass, shootHeld: this.shootKey || this.shootPointer || this.shootMouse, bat }
   }
 
   private mark(e: Event): void {
@@ -220,6 +227,7 @@ export class Input {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC'].includes(e.code)) e.preventDefault()
     if (e.code === 'KeyE' && !e.repeat) this.passEdge = true
+    if (e.code === 'KeyQ' && !e.repeat) this.batEdge = true
     if (e.code === 'KeyF') this.shootKey = true
     this.keys.add(e.code)
     this.touched = true
@@ -241,6 +249,13 @@ export class Input {
     this.passEdge = true
     this.passEl.classList.add('is-hot')
     window.setTimeout(() => this.passEl.classList.remove('is-hot'), 140)
+  }
+
+  private onBatDown = (e: PointerEvent): void => {
+    this.mark(e)
+    this.batEdge = true
+    this.batEl.classList.add('is-hot')
+    window.setTimeout(() => this.batEl.classList.remove('is-hot'), 180)
   }
 
   private onShootDown = (e: PointerEvent): void => {
