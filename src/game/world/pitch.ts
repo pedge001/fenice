@@ -41,7 +41,7 @@ export function createPitch(): Mesh {
           float s = max(uWorldScale, 0.001);
           float n = feniceNoise(p * 0.15) * 0.7 + feniceNoise(p * 0.47) * 0.3;
           float stripe = smoothstep(0.36, 0.64, fract(p.x * 0.048));
-          vec3 col = mix(vec3(0.14, 0.42, 0.16), vec3(0.30, 0.56, 0.18), stripe);
+          vec3 col = mix(vec3(0.03, 0.1, 0.035), vec3(0.05, 0.16, 0.05), stripe);
           col *= 0.88 + n * 0.26;
           float e = (p.x * p.x) / (28.0 * 28.0 * s * s) + (p.y * p.y) / (48.0 * 48.0 * s * s);
           float inField = smoothstep(1.05, 0.96, e);

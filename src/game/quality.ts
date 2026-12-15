@@ -23,6 +23,8 @@ export interface Quality {
   streaks: boolean
   beams: boolean
   bannerRows: number
+  /** Phone and low tiers sample Basis KTX2 maps. High uses the JPEG set. */
+  compressed: boolean
 }
 
 export function profileFor(tier: Tier): Quality {
@@ -50,6 +52,7 @@ export function profileFor(tier: Tier): Quality {
       streaks: true,
       beams: true,
       bannerRows: 8,
+      compressed: false,
     }
   }
   if (tier === 'medium') {
@@ -76,6 +79,7 @@ export function profileFor(tier: Tier): Quality {
       streaks: true,
       beams: true,
       bannerRows: 5,
+      compressed: true,
     }
   }
   return {
@@ -100,8 +104,9 @@ export function profileFor(tier: Tier): Quality {
     feathers: 0,
     streaks: true,
     beams: false,
-    bannerRows: 3,
-  }
+      bannerRows: 3,
+      compressed: true,
+    }
 }
 
 export function detectTier(search = typeof location === 'undefined' ? '' : location.search): Tier {

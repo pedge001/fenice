@@ -33,8 +33,8 @@ const GRADE = {
     void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, col * vec3(0.75, 0.82, 1.16), smoothstep(0.4, 0.0, l) * 0.32);
-      col = mix(col, col * vec3(1.08, 0.97, 0.84), smoothstep(0.5, 1.2, l) * 0.38);
+      col = mix(col, col * vec3(0.82, 0.78, 0.95), smoothstep(0.35, 0.0, l) * 0.08);
+      col = mix(col, col * vec3(1.05, 0.96, 0.86), smoothstep(0.55, 1.15, l) * 0.16);
       float vig = smoothstep(0.98, 0.32, length(vUv - 0.5));
       col *= mix(0.8, 1.0, vig);
       if (uKick > 0.04) {
@@ -66,7 +66,7 @@ export function createPipeline(
   quality: Quality,
 ): Pipeline {
   renderer.toneMapping = ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 0.9
   if (!quality.post) {
     return {
       render: () => renderer.render(scene, camera),
@@ -91,7 +91,7 @@ export function createPipeline(
   }
   let bloom: UnrealBloomPass | null = null
   if (quality.bloom) {
-    bloom = new UnrealBloomPass(new Vector2(512, 512), 0.16, 0.35, 1.05)
+    bloom = new UnrealBloomPass(new Vector2(512, 512), 0.05, 0.25, 0.96)
     composer.addPass(bloom)
   }
   const grade = new ShaderPass(GRADE)

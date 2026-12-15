@@ -35,17 +35,23 @@ if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !pass || 
 }
 
 const params = new URLSearchParams(location.search)
+const touchParam = params.get('touch')
 const touchUi =
-  params.has('touch') ||
-  matchMedia('(pointer: coarse)').matches ||
-  matchMedia('(hover: none)').matches
+  touchParam === '0'
+    ? false
+    : params.has('touch') ||
+      matchMedia('(pointer: coarse)').matches ||
+      matchMedia('(hover: none)').matches
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
     ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot · Pass switches to your teammate · Bat'
     : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats'
 }
-if (params.has('shot')) hint?.classList.add('is-gone')
+if (params.has('shot')) {
+  hint?.classList.add('is-gone')
+  document.body.classList.add('shot')
+}
 const tune = mountTune()
 
 function setProgress(n: number, label: string): void {

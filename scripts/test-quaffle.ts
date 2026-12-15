@@ -33,13 +33,13 @@ const south = hoopMarks().filter((h) => h.facing > 0)
 check('three hoops per end', north.length === 3 && south.length === 3, `n=${north.length} s=${south.length}`)
 check(
   'hoop radii scale with the stadium',
-  north.some((h) => Math.abs(h.r - 2.85 * scale) < 1e-6) &&
-    north.some((h) => Math.abs(h.r - 2.45 * scale) < 1e-6) &&
-    north.some((h) => Math.abs(h.r - 2.15 * scale) < 1e-6),
+  north.some((h) => Math.abs(h.r - 5.6 * scale) < 1e-6) &&
+    north.some((h) => Math.abs(h.r - 5.1 * scale) < 1e-6) &&
+    north.some((h) => Math.abs(h.r - 4.6 * scale) < 1e-6),
 )
 check(
   'hoop mesh layout stays at 1x',
-  HOOP_LAYOUT.some((h) => h.r === 2.85) && HOOP_LAYOUT.some((h) => h.y === 7.6),
+  HOOP_LAYOUT.some((h) => h.r === 5.6) && HOOP_LAYOUT.some((h) => h.y === 34),
 )
 check('goal is 10', QUAFFLE.goalPoints === 10)
 check('carry socket is in front of the rig', QUAFFLE.carry.z < -0.5 && QUAFFLE.carry.x > 0)

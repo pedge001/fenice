@@ -47,13 +47,11 @@ import { createPipeline, type Pipeline } from './render/pipeline'
 import { detectTier, profileFor, shotMode, type Tier } from './quality'
 import { createBat, batPose } from './world/bat'
 import { createBludgerMesh } from './world/bludger-mesh'
-import { createBroom } from './world/broom'
-import { createHoops } from './world/hoops'
 import { createQuaffleMesh } from './world/quaffle-mesh'
 import { createPitch, pitchScaleUniform } from './world/pitch'
 import { getWorldScale, onWorldScale, viewNow } from './scale'
 import { createSky } from './world/sky'
-import { createStadium } from './world/stadium'
+import { loadMaps, loadSunset, mountArena } from './world/stage'
 import { createLake, createMountains, createTerrain } from './world/terrain'
 import { createTrees } from './world/trees'
 import { SUN_DIR, simCamera, simTime } from './world/uniforms'
@@ -160,7 +158,7 @@ export class Game {
     this.camera = new PerspectiveCamera(FLIGHT.fov, 1, 0.06, view.cameraFar)
     this.camera.position.set(BROOM_AXIS.camera.x, BROOM_AXIS.camera.y, BROOM_AXIS.camera.z)
     this.camera.rotation.set(BROOM_AXIS.cameraPitch, 0, 0)
-    this.scene.fog = new Fog(0xf2c6a4, view.fogNear, view.fogFar)
+    this.scene.fog = new Fog(0x6a3a22, view.fogNear, view.fogFar)
     this.scene.add(new HemisphereLight(0xc9d6ff, 0x7a5436, 0.78))
     this.sun = new DirectionalLight(0xffe2b6, 2.7)
     this.sun.castShadow = quality.shadows
@@ -202,17 +200,12 @@ export class Game {
     const trees = createTrees(quality)
     if (trees) this.world.add(trees)
     this.world.add(createPitch())
-    this.world.add(createStadium(quality))
     this.scene.add(this.world)
     onWorldScale((next, prev) => this.retuneWorld(next, prev))
 
-    this.rig.add(createBroom(quality))
     this.rig.add(this.camera)
     this.scene.add(this.rig)
-    const mateBroom = createBroom(quality)
-    mateBroom.name = 'teammate'
     this.mateRig.name = 'teammate-rig'
-    this.mateRig.add(mateBroom)
     this.scene.add(this.mateRig)
     this.bat = createBat()
     this.rig.add(this.bat)
@@ -228,14 +221,28 @@ export class Game {
     this.ready = new Promise((resolve) => {
       this.resolveReady = resolve
     })
-    this.prepared = this.loadMatch().then(() =>
-      this.renderer.compileAsync(this.scene, this.camera).then(
-        () => undefined,
-        (err: unknown) => {
-          console.warn('compileAsync', err)
-        },
-      ),
-    )
+    this.prepared = loadMaps(this.renderer, quality)
+      .then(async (maps) => {
+        const sunset = await loadSunset(this.renderer)
+        this.scene.environment = sunset.environment
+        this.scene.environmentIntensity = 0.45
+        await mountArena(this.world, this.rig, maps)
+        const broom = this.rig.getObjectByName('broom')
+        if (broom) {
+          const mate = broom.clone(true)
+          mate.name = 'teammate'
+          this.mateRig.add(mate)
+        }
+        await this.loadMatch()
+      })
+      .then(() =>
+        this.renderer.compileAsync(this.scene, this.camera).then(
+          () => undefined,
+          (err: unknown) => {
+            console.warn('compileAsync', err)
+          },
+        ),
+      )
   }
 
   start(): void {
@@ -438,8 +445,7 @@ export class Game {
   }
 
   private loadMatch(): Promise<void> {
-    return Promise.all([createHoops(), createQuaffleMesh()]).then(([hoops, ball]) => {
-      this.world.add(hoops)
+    return createQuaffleMesh().then((ball) => {
       this.quaffleMesh = ball
       ball.position.set(QUAFFLE.restart.x, QUAFFLE.restart.y, QUAFFLE.restart.z)
       this.scene.add(ball)

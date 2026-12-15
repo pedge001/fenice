@@ -1,4 +1,3 @@
-import { ARENA } from './arena.ts'
 import { getWorldScale } from './scale.ts'
 
 /** One scoring ring. `facing` is the sign of dz that counts as a goal. */
@@ -24,10 +23,11 @@ export const HOOP_MESH = {
   shaftUnit: 8,
 } as const
 
+/** 1× ring centers. They match the spires in the Blender colosseum. The world group scales them. */
 const NORTH: Array<Omit<HoopMark, 'facing'>> = [
-  { x: -11.5, y: 7.6, z: -ARENA.hoopZ, r: 2.85 },
-  { x: 0, y: 14.6, z: -ARENA.hoopZ - 1.2, r: 2.15 },
-  { x: 11.5, y: 9.8, z: -ARENA.hoopZ, r: 2.45 },
+  { x: -20, y: 34, z: -60, r: 5.6 },
+  { x: 0, y: 42, z: -62, r: 4.6 },
+  { x: 20, y: 36, z: -60, r: 5.1 },
 ]
 
 /** Six rings authored at 1×. The mesh builder places these inside the scaled world group. */

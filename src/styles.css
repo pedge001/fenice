@@ -468,6 +468,8 @@ body.touch-ui #controls { display: flex; }
   color: #2a1008;
 }
 
+body.shot:not(.touch-ui) #quaffle { display: none; }
+
 body.touch-ui #quaffle {
   left: 50%;
   right: auto;

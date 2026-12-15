@@ -151,6 +151,58 @@ export function makeBanner(kind: BannerKind): Texture {
   return texOf(c)
 }
 
+/** Crimson banner with an original gold phoenix. Not a house crest. */
+export function makePhoenixBanner(): Texture {
+  const { canvas: c, ctx } = canvas(512, 1024)
+  const g = ctx.createLinearGradient(0, 0, 0, 1024)
+  g.addColorStop(0, '#8e1420')
+  g.addColorStop(1, '#4a0610')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 512, 1024)
+  ctx.strokeStyle = '#e7c56a'
+  ctx.lineWidth = 18
+  ctx.strokeRect(28, 28, 456, 968)
+  ctx.save()
+  ctx.translate(256, 512)
+  ctx.scale(1.15, 2.35)
+  ctx.fillStyle = '#f0c56e'
+  ctx.beginPath()
+  ctx.moveTo(0, 210)
+  ctx.bezierCurveTo(-36, 120, -18, 40, 0, -20)
+  ctx.bezierCurveTo(18, 40, 36, 120, 0, 210)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(-8, 20)
+  ctx.bezierCurveTo(-80, 80, -200, 30, -210, -70)
+  ctx.bezierCurveTo(-120, -20, -70, -10, -8, -30)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(8, 20)
+  ctx.bezierCurveTo(80, 80, 200, 30, 210, -70)
+  ctx.bezierCurveTo(120, -20, 70, -10, 8, -30)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(0, -10)
+  ctx.bezierCurveTo(-16, -80, -8, -140, 0, -190)
+  ctx.bezierCurveTo(8, -140, 16, -80, 0, -10)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(0, -150)
+  ctx.lineTo(28, -120)
+  ctx.lineTo(8, -130)
+  ctx.lineTo(0, -175)
+  ctx.lineTo(-8, -130)
+  ctx.lineTo(-28, -120)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = '#fff1c4'
+  ctx.beginPath()
+  ctx.arc(0, -168, 14, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+  return texOf(c)
+}
+
 export function makePennant(): Texture {
   const { canvas: c, ctx } = canvas(128, 256)
   ctx.fillStyle = '#1a1038'
