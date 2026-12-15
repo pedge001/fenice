@@ -25,9 +25,9 @@ export const HOOP_MESH = {
 
 /** 1× ring centers. They match the spires in the Blender colosseum. The world group scales them. */
 const NORTH: Array<Omit<HoopMark, 'facing'>> = [
-  { x: -16, y: 16, z: -54, r: 4.8 },
-  { x: 0, y: 22, z: -56, r: 3.8 },
-  { x: 16, y: 18, z: -54, r: 4.4 },
+  { x: -10, y: 14.2, z: -40, r: 3.8 },
+  { x: 0, y: 15.2, z: -42, r: 3.4 },
+  { x: 10, y: 14.8, z: -40, r: 3.6 },
 ]
 
 /** Six rings authored at 1×. The mesh builder places these inside the scaled world group. */

@@ -1,10 +1,8 @@
 import {
   AdditiveBlending,
-  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
-  InstancedMesh,
   DoubleSide,
   EquirectangularReflectionMapping,
   Fog,
@@ -137,8 +135,11 @@ function dress(root: Object3D, maps: WorldMaps, gold: MeshStandardMaterial): voi
     mesh.castShadow = true
     mesh.receiveShadow = true
     if (name === 'Stone') {
-      mesh.material = pbr(maps.stone, '#a67c52', 0.9, 0.02, 0.3, 0.55)
+      mesh.material = pbr(maps.stone, '#c8c2b4', 0.94, 0.0, 0.2, 0.92)
       mesh.material.side = DoubleSide
+    } else if (name === 'Spire') mesh.material = pbr(maps.stone, '#6d6256', 0.88, 0.02, 0.2, 0.7)
+    else if (name === 'Void') {
+      mesh.material = new MeshStandardMaterial({ color: '#1a120e', roughness: 1, metalness: 0 })
     } else if (name === 'Timber') mesh.material = pbr(maps.wood, '#4a2e1c', 0.62, 0.04, 0.35, 0.4)
     else if (name === 'Wood') mesh.material = pbr(maps.wood, '#8a5a32', 0.32, 0.14, 0.7, 0.42)
     else if (name === 'Leather') {
@@ -149,8 +150,8 @@ function dress(root: Object3D, maps: WorldMaps, gold: MeshStandardMaterial): voi
         color: '#ffffff',
         roughness: 0.72,
         metalness: 0.0,
-        emissive: '#3a2014',
-        emissiveIntensity: 0.08,
+        emissive: '#000000',
+        emissiveIntensity: 0,
         envMapIntensity: 0.2,
       })
       anchorAlbedo(mat, '#6b4228', 0.82)
@@ -163,9 +164,8 @@ function dress(root: Object3D, maps: WorldMaps, gold: MeshStandardMaterial): voi
         color: '#ffffff',
         roughness: 0.8,
         metalness: 0,
-        vertexColors: true,
         transparent: true,
-        alphaTest: 0.4,
+        alphaTest: 0.45,
         side: DoubleSide,
       })
       mesh.material = mat
@@ -177,8 +177,8 @@ function dress(root: Object3D, maps: WorldMaps, gold: MeshStandardMaterial): voi
         color: '#ffffff',
         roughness: 0.62,
         metalness: 0,
-        emissive: '#6a1820',
-        emissiveIntensity: 0.22,
+        emissive: '#3a0c12',
+        emissiveIntensity: 0.06,
         side: DoubleSide,
         envMapIntensity: 0.25,
       })
@@ -199,12 +199,12 @@ function dress(root: Object3D, maps: WorldMaps, gold: MeshStandardMaterial): voi
 
 function goldMaterial(): MeshStandardMaterial {
   return new MeshStandardMaterial({
-    color: '#f0c56e',
-    metalness: 1,
-    roughness: 0.28,
-    emissive: '#ff7a2a',
-    emissiveIntensity: 0.12,
-    envMapIntensity: 1.35,
+    color: '#c9963e',
+    metalness: 0.62,
+    roughness: 0.48,
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    envMapIntensity: 0.55,
   })
 }
 
@@ -270,72 +270,8 @@ export async function mountArena(scene: Object3D, rig: Object3D, maps: WorldMaps
   scene.add(colosseum)
   broom.name = 'broom'
   rig.add(broom)
-  scene.add(addCrowd())
   scene.add(starDome())
   scene.add(makeEmbers())
-}
-
-function addCrowd(): InstancedMesh {
-  const rx = 44.8
-  const rz = 60.4
-  const bays = 48
-  const steps = 8
-  const per = 7
-  const count = bays * steps * per
-  const mesh = new InstancedMesh(
-    new BoxGeometry(0.5, 1.05, 0.36).translate(0, 0.62, 0),
-    new MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, metalness: 0 }),
-    count,
-  )
-  const heads = new InstancedMesh(
-    new BoxGeometry(0.28, 0.28, 0.28),
-    new MeshStandardMaterial({ color: '#ffffff', roughness: 0.7, metalness: 0 }),
-    count,
-  )
-  const dummy = new Object3D()
-  const tint = new Color()
-  let n = 0
-  for (let s = 0; s < steps; s++) {
-    const inset = 2.3 + s * 1.35
-    const y = 3.15 + s * 0.7
-    for (let bay = 0; bay < bays; bay++) {
-      for (let k = 0; k < per; k++) {
-        const a = ((bay + (k + 0.5) / per) / bays) * Math.PI * 2
-        const nx = Math.cos(a)
-        const nz = Math.sin(a)
-        const len = Math.hypot(nx / (rx * rx), nz / (rz * rz)) || 1
-        const ox = nx / (rx * rx) / len
-        const oz = nz / (rz * rz) / len
-        const px = nx * rx - ox * inset
-        const pz = nz * rz - oz * inset
-        dummy.position.set(px, y, pz)
-        dummy.rotation.set(0, -a, 0)
-        dummy.scale.set(1, 0.86 + ((bay + k + s) % 5) * 0.07, 1)
-        dummy.updateMatrix()
-        mesh.setMatrixAt(n, dummy.matrix)
-        dummy.position.set(px, y + 1.15, pz)
-        dummy.scale.setScalar(1)
-        dummy.updateMatrix()
-        heads.setMatrixAt(n, dummy.matrix)
-        const roll = (bay * 3 + k + s) % 11
-        tint.set(roll % 5 === 0 ? '#e7c56a' : roll % 3 === 0 ? '#f4f0e6' : roll % 2 === 0 ? '#c41628' : '#24160f')
-        mesh.setColorAt(n, tint)
-        tint.set(roll % 3 === 0 ? '#d7b08a' : '#f0d2b0')
-        heads.setColorAt(n, tint)
-        n += 1
-      }
-    }
-  }
-  mesh.count = n
-  heads.count = n
-  mesh.instanceMatrix.needsUpdate = true
-  heads.instanceMatrix.needsUpdate = true
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  if (heads.instanceColor) heads.instanceColor.needsUpdate = true
-  mesh.name = 'crowd'
-  heads.name = 'crowd-heads'
-  mesh.add(heads)
-  return mesh
 }
 
 function makeEmbers(): Points {

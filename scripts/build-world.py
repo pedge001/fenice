@@ -173,6 +173,7 @@ def glove(origin, axis, up, side_sign: float) -> list[bpy.types.Object]:
     sx, sy, sz = sx / sl * side_sign, sy / sl * side_sign, sz / sl * side_sign
 
     def at(along, lateral, lift):
+        lateral += 0.034
         return t3(
             origin[0] + ax * along + sx * lateral + ux * lift,
             origin[1] + ay * along + sy * lateral + uy * lift,
@@ -180,18 +181,25 @@ def glove(origin, axis, up, side_sign: float) -> list[bpy.types.Object]:
         )
 
     parts = [
-        sphere(at(0.0, 0.0, 0.03), 0.036, (1.4, 0.9, 0.72)),
-        sphere(at(-0.05, 0.0, 0.018), 0.034, (1.05, 0.95, 0.8)),
+        cylinder(at(-0.1, 0.0, 0.02), at(-0.045, 0.0, 0.032), 0.034, 16),
+        sphere(at(-0.01, 0.0, 0.042), 0.03, (1.45, 1.2, 0.7)),
     ]
     for finger in range(4):
-        along = -0.028 + finger * 0.02
-        spread = (finger - 1.5) * 0.014
-        pts = []
-        for step, ang in enumerate((0.35, 1.05, 1.85, 2.55)):
-            radius = 0.046 - step * 0.006
-            pts.append(at(along + step * 0.01, spread + math.sin(ang) * 0.008, math.cos(ang) * radius))
-        parts.append(curve_tube(pts, 0.011))
-    parts.append(curve_tube([at(0.0, 0.02, 0.01), at(0.02, 0.046, 0.028), at(0.03, 0.02, -0.01)], 0.012))
+        lateral = (finger - 1.5) * 0.02
+        parts.append(sphere(at(0.02, lateral, 0.058), 0.012, (0.85, 0.75, 0.7)))
+        parts.append(curve_tube([
+            at(0.01, lateral, 0.056),
+            at(0.045, lateral, 0.06),
+            at(0.08, lateral, 0.04),
+            at(0.07, lateral * 0.35, 0.01),
+        ], 0.01))
+        parts.append(sphere(at(0.078, lateral, 0.042), 0.012, (0.9, 0.8, 0.75)))
+    parts.append(sphere(at(-0.01, 0.042, 0.034), 0.014, (1.05, 0.7, 0.65)))
+    parts.append(curve_tube([
+        at(-0.02, 0.036, 0.034),
+        at(0.015, 0.055, 0.016),
+        at(0.03, 0.034, 0.0),
+    ], 0.011))
     return parts
 
 
@@ -206,31 +214,59 @@ def build_broom() -> None:
     def along(t):
         return tuple(tail[i] + axis[i] * t for i in range(3))
 
-    wood = lathe(tail, along(0.9), [(0.0, 0.011), (0.35, 0.01), (0.7, 0.0095), (0.92, 0.008), (1.0, 0.007)])
+    wood = lathe(tail, along(0.9), [(0.0, 0.011), (0.35, 0.01), (0.7, 0.0095), (0.92, 0.0085), (1.0, 0.008)])
     wood.name = 'Wood'
+    sleeve = along(0.9)
     gold_body = lathe(
-        along(0.9),
+        sleeve,
         tip,
-        [(0.0, 0.012), (0.15, 0.02), (0.35, 0.026), (0.55, 0.02), (0.75, 0.028), (0.9, 0.016), (1.0, 0.006)],
+        [
+            (0.0, 0.016),
+            (0.1, 0.034),
+            (0.18, 0.04),
+            (0.32, 0.032),
+            (0.7, 0.034),
+            (0.88, 0.028),
+            (1.0, 0.016),
+        ],
     )
+    ax, ay, az = direction
+    ux, uy, uz = -0.02, 0.28, 0.42
+    ul = math.sqrt(ux * ux + uy * uy + uz * uz) or 1
+    ux, uy, uz = ux / ul, uy / ul, uz / ul
+    sx = ay * uz - az * uy
+    sy = az * ux - ax * uz
+    sz = ax * uy - ay * ux
+    sl = math.sqrt(sx * sx + sy * sy + sz * sz) or 1
+    sx, sy, sz = sx / sl, sy / sl, sz / sl
     scrolls = [gold_body]
-    for i in range(8):
-        t = 0.945 + i * 0.006
+
+    def around(t, ang, radius):
         center = along(t)
-        ang = i * 0.9
-        offset = (
-            math.cos(ang) * 0.02,
-            math.sin(ang) * 0.012,
-            math.cos(ang * 1.7) * 0.012,
+        c, s = math.cos(ang), math.sin(ang)
+        return t3(
+            center[0] + (sx * c + ux * s) * radius,
+            center[1] + (sy * c + uy * s) * radius,
+            center[2] + (sz * c + uz * s) * radius,
         )
-        start = t3(center[0] + offset[0], center[1] + offset[1], center[2] + offset[2])
-        nxt = along(t + 0.012)
-        end = t3(nxt[0] - offset[0] * 0.4, nxt[1] - offset[1] * 0.4, nxt[2] + 0.01)
-        scrolls.append(cylinder(start, end, 0.0035, 6))
+
+    for i in range(4):
+        ang = -0.7 + i * 0.45
+        scrolls.append(curve_tube([
+            around(0.93, ang, 0.03),
+            around(0.955, ang + 0.55, 0.042),
+            around(0.975, ang + 0.1, 0.034),
+            around(0.99, ang - 0.25, 0.024),
+        ], 0.008))
+        scrolls.append(curve_tube([
+            around(0.94, ang + 0.2, 0.028),
+            around(0.96, ang - 0.35, 0.04),
+            around(0.985, ang + 0.15, 0.026),
+        ], 0.006))
     gold = join(scrolls, 'Gold')
     up = (-0.02, 0.28, 0.42)
-    right = join(glove(along(0.86), direction, up, 1), 'GloveR')
-    left = join(glove(along(0.78), direction, up, -1), 'GloveL')
+    right = join(glove(along(0.88), direction, up, 1), 'GloveR')
+    left = join(glove(along(0.76), direction, up, -1), 'GloveL')
     join([right, left], 'Leather')
     bristle_bits = []
     for i in range(14):
@@ -283,11 +319,15 @@ def wall_ring(rx: float, rz: float, y0: float, y1: float, thick: float, segs: in
             bm.verts.new(t3(ox, y0, oz)),
         ])
     uv = bm.loops.layers.uv.new('UVMap')
+    bm.verts.index_update()
     span = (rx + rz) * 0.5
+    tile = 6.5
+    around = TAU * span / tile
     for i in range(segs):
         a, b = rows[i], rows[i + 1]
-        u0 = (i / segs) * span / 3.5
-        u1 = ((i + 1) / segs) * span / 3.5
+        u0 = (i / segs) * around
+        u1 = ((i + 1) / segs) * around
+        left = {vert.index for vert in a}
         faces = [
             bm.faces.new((a[0], b[0], b[1], a[1])),
             bm.faces.new((a[2], a[3], b[3], b[2])),
@@ -296,7 +336,8 @@ def wall_ring(rx: float, rz: float, y0: float, y1: float, thick: float, segs: in
         for face in faces:
             for loop in face.loops:
                 height = loop.vert.co.z
-                loop[uv].uv = (u0 if loop.vert in (a[0], a[1], a[2], a[3]) else u1, (height - y0) / 3.5)
+                u = u0 if loop.vert.index in left else u1
+                loop[uv].uv = (u, (height - y0) / tile)
     bm.to_mesh(mesh)
     bm.free()
     return obj
@@ -313,17 +354,60 @@ def arch_story(rx: float, rz: float, y0: float, y1: float, bays: int) -> list[bp
         x, z = ellipse(mid, rx, rz)
         nx, nz = outward(mid, rx, rz)
         tx, tz = -nz, nx
+        inset = 2.6
+        x, z = x - nx * inset, z - nz * inset
         width = math.hypot(ellipse(a1, rx, rz)[0] - ellipse(a0, rx, rz)[0], ellipse(a1, rx, rz)[1] - ellipse(a0, rx, rz)[1])
-        arch_r = max(1.8, width * 0.32)
-        spring = y0 + max(2.2, story_h * 0.38)
-        pier = ellipse(a0 + (a1 - a0) * 0.12, rx, rz)
-        parts.append(cylinder(t3(pier[0], y0, pier[1]), t3(pier[0], y1, pier[1]), 0.55, 10))
+        arch_r = max(2.2, width * 0.3)
+        spring = y0 + max(2.4, story_h * 0.34)
+        pa = a0 + (a1 - a0) * 0.1
+        pier = ellipse(pa, rx, rz)
+        px, pz = pier[0] - nx * inset, pier[1] - nz * inset
+        parts.append(cylinder(t3(px, y0, pz), t3(px, y1, pz), 0.95, 12))
         pts = []
-        for step in range(12):
-            ang = math.pi * step / 11
+        for step in range(14):
+            ang = math.pi * step / 13
             pts.append(t3(x + tx * math.cos(ang) * arch_r, spring + math.sin(ang) * arch_r, z + tz * math.cos(ang) * arch_r))
-        parts.append(curve_tube(pts, 0.32))
+        parts.append(curve_tube(pts, 0.55))
     return parts
+
+
+def arch_mouths(rx: float, rz: float, y0: float, y1: float, bays: int) -> bpy.types.Object:
+    """Dark opening behind each arch so the pier-and-arch silhouette reads."""
+    mesh = bpy.data.meshes.new('Void')
+    obj = bpy.data.objects.new('Void', mesh)
+    bpy.context.collection.objects.link(obj)
+    bm = bmesh.new()
+    story_h = y1 - y0
+    for i in range(bays):
+        a0 = i / bays * TAU
+        a1 = (i + 1) / bays * TAU
+        mid = (a0 + a1) / 2
+        x, z = ellipse(mid, rx, rz)
+        nx, nz = outward(mid, rx, rz)
+        tx, tz = -nz, nx
+        inset = 1.15
+        x, z = x - nx * inset, z - nz * inset
+        width = math.hypot(ellipse(a1, rx, rz)[0] - ellipse(a0, rx, rz)[0], ellipse(a1, rx, rz)[1] - ellipse(a0, rx, rz)[1])
+        arch_r = max(1.7, width * 0.24)
+        spring = y0 + max(2.6, story_h * 0.42)
+        bl = bm.verts.new(t3(x + tx * arch_r, y0 + 0.15, z + tz * arch_r))
+        br = bm.verts.new(t3(x - tx * arch_r, y0 + 0.15, z - tz * arch_r))
+        tr = bm.verts.new(t3(x - tx * arch_r, spring, z - tz * arch_r))
+        tl = bm.verts.new(t3(x + tx * arch_r, spring, z + tz * arch_r))
+        bm.faces.new((bl, br, tr, tl))
+        prev = tl
+        for step in range(1, 9):
+            ang = math.pi * step / 8
+            nxt = bm.verts.new(t3(
+                x + tx * math.cos(ang) * arch_r,
+                spring + math.sin(ang) * arch_r,
+                z + tz * math.cos(ang) * arch_r,
+            ))
+            bm.faces.new((tr, prev, nxt))
+            prev = nxt
+    bm.to_mesh(mesh)
+    bm.free()
+    return obj
 
 
 def banner(angle: float, rx: float, rz: float, top: float, height: float, width: float) -> bpy.types.Object:
@@ -352,21 +436,23 @@ def banner(angle: float, rx: float, rz: float, top: float, height: float, width:
     return obj
 
 
-def spire(x: float, z: float, crown: float, ring: float) -> list[bpy.types.Object]:
-    foot = crown - ring - 0.6
-    shaft = cylinder(t3(x, 0, z), t3(x, foot, z), 1.15, 12)
-    shaft.scale = (1.0, 1.0, 1.0)
+def spire(x: float, z: float, crown: float, ring: float) -> tuple[list[bpy.types.Object], list[bpy.types.Object]]:
+    foot = crown - ring - 0.35
+    base = cylinder(t3(x, 0, z), t3(x, 1.6, z), 2.1, 16)
+    shaft = cylinder(t3(x, 1.6, z), t3(x, foot - 1.1, z), 1.15, 14)
+    capital = cylinder(t3(x, foot - 1.1, z), t3(x, foot, z), 1.7, 14)
+    neck = cylinder(t3(x, foot, z), t3(x, crown - ring, z), 0.28, 10)
     bpy.ops.mesh.primitive_torus_add(
         major_radius=ring,
-        minor_radius=0.28,
+        minor_radius=0.48,
         major_segments=48,
-        minor_segments=12,
+        minor_segments=14,
         location=t3(x, crown, z),
     )
     ring_obj = bpy.context.object
     ring_obj.rotation_euler = (math.radians(90), 0, 0)
     bpy.ops.object.transform_apply(rotation=True)
-    return [shaft, ring_obj]
+    return [base, shaft, capital], [neck, ring_obj]
 
 
 def crowd_cards() -> bpy.types.Object:
@@ -376,23 +462,20 @@ def crowd_cards() -> bpy.types.Object:
     bm = bmesh.new()
     color = bm.loops.layers.color.new('Color')
     uv = bm.loops.layers.uv.new('UVMap')
-    rx, rz = 43.5, 58.5
-    bays, steps, per = 40, 7, 4
+    bays, steps, per = 56, 7, 5
     for s in range(steps):
-        inset = 2.2 + s * 1.5
-        y = 4.2 + s * 1.35
+        rx = 34.0 + s * 1.9
+        rz = 46.0 + s * 2.5
+        y = 2.4 + s * 1.25
         for bay in range(bays):
             for k in range(per):
                 a = (bay + (k + 0.5) / per) / bays * TAU
                 nx, nz = outward(a, rx, rz)
                 px, pz = ellipse(a, rx, rz)
-                cx, cz = px - nx * inset, pz - nz * inset
+                cx, cz = px - nx * 0.35, pz - nz * 0.35
                 tx, tz = -nz, nx
-                tint = ((0.78, 0.12, 0.16, 1), (0.93, 0.78, 0.4, 1), (0.95, 0.9, 0.82, 1), (0.15, 0.1, 0.08, 1))[(bay + k + s) % 4]
-                for quad, lift, half_w, half_h in (
-                    (0, 0.55, 0.28, 0.48),
-                    (1, 1.15, 0.16, 0.16),
-                ):
+                tint = ((0.78, 0.16, 0.18, 1), (0.86, 0.62, 0.28, 1), (0.9, 0.82, 0.68, 1), (0.55, 0.18, 0.16, 1))[(bay + k + s) % 4]
+                for quad, lift, half_w, half_h in ((0, 0.95, 0.28, 0.95),):
                     corners = []
                     for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
                         wx = cx + tx * su * half_w - nx * 0.05
@@ -416,31 +499,32 @@ def build_colosseum() -> None:
     stone.append(wall_ring(rx, rz, 0.0, 11.0, 3.6))
     stone.append(wall_ring(rx + 1.2, rz + 1.6, 11.4, 19.5, 3.2))
     stone.append(wall_ring(rx + 2.2, rz + 2.8, 19.8, 26.5, 2.8))
-    stone += arch_story(rx - 0.2, rz - 0.3, 0.0, 11.0, 24)
-    stone += arch_story(rx + 1.0, rz + 1.3, 11.4, 19.5, 24)
-    for step in range(6):
-        stone.append(wall_ring(rx - 4 - step * 1.7, rz - 5 - step * 2.1, 2.4 + step * 1.15, 3.15 + step * 1.15, 1.5, 48))
-    timber.append(wall_ring(rx - 0.6, rz - 0.8, 11.0, 12.1, 4.4, 64))
-    timber.append(wall_ring(rx + 0.4, rz + 0.6, 19.4, 20.4, 4.0, 64))
+    stone += arch_story(rx - 0.2, rz - 0.3, 0.0, 11.0, 28)
+    stone += arch_story(rx + 1.0, rz + 1.3, 11.4, 19.5, 28)
+    mouths = [
+        arch_mouths(rx - 0.2, rz - 0.3, 0.0, 11.0, 28),
+        arch_mouths(rx + 1.0, rz + 1.3, 11.4, 19.5, 28),
+    ]
+    for step in range(7):
+        stone.append(wall_ring(34 + step * 1.9, 46 + step * 2.5, 1.5 + step * 1.25, 2.45 + step * 1.25, 1.7, 64))
+    timber.append(wall_ring(rx - 0.4, rz - 0.5, 10.7, 11.35, 1.1, 80))
+    timber.append(wall_ring(rx + 0.6, rz + 0.8, 19.15, 19.75, 1.0, 80))
     join(stone, 'Stone')
     join(timber, 'Timber')
+    join(mouths, 'Void')
     banners = []
-    for angle in (-2.2, -1.57 - 0.55, -1.57 + 0.55, -0.7, 0.45, 1.8, 2.6, -2.8):
-        banners.append(banner(angle, rx - 1.0, rz - 1.2, 20.5, 7.2, 4.6))
+    for angle in (-2.35, -1.85, -1.35, -0.85, -0.35, 0.2, 0.75, 1.35, 1.9, 2.45, 2.95):
+        banners.append(banner(angle, rx - 1.4, rz - 1.6, 18.6, 8.4, 2.4))
     join(banners, 'Banner')
-    goals = [(-16, -54, 16, 4.8), (0, -56, 22, 3.8), (16, -54, 18, 4.4)]
+    goals = [(-10, -40, 14.2, 3.8), (0, -42, 15.2, 3.4), (10, -40, 14.8, 3.6)]
     gold = []
     posts = []
     for x, z, crown, ring in goals:
         for end in (z, -z):
-            bits = spire(x, end, crown, ring)
-            posts.append(bits[0])
-            gold.append(bits[1])
-    join(posts, 'Stone.spire')
-    # Merge spire shafts into the stone mesh name the loader expects.
-    stone_obj = bpy.data.objects['Stone']
-    spire_obj = bpy.data.objects['Stone.spire']
-    join([stone_obj, spire_obj], 'Stone')
+            stone_bits, gold_bits = spire(x, end, crown, ring)
+            posts.extend(stone_bits)
+            gold.extend(gold_bits)
+    join(posts, 'Spire')
     join(gold, 'SpireGold')
     crowd_cards()
     export(os.path.join(ROOT, 'colosseum.glb'))
