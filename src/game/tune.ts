@@ -1,4 +1,5 @@
 import { FLIGHT, resetFlightTune, type FlightTune } from './flight'
+import { getWorldScale, setWorldScale, WORLD_SCALE_DEFAULT, WORLD_SCALE_MAX, WORLD_SCALE_MIN } from './scale'
 
 type NumericTune = { [K in keyof FlightTune]: FlightTune[K] extends number ? K : never }[keyof FlightTune]
 
@@ -48,13 +49,15 @@ function loadSaved(): void {
       if (typeof value === 'number' && Number.isFinite(value)) writeTune(row.key, value)
     }
     if (typeof saved.invertY === 'boolean') FLIGHT.invertY = saved.invertY
+    const scale = (saved as { worldScale?: unknown }).worldScale
+    if (typeof scale === 'number' && Number.isFinite(scale)) setWorldScale(scale)
   } catch {
     localStorage.removeItem(STORE)
   }
 }
 
 function save(): void {
-  const snap: Partial<FlightTune> = { invertY: FLIGHT.invertY }
+  const snap: Partial<FlightTune> & { worldScale: number } = { invertY: FLIGHT.invertY, worldScale: getWorldScale() }
   for (const row of ROWS) snap[row.key] = FLIGHT[row.key]
   localStorage.setItem(STORE, JSON.stringify(snap))
 }
@@ -73,8 +76,33 @@ export function mountTune(): TunePanel | null {
   root.append(title)
   const note = document.createElement('p')
   note.className = 'tune-note'
-  note.textContent = 'Live on this visit. A link without ?tune=1 uses the built-in defaults.'
+  note.textContent = 'Live on this visit. A link without ?tune=1 uses the built-in defaults. World scale grows the stadium. The broom stays the same size.'
   root.append(note)
+
+  const worldLabel = document.createElement('label')
+  const worldName = document.createElement('span')
+  worldName.textContent = 'World scale'
+  const worldValue = document.createElement('span')
+  worldValue.className = 'tune-value'
+  const worldSlider = document.createElement('input')
+  worldSlider.type = 'range'
+  worldSlider.min = String(WORLD_SCALE_MIN)
+  worldSlider.max = String(WORLD_SCALE_MAX)
+  worldSlider.step = '0.05'
+  worldSlider.value = String(getWorldScale())
+  const showWorld = () => {
+    worldValue.textContent = `${getWorldScale().toFixed(2)}×`
+  }
+  showWorld()
+  worldSlider.addEventListener('input', () => {
+    const next = Number(worldSlider.value)
+    if (Number.isFinite(next)) setWorldScale(next)
+    worldSlider.value = String(getWorldScale())
+    showWorld()
+    save()
+  })
+  worldLabel.append(worldName, worldValue, worldSlider)
+  root.append(worldLabel)
 
   const fields = new Map<NumericTune, HTMLInputElement>()
   const readouts = new Map<NumericTune, HTMLElement>()
@@ -133,6 +161,9 @@ export function mountTune(): TunePanel | null {
   reset.textContent = 'Reset defaults'
   reset.addEventListener('click', () => {
     resetFlightTune()
+    setWorldScale(WORLD_SCALE_DEFAULT)
+    worldSlider.value = String(getWorldScale())
+    showWorld()
     localStorage.removeItem(STORE)
     for (const row of ROWS) {
       const slider = fields.get(row.key)

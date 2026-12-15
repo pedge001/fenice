@@ -1,4 +1,5 @@
 import { ARENA } from './arena.ts'
+import { getWorldScale } from './scale.ts'
 
 /** One scoring ring. `facing` is the sign of dz that counts as a goal. */
 export interface HoopMark {
@@ -29,11 +30,23 @@ const NORTH: Array<Omit<HoopMark, 'facing'>> = [
   { x: 11.5, y: 9.8, z: -ARENA.hoopZ, r: 2.45 },
 ]
 
-/** Three rings at the north end, three mirrored at the south end. */
-export const HOOP_MARKS: HoopMark[] = NORTH.flatMap((hoop) => [
+/** Six rings authored at 1×. The mesh builder places these inside the scaled world group. */
+export const HOOP_LAYOUT: HoopMark[] = NORTH.flatMap((hoop) => [
   { ...hoop, facing: -1 as const },
   { x: hoop.x, y: hoop.y, z: -hoop.z, r: hoop.r, facing: 1 as const },
 ])
+
+/** Scoring marks in world meters. Positions and ring radii grow with the stadium. */
+export function hoopMarks(): HoopMark[] {
+  const s = getWorldScale()
+  return HOOP_LAYOUT.map((hoop) => ({
+    x: hoop.x * s,
+    y: hoop.y * s,
+    z: hoop.z * s,
+    r: hoop.r * s,
+    facing: hoop.facing,
+  }))
+}
 
 /** World Y where the post should meet the underside of the ring. */
 export function hoopPostTop(hoop: HoopMark): number {

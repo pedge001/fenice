@@ -1,6 +1,6 @@
 import { Group, Mesh, type Material, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { HOOP_MARKS, HOOP_MESH, hoopPostTop } from '../hoop-marks.ts'
+import { HOOP_LAYOUT, HOOP_MESH, hoopPostTop } from '../hoop-marks.ts'
 
 function dress(root: Object3D): void {
   root.traverse((obj) => {
@@ -35,7 +35,7 @@ export async function createHoops(): Promise<Group> {
   const capital = take(gltf.scene, 'Capital')
   const group = new Group()
   group.name = 'hoops'
-  for (const hoop of HOOP_MARKS) {
+  for (const hoop of HOOP_LAYOUT) {
     const top = hoopPostTop(hoop) + 0.05
     const shaftH = Math.max(0.8, top - HOOP_MESH.baseH - HOOP_MESH.capitalH)
     const pieces: Array<[Object3D, number, number, number, number]> = [

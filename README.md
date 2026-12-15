@@ -30,7 +30,7 @@ checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob
 
 ## Fly
 
-You start already moving, a few meters over the pitch, nose toward the north arch. Releasing the controls settles you back to a cruise. The shaft tip points where you look. Bristles trail behind the camera.
+You start already moving over the pitch, nose toward the north arch. Releasing the controls settles you back to a cruise. The shaft tip points where you look. Bristles trail behind the camera.
 
 The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Drop below stall speed and the nose eases down so the dive builds speed again; thrust still answers, and you stay where you are. Brake to a crawl and you sink. The bowl is a soft wall: flying into it bleeds the outward speed over time, and you slide along it instead of leaving the stadium. Letting go of boost eases back toward the normal cap instead of snapping. The ground is a cushion.
 
@@ -45,7 +45,7 @@ The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Dr
 | Shoot | Shoot button, hold then release | Hold F, or hold the left mouse button while looking. Charge grows from 0.12 s to 0.45 s |
 | Pass | Pass button. It goes to your teammate, and you switch onto their broom when they catch it | E, or right click. Same switch |
 
-`?tune=1` opens a flight tuner (speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). Without that flag the built-in defaults are used. Add `?touch=1` to force the on-screen controls.
+`?tune=1` opens a flight tuner (world scale from 2× to 4×, speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). World scale grows the stadium. The broom stays human-sized. Without that flag the built-in defaults are used, including a 3× stadium. Add `?touch=1` to force the on-screen controls.
 
 Boost spends the meter on the right and refills when you let go. It raises the speed cap and kicks the field of view. Wind is procedural and starts after the first tap or key. The Wind button mutes it.
 
@@ -78,7 +78,7 @@ One Node service. Do not set a custom install that skips dev-time packages: the 
 
 ## Quaffle
 
-The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and 40 m, the aim eases 40% of the way to the center. A pass is aimed at your teammate, not at the crosshair. It leaves faster and, after 40 m, lobs. When it reaches them they hold it, and the view eases onto their broom over a fraction of a second. Your inputs follow. Passing again switches you back. A shot, or a pass that misses, leaves you on the broom you have. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is 10, then the ball returns to center for a moment. `?tune=1` still tunes flight only.
+The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and the assist range (120 m at the default 3× scale), the aim eases 40% of the way to the center. A pass is aimed at your teammate, not at the crosshair. Their spawn sits ahead of you by a gap that grows with the stadium, and the pass aims at that spot. It leaves faster and, after the lob distance (120 m at 3×), lobs. When it reaches them they hold it, and the view eases onto their broom over a fraction of a second. Your inputs follow. Passing again switches you back. A shot, or a pass that misses, leaves you on the broom you have. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is 10, then the ball returns to center for a moment. World scale in `?tune=1` moves the assist range, the lob, and the teammate gap with the stadium.
 
 The hoop posts and the quaffle are glTF meshes with CC0 PBR maps. See `ASSETS.md`.
 

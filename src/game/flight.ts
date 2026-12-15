@@ -1,5 +1,6 @@
 import { ARENA } from './arena.ts'
 import { clamp, damp } from './math.ts'
+import { getWorldScale, onWorldScale } from './scale.ts'
 
 /** Live flight tune. `?tune=1` writes these. A visit without that flag keeps `FLIGHT_DEFAULTS`. */
 export interface FlightTune {
@@ -84,7 +85,9 @@ export const FLIGHT_DEFAULTS: FlightTune = {
   groundFriction: 1.15,
   resetSeconds: 1.25,
   cushion: 0.9,
+  /** Broom height over the grass. Stays human-sized when the stadium grows. */
   minY: ARENA.minY,
+  /** Altitude cap. A climb flattens here. Grows with the stadium. */
   maxY: ARENA.maxY,
   boundX: ARENA.boundX,
   boundZ: ARENA.boundZ,
@@ -92,11 +95,36 @@ export const FLIGHT_DEFAULTS: FlightTune = {
 
 export const FLIGHT: FlightTune = { ...FLIGHT_DEFAULTS }
 
-export function resetFlightTune(): void {
-  Object.assign(FLIGHT, FLIGHT_DEFAULTS)
+/** Bowl and altitude cap follow the world scale. The floor clearance does not. */
+export function applyWorldToFlight(): void {
+  const s = getWorldScale()
+  FLIGHT.minY = ARENA.minY
+  FLIGHT.maxY = ARENA.maxY * s
+  FLIGHT.boundX = ARENA.boundX * s
+  FLIGHT.boundZ = ARENA.boundZ * s
 }
 
-const SPAWN = { x: -3.5, y: 8.2, z: 16, yaw: 0.06, pitch: -0.045 }
+export function resetFlightTune(): void {
+  Object.assign(FLIGHT, FLIGHT_DEFAULTS)
+  applyWorldToFlight()
+}
+
+const SPAWN_BASE = { x: -3.5, y: 8.2, z: 16, yaw: 0.06, pitch: -0.045 }
+
+/** Spawn in world meters. The same spot on the pitch at any stadium scale. */
+export function spawnPoint(): { x: number; y: number; z: number; yaw: number; pitch: number } {
+  const s = getWorldScale()
+  return {
+    x: SPAWN_BASE.x * s,
+    y: SPAWN_BASE.y * s,
+    z: SPAWN_BASE.z * s,
+    yaw: SPAWN_BASE.yaw,
+    pitch: SPAWN_BASE.pitch,
+  }
+}
+
+applyWorldToFlight()
+onWorldScale(() => applyWorldToFlight())
 
 export interface FlightState {
   x: number
@@ -133,12 +161,13 @@ export interface FlightCmd {
 }
 
 export function createFlightState(): FlightState {
+  const spawn = spawnPoint()
   return {
-    x: SPAWN.x,
-    y: SPAWN.y,
-    z: SPAWN.z,
-    yaw: SPAWN.yaw,
-    pitch: SPAWN.pitch,
+    x: spawn.x,
+    y: spawn.y,
+    z: spawn.z,
+    yaw: spawn.yaw,
+    pitch: spawn.pitch,
     roll: 0,
     speed: FLIGHT.cruise,
     slip: 0,
