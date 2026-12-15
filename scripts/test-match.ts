@@ -303,6 +303,56 @@ check(
   seekerSeat.ok && seekerSeat.seats.some((seat) => seat.id === opener.room.playerId && seat.seat === 1 && seat.role === 'seeker'),
 )
 
+function shotSpeedOf(sim: MatchSim): number {
+  const q = sim.quaffle
+  return Math.hypot(q.vx, q.vy, q.vz)
+}
+
+function armed(): MatchSim {
+  const sim = fresh()
+  sim.phase = 'live'
+  sim.quaffle.carried = true
+  sim.carrier = 0
+  return sim
+}
+
+const shotAim = { x: 0, y: 0, z: -1 }
+const sweetServer = armed()
+sweetServer.hold(0, idle, { shoot: false, hold: QUAFFLE.shotFullHold, aim: shotAim })
+sweetServer.tick(TICK_DT)
+const sweetServerSpeed = shotSpeedOf(sweetServer)
+check(
+  'the server turns a sweet-spot hold and aim into the full shot',
+  !sweetServer.quaffle.carried &&
+    Math.abs(sweetServerSpeed - 40) < 0.5 &&
+    sweetServer.quaffle.vz < 0 &&
+    sweetServer.quaffle.vy > 1,
+  `speed=${sweetServerSpeed.toFixed(2)} vy=${sweetServer.quaffle.vy.toFixed(2)} vz=${sweetServer.quaffle.vz.toFixed(2)}`,
+)
+const shortServer = armed()
+shortServer.hold(0, idle, { shoot: false, hold: 0.2, aim: shotAim })
+shortServer.tick(TICK_DT)
+check(
+  'the server makes a short hold slower and lower than the sweet spot',
+  shotSpeedOf(shortServer) < sweetServerSpeed - 4 && shortServer.quaffle.vy < sweetServer.quaffle.vy,
+  `short=${shotSpeedOf(shortServer).toFixed(2)} vy=${shortServer.quaffle.vy.toFixed(2)}`,
+)
+const tapServer = armed()
+tapServer.hold(0, idle, { shoot: false, hold: 0.05, aim: shotAim })
+tapServer.tick(TICK_DT)
+check('the server ignores a hold under the floor', tapServer.quaffle.carried)
+const heldServer = armed()
+heldServer.hold(0, idle, { shoot: true, hold: 0.3, aim: shotAim })
+heldServer.tick(TICK_DT)
+check(
+  'holding keeps the ball and fills the charge meter',
+  heldServer.quaffle.carried && heldServer.view().charge > 0.35 && heldServer.view().charge < 0.55,
+  `charge=${heldServer.view().charge}`,
+)
+heldServer.hold(0, idle, { repeat: true })
+heldServer.tick(TICK_DT)
+check('a missed packet does not release the shot', heldServer.quaffle.carried)
+
 function waitOpen(ws: WebSocket): Promise<void> {
   return new Promise((resolve, reject) => {
     ws.addEventListener('open', () => resolve())

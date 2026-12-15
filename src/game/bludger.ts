@@ -483,6 +483,7 @@ export function dropFromHit(q: QuaffleState, follow: SeatFollow, rider: number, 
   q.carried = false
   q.charge = 0
   q.passFlight = false
+  q.shotFlight = false
   q.lob = -1
   q.vx = vel.x
   q.vy = vel.y

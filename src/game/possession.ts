@@ -60,6 +60,8 @@ export interface PossessionInput {
   dt: number
   pass: boolean
   shootHeld: boolean
+  /** Client hold, forwarded only for the carrier. */
+  shootHold?: number
   flyers: [RiderBody, RiderBody]
 }
 
@@ -219,6 +221,7 @@ export function takePossession(follow: SeatFollow, flyer: number): boolean {
 function receiveQuaffle(q: QuaffleState): void {
   q.carried = true
   q.passFlight = false
+  q.shotFlight = false
   q.lob = -1
   q.charge = 0
   q.vx = 0
@@ -255,6 +258,7 @@ export function stepPossession(follow: SeatFollow, q: QuaffleState, input: Posse
   const prev = { x: q.x, y: q.y, z: q.z }
   const wasCarried = q.carried
   const score = q.score
+  const shooting = q.carried && follow.carrier === seat
   stepQuaffle(q, {
     dt: input.dt,
     anchor: body.anchor,
@@ -264,7 +268,8 @@ export function stepPossession(follow: SeatFollow, q: QuaffleState, input: Posse
     riderVel: body.vel,
     carrierSpeed: body.speed,
     pass: passing,
-    shootHeld: input.shootHeld && q.carried && follow.carrier === seat,
+    shootHeld: input.shootHeld && shooting,
+    shootHold: shooting ? input.shootHold : undefined,
   })
 
   if (q.score !== score) {

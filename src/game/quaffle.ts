@@ -23,9 +23,18 @@ export const QUAFFLE = {
   lobSeconds: 0.9,
   lobPitch: 0.26,
   shotMinHold: 0.12,
+  /** Sweet spot. Full speed, full loft, and no extra aim error. */
   shotFullHold: 0.45,
+  /** Past this, more hold does not add error. Speed stays at the sweet spot. */
+  shotOverHold: 0.7,
   shotBase: 24,
   shotAdd: 16,
+  /** Radians of upward pitch at the sweet spot. Zero at the minimum hold. */
+  shotLoft: 0.16,
+  /** Downward acceleration on a shot, so the lofted release arcs. */
+  shotDrop: 4.5,
+  /** Radians of aim error at the overcharge cap. Zero at the sweet spot. */
+  shotOverError: 0.1,
   assistRad: (6 * Math.PI) / 180,
   /** Meters. A hoop farther than this is not pulled. Grows with the stadium. */
   assistRange: 40,
@@ -89,6 +98,8 @@ export interface QuaffleState {
   dirX: number
   dirY: number
   dirZ: number
+  /** A shot in the air. Passes and drops do not arc. */
+  shotFlight: boolean
 }
 
 export interface QuaffleInput {
@@ -104,6 +115,14 @@ export interface QuaffleInput {
   carrierSpeed: number
   pass: boolean
   shootHeld: boolean
+  /**
+   * Seconds the shoot control was held, measured by the client.
+   * Set while the button is down, and on the release that fires.
+   * Absent means the caller is accumulating `charge` itself (a bot, or solo).
+   */
+  shootHold?: number
+  /** Unit sample in [0, 1). The server owns this. Tests pin it. */
+  shotRand?: () => number
   /** Seat index stored on a successful catch. */
   catcherId?: number
   /** Other riders who may catch this step. They are not integrated. */
@@ -135,6 +154,7 @@ export function createQuaffleState(): QuaffleState {
     dirX: 0,
     dirY: 0,
     dirZ: -1,
+    shotFlight: false,
   }
 }
 
@@ -185,7 +205,7 @@ export function passExitSpeed(carrierSpeed: number): number {
   return QUAFFLE.passSpeed + QUAFFLE.passCarryScale * Math.max(0, carrierSpeed)
 }
 
-/** Charge 0 at the minimum hold, 1 at the full hold. Null if the hold is too short to shoot. */
+/** Power 0 at the minimum hold, 1 at the sweet spot and after. Null if the hold is too short to shoot. */
 export function shotCharge(hold: number): number | null {
   if (hold < QUAFFLE.shotMinHold) return null
   return clamp((hold - QUAFFLE.shotMinHold) / (QUAFFLE.shotFullHold - QUAFFLE.shotMinHold), 0, 1)
@@ -193,6 +213,20 @@ export function shotCharge(hold: number): number | null {
 
 export function shotExitSpeed(charge: number): number {
   return QUAFFLE.shotBase + QUAFFLE.shotAdd * clamp(charge, 0, 1)
+}
+
+/** Extra aim error in radians. Zero through the sweet spot, then it grows until the cap. */
+export function shotAimError(hold: number): number {
+  if (!(hold > QUAFFLE.shotFullHold)) return 0
+  const span = QUAFFLE.shotOverHold - QUAFFLE.shotFullHold
+  const over = clamp((Math.min(hold, QUAFFLE.shotOverHold) - QUAFFLE.shotFullHold) / span, 0, 1)
+  return QUAFFLE.shotOverError * over
+}
+
+/** Fill for the charge bar. 0 at the press, 1 at the overcharge cap. The sweet spot is `shotFullHold / shotOverHold`. */
+export function shotMeter(hold: number): number {
+  if (!(hold > 0)) return 0
+  return clamp(hold / QUAFFLE.shotOverHold, 0, 1)
 }
 
 /**
@@ -269,6 +303,16 @@ function pitched(dir: Vec, pitch: number): Vec {
   return normalize(rotateAround(dir, scale(axis, 1 / alen), pitch))
 }
 
+/** Spin `dir` by `radians` around a random perpendicular. The sample picks the clocking, not the size. */
+function deflect(dir: Vec, radians: number, rand: () => number): Vec {
+  const hint = Math.abs(dir.y) > 0.92 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 }
+  let axis = normalize(cross(dir, hint))
+  const spin = rand()
+  const turns = (Number.isFinite(spin) ? spin : 0) * Math.PI * 2
+  axis = rotateAround(axis, dir, turns)
+  return normalize(rotateAround(dir, normalize(axis), radians))
+}
+
 function launch(q: QuaffleState, input: QuaffleInput, kind: 'pass' | 'shot', hold: number): void {
   let dir = normalize(input.aim)
   let speed: number
@@ -277,6 +321,9 @@ function launch(q: QuaffleState, input: QuaffleInput, kind: 'pass' | 'shot', hol
     if (charge == null) return
     speed = shotExitSpeed(charge)
     dir = shotDirection(dir, { x: q.x, y: q.y, z: q.z })
+    dir = pitched(dir, QUAFFLE.shotLoft * charge)
+    const error = shotAimError(hold)
+    if (error > 1e-8) dir = deflect(dir, error, input.shotRand ?? Math.random)
   } else {
     speed = passExitSpeed(input.carrierSpeed)
   }
@@ -287,6 +334,7 @@ function launch(q: QuaffleState, input: QuaffleInput, kind: 'pass' | 'shot', hol
   q.releases++
   q.releaseKind = kind
   q.passFlight = kind === 'pass'
+  q.shotFlight = kind === 'shot'
   q.releaseSpeed = speed
   q.dirX = dir.x
   q.dirY = dir.y
@@ -329,6 +377,7 @@ function contain(q: QuaffleState): void {
 }
 
 function integrate(q: QuaffleState, dt: number): void {
+  if (q.shotFlight) q.vy -= QUAFFLE.shotDrop * dt
   const speed = Math.hypot(q.vx, q.vy, q.vz)
   if (q.passFlight && q.lob < 0 && q.travel >= QUAFFLE.lobAfter && speed > 0.1) q.lob = 0
   if (q.lob >= 0) {
@@ -358,6 +407,7 @@ function award(q: QuaffleState, facing: -1 | 1): void {
   q.caughtBy = -1
   q.charge = 0
   q.passFlight = false
+  q.shotFlight = false
   q.lob = -1
   q.travel = 0
   q.vx = 0
@@ -393,6 +443,7 @@ function tryCatch(q: QuaffleState, prev: Vec, input: QuaffleInput): void {
     q.carried = true
     q.caughtBy = input.catcherId ?? -1
     q.passFlight = false
+    q.shotFlight = false
     q.lob = -1
     q.charge = 0
     q.vx = 0
@@ -434,8 +485,14 @@ export function stepQuaffle(q: QuaffleState, input: QuaffleInput): void {
     q.vy = input.riderVel.y
     q.vz = input.riderVel.z
     if (input.pass) launch(q, input, 'pass', 0)
-    else if (input.shootHeld) q.charge += input.dt
-    else if (q.charge > 0) {
+    else if (input.shootHeld) {
+      if (input.shootHold != null) q.charge = Math.min(QUAFFLE.shotOverHold, Math.max(0, input.shootHold))
+      else q.charge += input.dt
+    } else if (input.shootHold != null && input.shootHold > 0) {
+      const hold = input.shootHold
+      q.charge = 0
+      launch(q, input, 'shot', hold)
+    } else if (q.charge > 0) {
       const hold = q.charge
       q.charge = 0
       launch(q, input, 'shot', hold)

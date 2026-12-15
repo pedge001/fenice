@@ -3,6 +3,7 @@ import '@fontsource/cinzel/600.css'
 import './styles.css'
 import { registerSW } from 'virtual:pwa-register'
 import { Game } from './game/Game'
+import { QUAFFLE } from './game/quaffle'
 import { mountTune } from './game/tune'
 import { RoomSession } from './net/session'
 import type { SeatInfo } from './net/types'
@@ -20,6 +21,8 @@ const bat = document.querySelector<HTMLElement>('#bat')
 const seeker = document.querySelector<HTMLElement>('#seeker')
 const shoot = document.querySelector<HTMLElement>('#shoot')
 const shootFill = document.querySelector<HTMLElement>('#shoot-fill')
+const chargeMeter = document.querySelector<HTMLElement>('#charge-meter')
+const chargeFill = document.querySelector<HTMLElement>('#charge-fill')
 const scoreNum = document.querySelector<HTMLElement>('#score-num')
 const scoreLine = document.querySelector<HTMLElement>('#score')
 const matchBar = document.querySelector<HTMLElement>('#match-bar')
@@ -64,6 +67,9 @@ if (hint) {
     : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · V seeker'
 }
 if (params.has('shot')) hint?.classList.add('is-gone')
+if (chargeMeter) {
+  chargeMeter.style.setProperty('--sweet', `${(QUAFFLE.shotFullHold / QUAFFLE.shotOverHold) * 100}%`)
+}
 const tune = mountTune()
 
 function setProgress(n: number, label: string): void {
@@ -231,6 +237,14 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
   }
   if (shootFill) shootFill.style.transform = `scaleX(${info.charge})`
   if (shoot) shoot.classList.toggle('is-hot', info.charge > 0.02)
+  if (chargeMeter && chargeFill) {
+    const on = info.charge > 0.01
+    const sweet = QUAFFLE.shotFullHold / QUAFFLE.shotOverHold
+    chargeMeter.classList.toggle('is-on', on)
+    chargeMeter.classList.toggle('is-hot', info.charge > sweet + 0.001)
+    chargeFill.style.transform = `scaleX(${info.charge})`
+    chargeMeter.setAttribute('aria-hidden', on ? 'false' : 'true')
+  }
   if (boostFill) boostFill.style.transform = `scaleY(${Math.max(0.04, info.boost)})`
   if (stall) stall.style.opacity = info.stall > 0.25 ? String(info.stall) : '0'
   if (veil) veil.style.opacity = info.reset > 0 ? String(Math.min(1, info.reset * 1.4)) : '0'
