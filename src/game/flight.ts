@@ -14,6 +14,8 @@ export interface FlightTune {
   boostAccel: number
   boostDrain: number
   boostRegen: number
+  /** Boost does nothing at or below this. The meter must climb past it again. */
+  boostFloor: number
   yawRate: number
   pitchRate: number
   pitchLimit: number
@@ -57,7 +59,9 @@ export const FLIGHT_DEFAULTS: FlightTune = {
   drag: 14,
   boostAccel: 80,
   boostDrain: 0.34,
-  boostRegen: 0.2,
+  /** Slow on purpose. A full refill from empty is 10 s. A pad is the fast path. */
+  boostRegen: 0.1,
+  boostFloor: 0.16,
   yawRate: 2.35,
   pitchRate: 1.9,
   pitchLimit: 1.08,
@@ -237,6 +241,11 @@ function approach(current: number, target: number, maxDelta: number): number {
   return current + Math.sign(delta) * maxDelta
 }
 
+/** True only while boost is held, the brake is up, and the meter is past the floor. */
+export function boostEngaged(cmd: { boost: boolean; brake: number }, meter: number): boolean {
+  return cmd.boost && cmd.brake <= 0.05 && meter > FLIGHT.boostFloor
+}
+
 /** Integrate one flight step. Mutates `state`. A stall noses down and the dive rebuilds speed. It does not move you to the spawn. */
 export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void {
   const F = FLIGHT
@@ -255,8 +264,9 @@ export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void
   const yawRate = yawDelta / Math.max(dt, 1 / 240)
   state.roll = damp(state.roll, bankForYaw(yawRate, cmd.strafe), F.bankResponse, dt)
 
-  const boosting = cmd.boost && cmd.brake <= 0.05 && state.boost > 0.04
-  state.boost = boosting ? Math.max(0, state.boost - F.boostDrain * dt) : Math.min(1, state.boost + F.boostRegen * dt)
+  const boosting = boostEngaged(cmd, state.boost)
+  if (boosting) state.boost = Math.max(0, state.boost - F.boostDrain * dt)
+  else if (!cmd.boost) state.boost = Math.min(1, state.boost + F.boostRegen * dt)
 
   let desired = F.cruise
   let rate = F.drag
