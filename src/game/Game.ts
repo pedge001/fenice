@@ -45,7 +45,8 @@ import {
   type ViewPose,
 } from './possession'
 import { Input, type ActionCmd } from './input'
-import { Wind } from './audio'
+import { FlightPath } from './fx/flight-path'
+import { FlightFeel } from './fx/feel'
 import { createPipeline, type Pipeline } from './render/pipeline'
 import { detectTier, profileFor, shotMode, type Tier } from './quality'
 import { createBat, batPose } from './world/bat'
@@ -126,7 +127,8 @@ export class Game {
   private readonly input: Input
   private readonly flyers: [FlightState, FlightState] = [createFlightState(), createFlightState()]
   private readonly seats = createSeatFollow()
-  private readonly wind = new Wind()
+  private readonly wake = new FlightPath()
+  private readonly feel: FlightFeel
   private readonly pipeline: Pipeline
   private readonly rig = new Object3D()
   private readonly mateRig = new Object3D()
@@ -203,6 +205,7 @@ export class Game {
     const quality = profileFor(this.tier)
     this.shot = shotMode()
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    this.feel = new FlightFeel(this.reduced)
     this.renderer = new WebGLRenderer({
       canvas,
       antialias: quality.antialias,
@@ -264,7 +267,7 @@ export class Game {
     this.world.add(createPitch())
     this.world.add(createStadium(quality))
     if (!this.reduced) this.world.add(createSparks(quality.embers * 24))
-    this.scene.add(this.world)
+    this.scene.add(this.world, this.wake.line)
     onWorldScale((next, prev) => this.retuneWorld(next, prev))
 
     const broom = createBroom(quality)
@@ -328,8 +331,8 @@ export class Game {
   }
 
   toggleSound(): boolean {
-    this.wind.unlock()
-    return this.wind.toggle()
+    this.feel.sound.unlock()
+    return this.feel.sound.toggle()
   }
 
   /** The room session sends each predicted command. Solo flight does not call this. */
@@ -344,6 +347,8 @@ export class Game {
 
   /** Switch the camera onto the server seat. The solo ball and teammate wait. */
   enterOnline(playerId: string, seat: number): void {
+    this.feel.reset()
+    this.wake.clear()
     this.selfId = playerId
     this.onlineSeat = seat
     this.netMatch = null
@@ -367,6 +372,8 @@ export class Game {
   }
 
   leaveOnline(): void {
+    this.feel.reset()
+    this.wake.clear()
     this.predictor = null
     this.onlinePose = null
     this.selfId = ''
@@ -384,7 +391,28 @@ export class Game {
     const predictor = this.predictor
     if (!predictor) return
     const riders = msg.riders
+    const previous = this.netMatch
     this.netMatch = msg.match ?? null
+    const net = this.netMatch
+    if (net && (!previous || (net.phase === 'countdown' && previous.phase !== 'countdown'))) this.feel.reset()
+    if (net) {
+      this.feel.ball(
+        now,
+        net.quaffle,
+        net.carrier,
+        this.onlineSeat,
+        net.releases ?? 0,
+        net.releaseKind ?? 'shot',
+        net.goal,
+        net.crossing,
+        net.goalTeam,
+        true,
+      )
+      if (previous && (net.impacts?.[this.onlineSeat] ?? 0) > (previous.impacts?.[this.onlineSeat] ?? 0)) {
+        this.flash = 0.35
+        this.feel.event('hit')
+      }
+    }
     const phase = this.netMatch?.phase
     const seen = new Set<string>()
     for (const rider of riders) {
@@ -532,6 +560,8 @@ export class Game {
 
   /** Starts another flight after a catch. The bat and the flight model are unchanged. */
   rematch(): void {
+    this.feel.reset()
+    this.wake.clear()
     Object.assign(this.flyers[0], createFlightState())
     Object.assign(this.flyers[1], createTeammateState(this.flyers[0]))
     Object.assign(this.seats, createSeatFollow())
@@ -592,7 +622,7 @@ export class Game {
     const cmd = this.input.frame()
     const actions = this.input.takeActions()
     if (actions.seeker) this.toggleRole()
-    if (this.input.touched) this.wind.unlock()
+    if (this.input.touched) this.feel.sound.unlock()
     this.stepWorld(dt, cmd, actions)
     const seat = this.seatState()
     this.present(dt, cmd.boost && seat.boost > 0.03)
@@ -602,7 +632,7 @@ export class Game {
   private tickOnline(dt: number): void {
     const predictor = this.predictor
     if (!predictor) return
-    if (this.input.touched) this.wind.unlock()
+    if (this.input.touched) this.feel.sound.unlock()
     const phase = this.netMatch?.phase
     const simulate = !phase || phase === 'live' || phase === 'extra'
     if (!simulate) {
@@ -693,6 +723,11 @@ export class Game {
       this.remoteRiders[slot - 1].setSide(samples[samples.length - 1].seat >= 2)
       rig.visible = true
       this.poseObject(rig, pose)
+      this.feel.contact(rig, this.seatState(), dt)
+      if (rig.userData.flinch) {
+        rig.rotation.z += rig.userData.flinch
+        rig.userData.flinch *= Math.exp(-dt * 9)
+      }
       used.add(rig)
     }
     for (const rig of this.remoteRigs) {
@@ -758,6 +793,7 @@ export class Game {
       applyKnock(flyer, hit.knock)
       dropFromHit(this.quaffle, this.seats, hit.rider, vel)
       if (hit.rider === this.seats.seat) {
+        this.feel.event('hit', hit.knock.x)
         const nose = flightForward(flyer)
         const along = hit.knock.x * nose.x + hit.knock.y * nose.y + hit.knock.z * nose.z
         this.hitKick = Math.max(this.hitKick, Math.min(0.42, Math.abs(along) * 0.02))
@@ -788,6 +824,25 @@ export class Game {
       quaffleScore: this.quaffle.score,
     })
     if (!wasOver && this.snitch.over && document.pointerLockElement) document.exitPointerLock()
+    const ball = this.quaffle
+    this.feel.ball(
+      this.elapsed,
+      ball,
+      ball.carried ? this.seats.carrier : -1,
+      this.seats.seat,
+      ball.releases,
+      ball.releaseKind,
+      ball.goalFlash,
+      ball.crossing,
+      ball.lastFacing === 1 ? 1 : 0,
+      false,
+    )
+    const other = this.rigFor(otherFlyer(this.seats.seat))
+    if (!swapped) this.feel.contact(other, this.seatState(), dt)
+    if (other.userData.flinch) {
+      other.rotation.z += other.userData.flinch
+      other.userData.flinch *= Math.exp(-dt * 9)
+    }
     this.placeCamera(this.seats.seat)
     this.applyBlend()
     this.syncQuaffle()
@@ -835,6 +890,7 @@ export class Game {
     return Promise.all([createHoops(), createQuaffleMesh()]).then(([hoops, ball]) => {
       this.world.add(hoops)
       this.quaffleMesh = ball
+      this.feel.replay.prepare(this.world, ball, this.scene)
       ball.position.set(QUAFFLE.restart.x, QUAFFLE.restart.y, QUAFFLE.restart.z)
       this.scene.add(ball)
     })
@@ -926,7 +982,21 @@ export class Game {
 
   private finishCamera(dt: number, boosting: boolean): void {
     const state = this.seatState()
-    const targetFov = FLIGHT.fov + (boosting ? FLIGHT.fovBoost : Math.min(4, Math.abs(state.speed) / 16))
+    const net = this.netMatch
+    const charge = net
+      ? net.carrier === this.onlineSeat
+        ? net.charge
+        : 0
+      : Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold)
+    const offset = this.feel.motion(
+      dt,
+      state,
+      this.camera,
+      this.gloves[this.onlinePose ? 0 : this.seats.seat],
+      boosting,
+      charge,
+    )
+    const targetFov = FLIGHT.fov + offset + (boosting ? FLIGHT.fovBoost : Math.min(4, Math.abs(state.speed) / 16))
     this.fov = damp(this.fov, this.reduced ? FLIGHT.fov : targetFov, 4, dt)
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov
@@ -938,7 +1008,15 @@ export class Game {
     this.forward.set(fwd.x, fwd.y, fwd.z)
     this.tip.set(BROOM_AXIS.bristle.x, BROOM_AXIS.bristle.y, BROOM_AXIS.bristle.z)
     this.viewRig().localToWorld(this.tip)
-    this.trails.update(dt, this.tip, this.forward, Math.abs(state.speed), boosting)
+    this.trails.update(
+      dt,
+      this.tip,
+      this.forward,
+      Math.abs(state.speed),
+      boosting,
+      this.reduced ? 0 : this.feel.skim,
+      this.reduced,
+    )
   }
 
   private syncQuaffle(): void {
@@ -1127,9 +1205,13 @@ export class Game {
     const state = this.seatState()
     const air = Math.hypot(state.speed, state.slip)
     const kick = boosting ? 1 : Math.max(0, (air - 24) / 34)
-    this.pipeline.setKick(this.reduced ? kick * 0.25 : kick)
+    this.pipeline.setKick(this.reduced ? 0 : Math.min(1, kick + this.feel.skim * 0.42))
+    const carried = this.netMatch ? this.netMatch.carrier >= 0 : this.quaffle.carried
+    if (this.reduced || carried || this.quaffle.goalFlash > 0 || this.quaffleMesh === null) this.wake.clear()
+    else
+      this.wake.step(dt, this.quaffle, this.netMatch ? this.netMatch.releaseKind === 'pass' : this.quaffle.passFlight)
     this.pipeline.render()
-    this.wind.apply(air, boosting)
+    this.feel.replay.draw(this.renderer, dt)
     const net = this.netMatch
     const team: 0 | 1 = this.onlineSeat < 2 ? 0 : 1
     const roleLabel = net?.roles[this.onlineSeat] ?? ''

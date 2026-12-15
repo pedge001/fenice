@@ -40,12 +40,14 @@
       <div id="boost-meter" aria-label="Boost">
         <div id="boost-fill"></div>
       </div>
-      <button id="sound" type="button" aria-pressed="true" aria-label="Wind sound on">Wind</button>
+      <button id="sound" type="button" aria-pressed="true" aria-label="Game sound on">Sound</button>
       <p id="hint">Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · V seeker</p>
       <p id="goal" aria-live="polite"></p>
       <p id="incoming" aria-live="polite">Incoming</p>
       <p id="stall" aria-live="polite">Stall</p>
     </header>
+    <button hidden id="replay" aria-label="Dismiss goal replay (R)"><span>Goal replay</span><b>×</b></button>
+    <div id="flight-cue" role="status"></div>
     <div id="reset-veil" aria-hidden="true"><p>Rise</p></div>
     <div id="countdown" aria-live="polite"></div>
     <div id="match-end" aria-live="polite">

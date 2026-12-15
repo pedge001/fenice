@@ -78,6 +78,9 @@ export interface QuaffleState {
   score: number
   /** Seconds of the goal call still on screen. */
   goalFlash: number
+  crossing: Vec | null
+  releases: number
+  releaseKind: 'pass' | 'shot'
   /** Hoop facing of the latest goal. 0 when this ball has not scored. */
   lastFacing: -1 | 0 | 1
   /** Seat that caught the ball, or −1. The match reads this. Solo play ignores it. */
@@ -123,6 +126,9 @@ export function createQuaffleState(): QuaffleState {
     lock: 0,
     score: 0,
     goalFlash: 0,
+    crossing: null,
+    releases: 0,
+    releaseKind: 'shot',
     lastFacing: 0,
     caughtBy: -1,
     releaseSpeed: 0,
@@ -278,6 +284,8 @@ function launch(q: QuaffleState, input: QuaffleInput, kind: 'pass' | 'shot', hol
   q.charge = 0
   q.travel = 0
   q.lob = -1
+  q.releases++
+  q.releaseKind = kind
   q.passFlight = kind === 'pass'
   q.releaseSpeed = speed
   q.dirX = dir.x
@@ -438,6 +446,8 @@ export function stepQuaffle(q: QuaffleState, input: QuaffleInput): void {
 
   for (const hoop of hoopMarks()) {
     if (crossesHoop(prev, q, hoop)) {
+      const t = (hoop.z - prev.z) / (q.z - prev.z)
+      q.crossing = { x: prev.x + t * (q.x - prev.x), y: prev.y + t * (q.y - prev.y), z: hoop.z }
       award(q, hoop.facing)
       return
     }

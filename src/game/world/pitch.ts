@@ -48,6 +48,14 @@ export function createPitch(): Mesh {
           float stripe = smoothstep(-.12,.12,cos(q.y*.78));
           vec3 col = mix(vec3(.073,.138,.068),vec3(.103,.169,.079),stripe);
           col *= .55 + n*.93;
+          // Fine turf falls away with distance. Near the floor it gives the eye
+          // a stationary reference for speed without extra camera movement.
+          float closeUp = 1.-smoothstep(4.,26.,length(cameraPosition.xz-p)+abs(cameraPosition.y));
+          if (closeUp>0.) {
+            float tuft=feniceNoise(p*vec2(15.,5.));
+            float blade=feniceNoise(p*vec2(42.,17.)+tuft);
+            col*=1.+closeUp*(.54*(tuft-.5)+.44*(blade-.5));
+          }
           float e = (p.x * p.x) / (28.0 * 28.0 * s * s) + (p.y * p.y) / (48.0 * 48.0 * s * s);
           float inField = 1.-smoothstep(.96,1.05,e);
           vec3 dirt = vec3(.32,.155,.074)*(.55+n);

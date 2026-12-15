@@ -124,7 +124,11 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
   if (goal) {
     const caught = info.catch > 0
     const banner = live?.banner && info.goal <= 0 && info.catch <= 0 ? live.banner : ''
-    goal.textContent = caught ? 'Caught' : info.goal > 0 ? 'Goal' : banner
+    const scoring = !caught && info.goal > 0
+    goal.classList.toggle('scoring', scoring)
+    goal.classList.toggle('indigo', live?.goalTeam === 1)
+    const side = live ? (live.goalTeam === 1 ? 'Indigo' : 'Ember') : 'Goal'
+    goal.textContent = caught ? 'Caught' : scoring ? side + ' +10' : banner
     const fade = caught ? info.catch : info.goal > 0 ? info.goal : banner ? 1 : 0
     goal.style.opacity = fade > 0 ? String(Math.min(1, fade)) : '0'
   }
@@ -193,8 +197,8 @@ document.querySelector('#again')?.addEventListener('click', () => {
 sound?.addEventListener('click', () => {
   const on = game.toggleSound()
   sound.setAttribute('aria-pressed', on ? 'true' : 'false')
-  sound.setAttribute('aria-label', on ? 'Wind sound on' : 'Wind sound off')
-  sound.textContent = on ? 'Wind' : 'Mute'
+  sound.setAttribute('aria-label', on ? 'Game sound on' : 'Game sound off')
+  sound.textContent = on ? 'Sound' : 'Muted'
 })
 
 window.setTimeout(() => hint?.classList.add('is-gone'), 6500)

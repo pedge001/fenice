@@ -80,6 +80,10 @@ goal.quaffle.lock = 0
 goal.tick(TICK_DT)
 check('a north hoop is 10 for Ember', goal.scores[0] === 10 && goal.scores[1] === 0, `scores=${goal.scores.join(',')}`)
 check('a goal does not end the match', goal.phase === 'live')
+check(
+  'replay keeps the crossing after the center restart',
+  goal.view().crossing?.z === north.z && goal.view().quaffle.z !== north.z,
+)
 
 const own = fresh()
 own.phase = 'live'

@@ -38,6 +38,10 @@ export interface MatchSnapshot {
   bludgers: Array<{ x: number; y: number; z: number }>
   snitch: { x: number; y: number; z: number; speed: number; live: boolean; caught: boolean }
   goal: number
+  crossing?: { x: number; y: number; z: number } | null
+  releases?: number
+  releaseKind?: 'pass' | 'shot'
+  impacts?: number[]
   goalTeam: -1 | 0 | 1
   catch: number
   catchTeam: -1 | 0 | 1

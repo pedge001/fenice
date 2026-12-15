@@ -76,6 +76,7 @@ export class MatchSim {
   private readonly swings: SwingState[] = [createSwing(), createSwing(), createSwing(), createSwing()]
   private readonly guards: RiderGuard[] = createRiderGuards(4)
   private readonly held: Held[] = [blankHeld(), blankHeld(), blankHeld(), blankHeld()]
+  private readonly impacts = [0, 0, 0, 0]
   private readonly contact = [0, 0, 0, 0]
   private aiWait = 0
   private seekerAnnounced = false
@@ -163,6 +164,10 @@ export class MatchSim {
         caught: this.snitch.caught,
       },
       goal: this.goalFlash,
+      crossing: this.goalFlash > 0 ? q.crossing : null,
+      releases: q.releases,
+      releaseKind: q.releaseKind,
+      impacts: this.impacts.slice(),
       goalTeam: this.goalTeam,
       catch: this.catchFlash,
       catchTeam: this.catchTeam,
@@ -274,6 +279,7 @@ export class MatchSim {
       const state = this.states[hit.rider]
       if (!state) continue
       const vel = flyerVelocity(state)
+      this.impacts[hit.rider]++
       applyKnock(state, hit.knock)
       if (dropFromHit(this.quaffle, follow, hit.rider, vel)) {
         this.carrier = -1

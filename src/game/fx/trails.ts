@@ -134,7 +134,15 @@ export class Trails {
     }
   }
 
-  update(dt: number, origin: Vector3, forward: Vector3, speed: number, boosting: boolean): void {
+  update(
+    dt: number,
+    origin: Vector3,
+    forward: Vector3,
+    speed: number,
+    boosting: boolean,
+    skim = 0,
+    reduced = false,
+  ): void {
     const emit = (boosting ? 48 : 10) * dt
     this.spawn(this.spark, emit, origin, forward, speed, 0.55)
     if (this.feather.length) this.spawn(this.feather, (boosting ? 36 : 3) * dt, origin, forward, speed, 1)
@@ -144,11 +152,11 @@ export class Trails {
     this.writeFeathers(forward)
     const mat = this.streaks.children[0] && (this.streaks.children[0] as Mesh).material
     if (mat && !Array.isArray(mat)) {
-      const kick = boosting ? 1 : Math.max(0, (speed - 22) / 30)
+      const kick = reduced ? 0 : boosting ? 1 : Math.min(1, Math.max(0, (speed - 27) / 32) + skim * 0.9)
       mat.opacity = 0.05 + kick * 0.28
       this.streakPhase += dt * (8 + speed * 0.15)
       this.streaks.children.forEach((child: { position: { z: number }; visible: boolean }, i: number) => {
-        child.position.z = Math.sin(this.streakPhase + i) * 0.15
+        child.position.z = (((this.streakPhase * 0.18 + i * 0.37) % 1) - 0.5) * 1.28
         child.visible = kick > 0.08
       })
     }
