@@ -1,0 +1,257 @@
+import { clamp } from '../game/math.ts'
+import { createFlightState, stepFlight, type FlightCmd, type FlightState } from '../game/flight.ts'
+import {
+  CODE_ALPHABET,
+  CODE_LENGTH,
+  SEAT_COUNT,
+  TICK_DT,
+  type InputMessage,
+  type RiderSnapshot,
+  type SeatInfo,
+} from './types.ts'
+
+/** Beside the solo spawn, in meters. The stadium scale is unchanged. */
+const SEAT_SHIFT: ReadonlyArray<{ x: number; z: number }> = [
+  { x: 0, z: 0 },
+  { x: 5, z: 0 },
+  { x: 0, z: 5 },
+  { x: 5, z: 5 },
+]
+
+export interface RoomJoin {
+  playerId: string
+  code: string
+  seat: number
+  seats: SeatInfo[]
+}
+
+export type JoinResult = { ok: true; room: RoomJoin } | { ok: false; reason: 'unknown' | 'full' | 'busy' }
+
+interface Queued {
+  seq: number
+  cmd: FlightCmd
+}
+
+interface Rider {
+  id: string
+  seat: number
+  state: FlightState
+  seq: number
+  queue: Queued[]
+}
+
+interface Room {
+  code: string
+  riders: Rider[]
+  tick: number
+}
+
+function finite(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
+/** Commands only. Position fields on the object are ignored. */
+export function clampCommand(raw: Partial<InputMessage> | FlightCmd): FlightCmd {
+  return {
+    lookYaw: clamp(finite(raw.lookYaw), -0.5, 0.5),
+    lookPitch: clamp(finite(raw.lookPitch), -0.5, 0.5),
+    yaw: clamp(finite(raw.yaw), -1, 1),
+    pitch: clamp(finite(raw.pitch), -1, 1),
+    thrust: clamp(finite(raw.thrust), 0, 1),
+    brake: clamp(finite(raw.brake), 0, 1),
+    strafe: clamp(finite(raw.strafe), -1, 1),
+    lift: clamp(finite(raw.lift), -1, 1),
+    boost: raw.boost === true,
+  }
+}
+
+export function spawnForSeat(seat: number): FlightState {
+  const state = createFlightState()
+  const shift = SEAT_SHIFT[seat] ?? SEAT_SHIFT[0]
+  state.x += shift.x
+  state.z += shift.z
+  return state
+}
+
+export function normalizeCode(raw: string): string | null {
+  const code = raw.trim().toUpperCase()
+  if (code.length !== CODE_LENGTH) return null
+  for (const ch of code) {
+    if (!CODE_ALPHABET.includes(ch)) return null
+  }
+  return code
+}
+
+function snapshot(rider: Rider): RiderSnapshot {
+  const s = rider.state
+  return {
+    id: rider.id,
+    seat: rider.seat,
+    seq: rider.seq,
+    x: s.x,
+    y: s.y,
+    z: s.z,
+    yaw: s.yaw,
+    pitch: s.pitch,
+    roll: s.roll,
+    speed: s.speed,
+    slip: s.slip,
+    boost: s.boost,
+    vy: s.vy,
+    stall: s.stall,
+    scrape: s.scrape,
+  }
+}
+
+export interface RoomState {
+  code: string
+  tick: number
+  riders: RiderSnapshot[]
+}
+
+/**
+ * In-memory rooms on one process. The hub is the only writer of membership and poses.
+ * `tick` applies at most one queued command per rider, with the fixed 30 Hz step.
+ */
+export class RoomHub {
+  private readonly rooms = new Map<string, Room>()
+  private readonly byPlayer = new Map<string, string>()
+  private nextId = 0
+
+  create(playerId?: string): JoinResult {
+    if (playerId && this.byPlayer.has(playerId)) return { ok: false, reason: 'busy' }
+    const id = playerId ?? this.mint()
+    const code = this.mintCode()
+    const rider = this.makeRider(id, 0)
+    this.rooms.set(code, { code, riders: [rider], tick: 0 })
+    this.byPlayer.set(id, code)
+    return { ok: true, room: this.view(id, code) }
+  }
+
+  join(codeRaw: string, playerId?: string): JoinResult {
+    if (playerId && this.byPlayer.has(playerId)) return { ok: false, reason: 'busy' }
+    const code = normalizeCode(codeRaw)
+    if (!code) return { ok: false, reason: 'unknown' }
+    const room = this.rooms.get(code)
+    if (!room) return { ok: false, reason: 'unknown' }
+    if (room.riders.length >= SEAT_COUNT) return { ok: false, reason: 'full' }
+    const seat = this.freeSeat(room)
+    if (seat < 0) return { ok: false, reason: 'full' }
+    const id = playerId ?? this.mint()
+    room.riders.push(this.makeRider(id, seat))
+    this.byPlayer.set(id, code)
+    return { ok: true, room: this.view(id, code) }
+  }
+
+  /** Drops the flyer. The room stays until its last seat is empty. Seat numbers of the others stay. */
+  leave(playerId: string): { code: string; seats: SeatInfo[] } | null {
+    const code = this.byPlayer.get(playerId)
+    if (!code) return null
+    const room = this.rooms.get(code)
+    this.byPlayer.delete(playerId)
+    if (!room) return null
+    room.riders = room.riders.filter((rider) => rider.id !== playerId)
+    if (room.riders.length === 0) {
+      this.rooms.delete(code)
+      return { code, seats: [] }
+    }
+    return { code, seats: this.seatList(room) }
+  }
+
+  pushInput(playerId: string, raw: Partial<InputMessage>): void {
+    const rider = this.rider(playerId)
+    if (!rider) return
+    if (typeof raw.seq !== 'number' || !Number.isInteger(raw.seq)) return
+    const maxQueued = rider.queue.reduce((max, item) => Math.max(max, item.seq), rider.seq)
+    if (raw.seq <= maxQueued) return
+    if (rider.queue.length >= 8) rider.queue.shift()
+    rider.queue.push({ seq: raw.seq, cmd: clampCommand(raw) })
+  }
+
+  pose(playerId: string): RiderSnapshot | null {
+    const rider = this.rider(playerId)
+    return rider ? snapshot(rider) : null
+  }
+
+  seats(code: string): SeatInfo[] | null {
+    const normalized = normalizeCode(code) ?? (this.rooms.has(code) ? code : null)
+    if (!normalized) return null
+    const room = this.rooms.get(normalized)
+    return room ? this.seatList(room) : null
+  }
+
+  codeOf(playerId: string): string | null {
+    return this.byPlayer.get(playerId) ?? null
+  }
+
+  /** One 30 Hz step for every occupied room. Broadcast the result; do not trust a client pose. */
+  tick(): RoomState[] {
+    const out: RoomState[] = []
+    for (const room of this.rooms.values()) {
+      room.tick += 1
+      for (const rider of room.riders) {
+        const next = rider.queue.shift()
+        if (!next) continue
+        stepFlight(rider.state, next.cmd, TICK_DT)
+        rider.seq = next.seq
+      }
+      out.push({
+        code: room.code,
+        tick: room.tick,
+        riders: room.riders.map(snapshot),
+      })
+    }
+    return out
+  }
+
+  private view(playerId: string, code: string): RoomJoin {
+    const room = this.rooms.get(code)
+    const rider = room?.riders.find((item) => item.id === playerId)
+    return {
+      playerId,
+      code,
+      seat: rider?.seat ?? 0,
+      seats: room ? this.seatList(room) : [],
+    }
+  }
+
+  private seatList(room: Room): SeatInfo[] {
+    return room.riders
+      .map((rider) => ({ seat: rider.seat, id: rider.id }))
+      .sort((a, b) => a.seat - b.seat)
+  }
+
+  private freeSeat(room: Room): number {
+    const taken = new Set(room.riders.map((rider) => rider.seat))
+    for (let seat = 0; seat < SEAT_COUNT; seat++) {
+      if (!taken.has(seat)) return seat
+    }
+    return -1
+  }
+
+  private makeRider(id: string, seat: number): Rider {
+    return { id, seat, state: spawnForSeat(seat), seq: 0, queue: [] }
+  }
+
+  private rider(playerId: string): Rider | null {
+    const code = this.byPlayer.get(playerId)
+    if (!code) return null
+    return this.rooms.get(code)?.riders.find((item) => item.id === playerId) ?? null
+  }
+
+  private mint(): string {
+    this.nextId += 1
+    return `f${this.nextId.toString(36)}`
+  }
+
+  private mintCode(): string {
+    for (let attempt = 0; attempt < 64; attempt++) {
+      let code = ''
+      for (let i = 0; i < CODE_LENGTH; i++) {
+        code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]
+      }
+      if (!this.rooms.has(code)) return code
+    }
+    throw new Error('room codes exhausted')
+  }
+}

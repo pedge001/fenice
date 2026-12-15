@@ -70,6 +70,7 @@ export class Input {
     window.addEventListener('blur', this.releaseShot)
     this.canvas.addEventListener('contextmenu', (event) => event.preventDefault())
     this.canvas.addEventListener('click', () => {
+      if (document.body.classList.contains('room-open')) return
       if (matchMedia('(pointer: fine)').matches && document.pointerLockElement !== this.canvas) {
         void this.canvas.requestPointerLock()
       }
@@ -117,7 +118,7 @@ export class Input {
   }
 
   private blocked(target: EventTarget | null): boolean {
-    return target instanceof Element && !!target.closest('#controls, #tune, #quaffle, #hud button')
+    return target instanceof Element && !!target.closest('#controls, #tune, #quaffle, #hud button, #room')
   }
 
   private onStickDown = (e: PointerEvent): void => {

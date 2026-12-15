@@ -61,6 +61,27 @@
         <button id="brake" type="button" aria-label="Brake">Brake</button>
       </div>
     </div>
+    <section id="room" aria-label="Room">
+      <div class="room-card">
+        <p class="room-kicker">Together</p>
+        <h2 id="room-title">Open a room</h2>
+        <p id="room-status">Create a room and share the code, or join with one. Four seats.</p>
+        <button id="room-create" type="button">Create room</button>
+        <form id="room-join-form">
+          <label for="room-code-input">Join with a code</label>
+          <div class="room-join-row">
+            <input id="room-code-input" name="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Code" />
+            <button id="room-join" type="submit">Join</button>
+          </div>
+        </form>
+        <ul id="room-seats" hidden></ul>
+        <div class="room-actions">
+          <button id="room-fly" type="button" hidden>Fly</button>
+          <button id="room-leave" type="button" hidden>Leave room</button>
+        </div>
+      </div>
+      <button id="room-chip" type="button" hidden>Room</button>
+    </section>
     <div id="loading" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">
       <div class="load-inner">
         <svg class="crest" viewBox="0 0 80 110" aria-hidden="true">

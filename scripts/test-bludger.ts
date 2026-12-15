@@ -22,7 +22,7 @@ import {
 import { createFlightState, flightForward, flightRight } from '../src/game/flight.ts'
 import { createSeatFollow } from '../src/game/possession.ts'
 import { createQuaffleState, QUAFFLE } from '../src/game/quaffle.ts'
-import { getWorldScale, setWorldScale, WORLD_SCALE_DEFAULT } from '../src/game/scale.ts'
+import { getWorldScale, setWorldScale, WORLD_SCALE_DEFAULT, WORLD_SCALE_MIN } from '../src/game/scale.ts'
 
 let failed = 0
 function check(name: string, ok: boolean, detail = ''): void {
@@ -413,10 +413,17 @@ const atThree = scaled[0].x
 setWorldScale(2)
 rescaleBludgers(scaled, 3, 2)
 check('rescaling the stadium moves the balls with it', Math.abs(scaled[0].x - atThree * (2 / 3)) < 1e-6, `x=${scaled[0].x}`)
-check('orbit radius follows the new scale', Math.abs(orbitRadius() - 36) < 1e-6, `r=${orbitRadius()}`)
+check(
+  'a scale under the minimum stays on the minimum orbit',
+  getWorldScale() === WORLD_SCALE_MIN && Math.abs(orbitRadius() - 18 * WORLD_SCALE_MIN) < 1e-6,
+  `r=${orbitRadius()}`,
+)
 setWorldScale(WORLD_SCALE_DEFAULT)
 rescaleBludgers(scaled, 2, WORLD_SCALE_DEFAULT)
-check('world scale restores to 3', getWorldScale() === 3 && Math.abs(orbitRadius() - 54) < 1e-6)
+check(
+  'world scale restores to the default',
+  getWorldScale() === WORLD_SCALE_DEFAULT && Math.abs(orbitRadius() - 18 * WORLD_SCALE_DEFAULT) < 1e-6,
+)
 
 if (failed) {
   console.error(`${failed} bludger checks failed`)

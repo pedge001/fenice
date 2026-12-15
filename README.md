@@ -4,7 +4,7 @@ First-person broom flight over an open stadium, with a quaffle you can carry, pa
 
 ## Run locally
 
-Node 20 or newer.
+Node 22 or newer. The room server loads the flight step from TypeScript.
 
 ```bash
 npm install
@@ -20,13 +20,13 @@ npm run build
 npm start
 ```
 
-`npm start` listens on `process.env.PORT` or 3000. `GET /health` returns `{ "ok": true, "service": "fenice" }`.
+`npm start` listens on `process.env.PORT` or 3000. `GET /health` returns `{ "ok": true, "service": "fenice" }`. The same process accepts a WebSocket at `/ws`.
 
 ```bash
 npm test
 ```
 
-checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), and the iron balls (orbit, bat window, knock, and the 16 m/s hit).
+checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), and room codes (create, join, a full room, and that a client cannot set its own position).
 
 ## Fly
 
@@ -52,17 +52,27 @@ Boost spends the meter on the right and refills when you let go. It raises the s
 
 Phones default to the medium graphics tier. Desktops start on high (bloom, a light ambient-occlusion pass, denser crowd and clouds). `?quality=low`, `medium`, or `high` forces a tier. If the frame time stays high, the high tier drops its heavy passes.
 
+## Rooms
+
+One Node process. Create a room on this machine, then join it from another window.
+
+1. `npm run build` and `npm start`.
+2. Open the site. **Create room**. A four-character code is on the card.
+3. Open the same site in another window. Type that code and **Join**.
+
+The server decides who holds the four seats and where each flyer is. Your broom predicts with the same flight step and keeps that pose when the server agrees. If the gap is large, the view rewinds to the server pose and replays the commands the server has not acknowledged. Other flyers are drawn from the server poses. The ball, the teammate switch, and the iron balls stay on this machine. A room does not run a clock or hand out roles.
+
 ## Stack
 
 - Vite and TypeScript for the client
 - Three.js for the scene, materials, shadows, and the desktop post stack (tone mapping is ACES on every tier)
-- A small Node `http` server in `server/index.mjs`. It only serves `dist/` and `/health`. Slice 6 can attach a WebSocket upgrade to that same server
+- A small Node `http` server in `server/index.mjs`. It serves `dist/`, `GET /health`, and the room WebSocket on `/ws`
 - `vite-plugin-pwa` writes the manifest and a service worker that precaches the shell
 - Cinzel (SIL Open Font License) for the wordmark
 
 Geometry, cloth, crowd cards, particles, and wind are generated in the client. There are no downloaded models or audio files.
 
-`src/game/flight.ts` is the flight model, separate from the renderer. `src/net/types.ts` is the message shape a later authoritative server can speak. New modes can sit beside free flight without replacing the stadium.
+`src/game/flight.ts` is the flight model, separate from the renderer. The room server steps that same function. `src/net/types.ts` is the message shape. New modes can sit beside free flight without replacing the stadium.
 
 ## Railway
 
@@ -89,7 +99,7 @@ Two ember-iron balls orbit the pitch, opposite ways, at 10 m/s. Q or Bat swings.
 
 ## Later
 
-An ember mote whose catch is worth 30 and ends the match, rooms with join codes, then two sides of two riders with an eight-minute cap. The flight model stays in `src/game/flight.ts`.
+An ember mote whose catch is worth 30 and ends the match, then two sides of two riders with an eight-minute cap. The flight model stays in `src/game/flight.ts`.
 
 ## Licenses
 

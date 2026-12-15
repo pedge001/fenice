@@ -4,6 +4,8 @@ import './styles.css'
 import { registerSW } from 'virtual:pwa-register'
 import { Game } from './game/Game'
 import { mountTune } from './game/tune'
+import { RoomSession } from './net/session'
+import type { SeatInfo } from './net/types'
 
 registerSW({ immediate: true })
 
@@ -58,6 +60,18 @@ function setProgress(n: number, label: string): void {
 
 setProgress(0.12, 'Binding the broom')
 
+const roomCard = document.querySelector<HTMLElement>('#room')
+const roomTitle = document.querySelector<HTMLElement>('#room-title')
+const roomStatus = document.querySelector<HTMLElement>('#room-status')
+const roomCreate = document.querySelector<HTMLButtonElement>('#room-create')
+const roomForm = document.querySelector<HTMLFormElement>('#room-join-form')
+const roomCodeInput = document.querySelector<HTMLInputElement>('#room-code-input')
+const roomSeats = document.querySelector<HTMLElement>('#room-seats')
+const roomFly = document.querySelector<HTMLButtonElement>('#room-fly')
+const roomLeave = document.querySelector<HTMLButtonElement>('#room-leave')
+const roomChip = document.querySelector<HTMLButtonElement>('#room-chip')
+document.body.classList.add('room-open')
+
 const started = performance.now()
 const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, (info) => {
   if (speedNum) speedNum.textContent = String(Math.round(info.speed))
@@ -91,6 +105,126 @@ sound?.addEventListener('click', () => {
 })
 
 window.setTimeout(() => hint?.classList.add('is-gone'), 6500)
+
+const reasonText: Record<string, string> = {
+  unknown: 'No room with that code.',
+  full: 'That room is full.',
+  busy: 'Leave this room first.',
+}
+
+let selfId = ''
+let roomCode = ''
+
+function setCollapsed(collapsed: boolean): void {
+  roomCard?.classList.toggle('is-collapsed', collapsed)
+  document.body.classList.toggle('room-open', !collapsed)
+  if (roomChip) roomChip.hidden = !collapsed
+}
+
+function showLobby(message: string): void {
+  selfId = ''
+  roomCode = ''
+  game.leaveOnline()
+  if (roomTitle) {
+    roomTitle.textContent = 'Open a room'
+    roomTitle.classList.remove('is-code')
+    roomTitle.removeAttribute('aria-label')
+  }
+  if (roomStatus) roomStatus.textContent = message
+  if (roomCreate) roomCreate.hidden = false
+  if (roomForm) roomForm.hidden = false
+  if (roomSeats) {
+    roomSeats.hidden = true
+    roomSeats.replaceChildren()
+  }
+  if (roomFly) roomFly.hidden = true
+  if (roomLeave) roomLeave.hidden = true
+  if (roomChip) roomChip.hidden = true
+  setCollapsed(false)
+}
+
+function renderSeats(seats: SeatInfo[]): void {
+  if (!roomSeats) return
+  roomSeats.hidden = false
+  roomSeats.replaceChildren()
+  for (let seat = 0; seat < 4; seat++) {
+    const who = seats.find((item) => item.seat === seat)
+    const li = document.createElement('li')
+    if (who && who.id === selfId) li.classList.add('is-you')
+    li.textContent = who ? `Seat ${seat + 1} · ${who.id === selfId ? 'You' : 'Flyer'}` : `Seat ${seat + 1} · Open`
+    roomSeats.append(li)
+  }
+}
+
+function showRoom(code: string, seat: number, seats: SeatInfo[]): void {
+  roomCode = code
+  if (roomTitle) {
+    roomTitle.textContent = code
+    roomTitle.classList.add('is-code')
+    roomTitle.setAttribute('aria-label', `Room code ${code}`)
+  }
+  if (roomStatus) roomStatus.textContent = `You are in seat ${seat + 1} of 4. Share the code.`
+  if (roomCreate) roomCreate.hidden = true
+  if (roomForm) roomForm.hidden = true
+  if (roomFly) roomFly.hidden = false
+  if (roomLeave) roomLeave.hidden = false
+  if (roomChip) roomChip.textContent = `${code} · seat ${seat + 1}`
+  renderSeats(seats)
+  setCollapsed(false)
+}
+
+const session = new RoomSession({
+  onWelcome: (msg) => {
+    selfId = msg.playerId
+    game.enterOnline(msg.playerId, msg.seat)
+    showRoom(msg.code, msg.seat, msg.seats)
+  },
+  onRoom: (msg) => {
+    if (!selfId || msg.code !== roomCode) return
+    const mine = msg.seats.find((seat) => seat.id === selfId)
+    if (roomStatus && mine) roomStatus.textContent = `You are in seat ${mine.seat + 1} of 4. Share the code.`
+    if (roomChip && mine) roomChip.textContent = `${msg.code} · seat ${mine.seat + 1}`
+    renderSeats(msg.seats)
+  },
+  onState: (msg) => {
+    game.applyNetState(msg.riders)
+  },
+  onLeft: () => {
+    showLobby('Create a room and share the code, or join with one. Four seats.')
+  },
+  onError: (reason) => {
+    if (selfId && reason === 'busy') return
+    if (roomStatus) roomStatus.textContent = reasonText[reason] ?? 'The room could not be opened.'
+  },
+  onClose: () => {
+    showLobby('The connection dropped. Create or join again.')
+  },
+})
+
+game.bindNet((cmd, seq) => session.sendInput(cmd, seq))
+
+roomCreate?.addEventListener('click', () => {
+  if (roomStatus) roomStatus.textContent = 'Opening a room…'
+  session.create()
+})
+
+roomForm?.addEventListener('submit', (event) => {
+  event.preventDefault()
+  const code = roomCodeInput?.value ?? ''
+  if (!code.trim()) {
+    if (roomStatus) roomStatus.textContent = 'Enter a four-character code.'
+    return
+  }
+  if (roomStatus) roomStatus.textContent = 'Joining…'
+  session.join(code)
+})
+
+roomLeave?.addEventListener('click', () => {
+  session.leave()
+})
+
+roomFly?.addEventListener('click', () => setCollapsed(true))
+roomChip?.addEventListener('click', () => setCollapsed(false))
 
 async function boot(): Promise<void> {
   setProgress(0.46, 'Setting the hoops')
