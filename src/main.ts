@@ -17,10 +17,14 @@ const brake = document.querySelector<HTMLElement>('#brake')
 const boost = document.querySelector<HTMLElement>('#boost')
 const pass = document.querySelector<HTMLElement>('#pass')
 const bat = document.querySelector<HTMLElement>('#bat')
+const seeker = document.querySelector<HTMLElement>('#seeker')
 const shoot = document.querySelector<HTMLElement>('#shoot')
 const shootFill = document.querySelector<HTMLElement>('#shoot-fill')
 const scoreNum = document.querySelector<HTMLElement>('#score-num')
 const goal = document.querySelector<HTMLElement>('#goal')
+const role = document.querySelector<HTMLElement>('#role')
+const mark = document.querySelector<HTMLElement>('#mote-mark')
+const matchEnd = document.querySelector<HTMLElement>('#match-end')
 const incoming = document.querySelector<HTMLElement>('#incoming')
 const loading = document.querySelector<HTMLElement>('#loading')
 const bar = document.querySelector<HTMLElement>('#load-bar')
@@ -32,7 +36,7 @@ const veil = document.querySelector<HTMLElement>('#reset-veil')
 const hint = document.querySelector<HTMLElement>('#hint')
 const sound = document.querySelector<HTMLButtonElement>('#sound')
 
-if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !pass || !bat || !shoot || !loading || !bar || !status) {
+if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !pass || !bat || !seeker || !shoot || !loading || !bar || !status) {
   throw new Error('Fenice markup missing')
 }
 
@@ -44,8 +48,8 @@ const touchUi =
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
-    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot · Pass switches to your teammate · Bat'
-    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats'
+    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot · Pass switches to your teammate · Bat · Seeker'
+    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · V seeker'
 }
 if (params.has('shot')) hint?.classList.add('is-gone')
 const tune = mountTune()
@@ -73,12 +77,37 @@ const roomChip = document.querySelector<HTMLButtonElement>('#room-chip')
 document.body.classList.add('room-open')
 
 const started = performance.now()
-const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, (info) => {
+const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, seeker, (info) => {
   if (speedNum) speedNum.textContent = String(Math.round(info.speed))
   if (scoreNum) scoreNum.textContent = String(info.score)
+  if (role) {
+    if (info.matchOver) role.textContent = info.role === 'seeker' ? 'Seeker' : ''
+    else if (info.snitchLive && info.role === 'seeker') role.textContent = `Seeker · Snitch ${Math.round(info.snitchSpeed)}`
+    else if (info.snitchLive) role.textContent = `Snitch ${Math.round(info.snitchSpeed)}`
+    else role.textContent = info.role === 'seeker' ? 'Seeker' : ''
+  }
   if (goal) {
-    goal.textContent = info.goal > 0 ? 'Goal' : ''
-    goal.style.opacity = info.goal > 0 ? String(Math.min(1, info.goal)) : '0'
+    const caught = info.catch > 0
+    goal.textContent = caught ? 'Caught' : info.goal > 0 ? 'Goal' : ''
+    const fade = caught ? info.catch : info.goal
+    goal.style.opacity = fade > 0 ? String(Math.min(1, fade)) : '0'
+  }
+  seeker.classList.toggle('is-on', info.role === 'seeker')
+  seeker.setAttribute('aria-pressed', info.role === 'seeker' ? 'true' : 'false')
+  document.body.classList.toggle('is-seeker', info.role === 'seeker')
+  matchEnd?.classList.toggle('is-on', info.matchOver)
+  if (mark) {
+    const spot = info.mark
+    const show = !!spot && (spot.dist > 4 || !spot.inView)
+    mark.classList.toggle('is-on', show)
+    if (spot && show) {
+      const maxY = touchUi ? 0.48 : 0.82
+      const x = Math.min(0.92, Math.max(0.08, spot.x))
+      const y = Math.min(maxY, Math.max(0.12, spot.y))
+      mark.style.left = `${x * 100}%`
+      mark.style.top = `${y * 100}%`
+      mark.classList.toggle('is-edge', !spot.inView)
+    }
   }
   if (incoming) {
     const show = info.warn > 0 || info.flash > 0
@@ -96,6 +125,8 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
   if (boost) boost.classList.toggle('is-hot', info.boosting)
   tune?.stats(info)
 })
+
+document.querySelector('#again')?.addEventListener('click', () => game.rematch())
 
 sound?.addEventListener('click', () => {
   const on = game.toggleSound()

@@ -103,6 +103,69 @@ html, body {
   background: radial-gradient(ellipse at center, transparent 50%, rgba(255, 64, 12, 0.72) 100%);
 }
 
+#role {
+  margin: 2px 0 0;
+  text-align: center;
+  letter-spacing: 0.22em;
+  font-size: 11px;
+  color: var(--ember);
+  min-height: 1em;
+}
+
+#mote-mark {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 1.5px solid rgba(255, 225, 168, 0.9);
+  border-radius: 50%;
+  box-shadow: 0 0 14px rgba(255, 106, 44, 0.85);
+  display: none;
+  pointer-events: none;
+}
+
+#mote-mark.is-on { display: block; }
+
+#mote-mark.is-edge {
+  border-radius: 3px;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+}
+
+#match-end {
+  position: fixed;
+  z-index: 7;
+  left: 50%;
+  top: 38%;
+  transform: translateX(-50%);
+  text-align: center;
+  display: none;
+  pointer-events: none;
+}
+
+#match-end.is-on { display: block; }
+
+#match-end p {
+  margin: 0;
+  letter-spacing: 0.42em;
+  font-size: 14px;
+  color: var(--gold-2);
+}
+
+#again {
+  pointer-events: auto;
+  margin-top: 12px;
+  min-width: 96px;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 197, 110, 0.7);
+  background: rgba(42, 16, 12, 0.72);
+  color: var(--gold-2);
+  letter-spacing: 0.18em;
+  font: 600 13px Cinzel, Palatino, serif;
+}
+
 #speed .unit {
   margin-left: 0.4em;
   letter-spacing: 0.14em;
@@ -433,7 +496,7 @@ body.touch-ui #controls { display: flex; }
   pointer-events: none;
 }
 
-#pass, #bat, #shoot {
+#pass, #bat, #shoot, #seeker {
   position: relative;
   pointer-events: auto;
   touch-action: none;
@@ -463,16 +526,21 @@ body.touch-ui #controls { display: flex; }
 
 #pass.is-hot,
 #bat.is-hot,
-#shoot.is-hot {
+#shoot.is-hot,
+#seeker.is-on {
   background: radial-gradient(circle at 40% 35%, #ffe1a8, #ff6a2c 62%, #8a220c);
   color: #2a1008;
 }
+
+body.is-seeker #pass,
+body.is-seeker #shoot { display: none; }
 
 body.touch-ui #quaffle {
   left: 50%;
   right: auto;
   transform: translateX(-50%);
   bottom: calc(46% - 68px);
+  gap: 8px;
 }
 
 #room {

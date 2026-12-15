@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), and room codes (create, join, a full room, and that a client cannot set its own position).
+checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), and room codes (create, join, a full room, and that a client cannot set its own position).
 
 ## Fly
 
@@ -45,6 +45,7 @@ The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Dr
 | Shoot | Shoot button, hold then release | Hold F, or hold the left mouse button while looking. Charge grows from 0.12 s to 0.45 s |
 | Pass | Pass button. It goes to your teammate, and you switch onto their broom when they catch it | E, or right click. Same switch |
 | Bat | Bat button | Q, or the Bat button. The swing is 0.20 s |
+| Seeker | Seeker button. Stay with the snitch and match its speed | V, or the Seeker button. The catch is 30 and the match ends |
 
 `?tune=1` opens a flight tuner (world scale from 3× to 6×, speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). World scale grows the stadium. The broom stays human-sized. Without that flag the built-in defaults are used, including a 4× stadium. Add `?touch=1` to force the on-screen controls.
 
@@ -97,9 +98,13 @@ The hoop posts and the quaffle are glTF meshes with CC0 PBR maps. See `ASSETS.md
 
 Two ember-iron balls orbit the pitch, opposite ways, at 10 m/s. Q or Bat swings. From 0.06 s to 0.16 s of that swing, a ball inside 1.5 m and inside a 70° arc in front of the nose is sent at 38 m/s along the aim. If that aim is within 12° of the other flyer and they are close enough, the ball turns toward them for 2.2 s and their view flashes Incoming. A ball whose path meets a flyer adds 16 m/s along its travel, dulls the stick for a moment, and drops a carried quaffle without handing it to the batter. The balls do not score. Orbit size follows the stadium scale. The balls themselves stay rider-sized.
 
+## Seeker
+
+The snitch is a small ember. It flies the pitch, between 6 and 28 meters up at 1×, and that band grows with the stadium. It jinks, and when a broom is within 6 m the next heading turns away. V, or the Seeker button, takes that seat. Only the seeker can catch it. Stay within 0.65 m for a tenth of a second, with your speed within 8 m/s of the number under the score. The catch adds 30 to whatever you have already scored, and the match ends. Nothing scores after that. Again starts a new flight. The field seat still plays the quaffle, and it cannot catch the snitch. In solo the ember is already loose.
+
 ## Later
 
-An ember mote whose catch is worth 30 and ends the match, then two sides of two riders with an eight-minute cap. The flight model stays in `src/game/flight.ts`.
+Two sides of two riders with an eight-minute cap. The flight model stays in `src/game/flight.ts`.
 
 ## Licenses
 

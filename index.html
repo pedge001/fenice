@@ -29,20 +29,27 @@
       <p id="wordmark">Fenice</p>
       <p id="score" aria-label="Score"><span id="score-num">0</span></p>
       <p id="speed"><span id="speed-num">26</span><span class="unit">m/s</span></p>
+      <p id="role" aria-live="polite"></p>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div id="mote-mark" aria-hidden="true"></div>
       <div id="boost-meter" aria-label="Boost">
         <div id="boost-fill"></div>
       </div>
       <button id="sound" type="button" aria-pressed="true" aria-label="Wind sound on">Wind</button>
-      <p id="hint">Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats</p>
+      <p id="hint">Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · V seeker</p>
       <p id="goal" aria-live="polite"></p>
       <p id="incoming" aria-live="polite">Incoming</p>
       <p id="stall" aria-live="polite">Stall</p>
     </header>
     <div id="reset-veil" aria-hidden="true"><p>Rise</p></div>
+    <div id="match-end" aria-live="polite">
+      <p>Match over</p>
+      <button id="again" type="button">Again</button>
+    </div>
     <div id="quaffle">
       <button id="pass" type="button" tabindex="-1">Pass</button>
       <button id="bat" type="button" tabindex="-1">Bat</button>
+      <button id="seeker" type="button" tabindex="-1" aria-pressed="false">Seeker</button>
       <button id="shoot" type="button" tabindex="-1" aria-label="Shoot, hold to charge">
         <span id="shoot-fill"></span>
         <span class="q-label">Shoot</span>

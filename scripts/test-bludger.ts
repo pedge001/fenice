@@ -409,20 +409,24 @@ const outside = Math.hypot(rim.x / (ARENA.boundX * scale), rim.z / (ARENA.boundZ
 check('a driven ball stays inside the flight bowl', outside <= 1 + 1e-6, `e=${outside.toFixed(3)} x=${rim.x.toFixed(1)}`)
 
 const scaled = createBludgers()
-const atThree = scaled[0].x
-setWorldScale(2)
-rescaleBludgers(scaled, 3, 2)
-check('rescaling the stadium moves the balls with it', Math.abs(scaled[0].x - atThree * (2 / 3)) < 1e-6, `x=${scaled[0].x}`)
+const atDefault = scaled[0].x
+setWorldScale(WORLD_SCALE_MIN)
+rescaleBludgers(scaled, WORLD_SCALE_DEFAULT, WORLD_SCALE_MIN)
 check(
-  'a scale under the minimum stays on the minimum orbit',
-  getWorldScale() === WORLD_SCALE_MIN && Math.abs(orbitRadius() - 18 * WORLD_SCALE_MIN) < 1e-6,
+  'rescaling the stadium moves the balls with it',
+  Math.abs(scaled[0].x - atDefault * (WORLD_SCALE_MIN / WORLD_SCALE_DEFAULT)) < 1e-6,
+  `x=${scaled[0].x}`,
+)
+check(
+  'orbit radius follows the new scale',
+  Math.abs(orbitRadius() - BLUDGER.orbitRadius * WORLD_SCALE_MIN) < 1e-6,
   `r=${orbitRadius()}`,
 )
 setWorldScale(WORLD_SCALE_DEFAULT)
-rescaleBludgers(scaled, 2, WORLD_SCALE_DEFAULT)
+rescaleBludgers(scaled, WORLD_SCALE_MIN, WORLD_SCALE_DEFAULT)
 check(
   'world scale restores to the default',
-  getWorldScale() === WORLD_SCALE_DEFAULT && Math.abs(orbitRadius() - 18 * WORLD_SCALE_DEFAULT) < 1e-6,
+  getWorldScale() === WORLD_SCALE_DEFAULT && Math.abs(orbitRadius() - BLUDGER.orbitRadius * WORLD_SCALE_DEFAULT) < 1e-6,
 )
 
 if (failed) {

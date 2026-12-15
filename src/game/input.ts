@@ -6,6 +6,8 @@ export interface ActionCmd {
   shootHeld: boolean
   /** Edge. Starts a bat swing. */
   bat: boolean
+  /** Edge. Takes or leaves the seeker seat. */
+  seeker: boolean
 }
 
 const STICK_R = 58
@@ -21,6 +23,7 @@ export class Input {
   private lookPitch = 0
   private passEdge = false
   private batEdge = false
+  private seekerEdge = false
   private shootKey = false
   private shootPointer = false
   private shootMouse = false
@@ -40,6 +43,7 @@ export class Input {
     private readonly passEl: HTMLElement,
     private readonly shootEl: HTMLElement,
     private readonly batEl: HTMLElement,
+    private readonly seekerEl: HTMLElement,
   ) {
     this.stick.addEventListener('pointerdown', this.onStickDown)
     this.stick.addEventListener('pointermove', this.onStickMove)
@@ -56,6 +60,7 @@ export class Input {
     this.boostEl.addEventListener('pointercancel', this.onBoostUp)
     this.passEl.addEventListener('pointerdown', this.onPassDown)
     this.batEl.addEventListener('pointerdown', this.onBatDown)
+    this.seekerEl.addEventListener('pointerdown', this.onSeekerDown)
     this.shootEl.addEventListener('pointerdown', this.onShootDown)
     this.shootEl.addEventListener('pointerup', this.onShootUp)
     this.shootEl.addEventListener('pointercancel', this.onShootUp)
@@ -107,9 +112,11 @@ export class Input {
   takeActions(): ActionCmd {
     const pass = this.passEdge
     const bat = this.batEdge
+    const seeker = this.seekerEdge
     this.passEdge = false
     this.batEdge = false
-    return { pass, shootHeld: this.shootKey || this.shootPointer || this.shootMouse, bat }
+    this.seekerEdge = false
+    return { pass, shootHeld: this.shootKey || this.shootPointer || this.shootMouse, bat, seeker }
   }
 
   private mark(e: Event): void {
@@ -118,7 +125,7 @@ export class Input {
   }
 
   private blocked(target: EventTarget | null): boolean {
-    return target instanceof Element && !!target.closest('#controls, #tune, #quaffle, #hud button, #room')
+    return target instanceof Element && !!target.closest('#controls, #tune, #quaffle, #match-end, #hud button, #room')
   }
 
   private onStickDown = (e: PointerEvent): void => {
@@ -229,6 +236,7 @@ export class Input {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC'].includes(e.code)) e.preventDefault()
     if (e.code === 'KeyE' && !e.repeat) this.passEdge = true
     if (e.code === 'KeyQ' && !e.repeat) this.batEdge = true
+    if (e.code === 'KeyV' && !e.repeat) this.seekerEdge = true
     if (e.code === 'KeyF') this.shootKey = true
     this.keys.add(e.code)
     this.touched = true
@@ -257,6 +265,11 @@ export class Input {
     this.batEdge = true
     this.batEl.classList.add('is-hot')
     window.setTimeout(() => this.batEl.classList.remove('is-hot'), 180)
+  }
+
+  private onSeekerDown = (e: PointerEvent): void => {
+    this.mark(e)
+    this.seekerEdge = true
   }
 
   private onShootDown = (e: PointerEvent): void => {
