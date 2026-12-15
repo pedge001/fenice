@@ -29,7 +29,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
 import type { Quality } from '../quality'
-import { makePhoenixBanner } from './textures'
+import { makeCrowdSprite, makePhoenixBanner } from './textures'
 import { simTime } from './uniforms'
 
 export interface PbrSet {
@@ -137,7 +137,7 @@ function dress(root: Object3D, maps: WorldMaps, gold: MeshStandardMaterial): voi
     mesh.castShadow = true
     mesh.receiveShadow = true
     if (name === 'Stone') {
-      mesh.material = pbr(maps.stone, '#e4d0ae', 0.84, 0.02, 0.22, 0.12)
+      mesh.material = pbr(maps.stone, '#a67c52', 0.9, 0.02, 0.3, 0.55)
       mesh.material.side = DoubleSide
     } else if (name === 'Timber') mesh.material = pbr(maps.wood, '#4a2e1c', 0.62, 0.04, 0.35, 0.4)
     else if (name === 'Wood') mesh.material = pbr(maps.wood, '#8a5a32', 0.32, 0.14, 0.7, 0.42)
@@ -158,7 +158,16 @@ function dress(root: Object3D, maps: WorldMaps, gold: MeshStandardMaterial): voi
     }
     else if (name === 'Bristle') mesh.material = pbr(maps.wood, '#2a1a10', 0.9, 0, 0.15)
     else if (name === 'Crowd') {
-      const mat = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, metalness: 0, vertexColors: true })
+      const mat = new MeshStandardMaterial({
+        map: makeCrowdSprite(),
+        color: '#ffffff',
+        roughness: 0.8,
+        metalness: 0,
+        vertexColors: true,
+        transparent: true,
+        alphaTest: 0.4,
+        side: DoubleSide,
+      })
       mesh.material = mat
     } else if (name === 'Banner') {
       const mat = new MeshStandardMaterial({

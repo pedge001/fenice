@@ -150,7 +150,7 @@ export class Game {
     })
     this.renderer.outputColorSpace = SRGBColorSpace
     this.renderer.toneMapping = ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.08
+    this.renderer.toneMappingExposure = 0.86
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatioCap))
     this.renderer.shadowMap.enabled = quality.shadows
     this.renderer.shadowMap.type = PCFShadowMap
@@ -159,8 +159,8 @@ export class Game {
     this.camera.position.set(BROOM_AXIS.camera.x, BROOM_AXIS.camera.y, BROOM_AXIS.camera.z)
     this.camera.rotation.set(BROOM_AXIS.cameraPitch, 0, 0)
     this.scene.fog = new Fog(0x6a3a22, view.fogNear, view.fogFar)
-    this.scene.add(new HemisphereLight(0xc9d6ff, 0x7a5436, 0.78))
-    this.sun = new DirectionalLight(0xffe2b6, 2.7)
+    this.scene.add(new HemisphereLight(0xffc49a, 0x6a4030, 0.28))
+    this.sun = new DirectionalLight(0xffb15a, 1.25)
     this.sun.castShadow = quality.shadows
     this.sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
     this.sun.shadow.camera.near = 12
@@ -175,7 +175,7 @@ export class Game {
     this.scene.add(this.sun)
     this.scene.add(this.sunTarget)
     this.sun.target = this.sunTarget
-    const rim = new DirectionalLight(0x7380d4, 0.62)
+    const rim = new DirectionalLight(0xc48a62, 0.18)
     rim.position.copy(SUN_DIR).multiplyScalar(-90)
     this.scene.add(rim)
 

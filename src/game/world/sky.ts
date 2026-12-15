@@ -44,9 +44,9 @@ void main() {
   vec3 high = vec3(0.04, 0.045, 0.16);
   vec3 mid = vec3(0.62, 0.22, 0.06);
   vec3 horizon = vec3(0.95, 0.38, 0.06);
-  vec3 sky = mix(horizon, mid, smoothstep(-0.02, 0.09, h));
-  sky = mix(sky, high, smoothstep(0.07, 0.26, h));
-  sky = mix(sky, zenith, smoothstep(0.2, 0.55, h));
+  vec3 sky = mix(horizon, mid, smoothstep(0.0, 0.18, h));
+  sky = mix(sky, high, smoothstep(0.16, 0.42, h));
+  sky = mix(sky, zenith, smoothstep(0.38, 0.75, h));
   float sunDot = max(dot(dir, normalize(uSun)), 0.0);
   vec3 sunCol = vec3(1.0, 0.78, 0.38);
   sky += vec3(1.0, 0.95, 0.75) * smoothstep(0.9992, 0.9998, sunDot);

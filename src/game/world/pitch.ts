@@ -39,24 +39,10 @@ export function createPitch(): Mesh {
         }
         vec3 feniceGrass(vec2 p){
           float s = max(uWorldScale, 0.001);
-          float n = feniceNoise(p * 0.15) * 0.7 + feniceNoise(p * 0.47) * 0.3;
-          float stripe = smoothstep(0.36, 0.64, fract(p.x * 0.048));
-          vec3 col = mix(vec3(0.03, 0.1, 0.035), vec3(0.05, 0.16, 0.05), stripe);
-          col *= 0.88 + n * 0.26;
-          float e = (p.x * p.x) / (28.0 * 28.0 * s * s) + (p.y * p.y) / (48.0 * 48.0 * s * s);
-          float inField = smoothstep(1.05, 0.96, e);
-          vec3 dirt = vec3(0.46, 0.34, 0.22);
-          vec3 outer = vec3(0.22, 0.20, 0.22);
-          col = mix(mix(outer, dirt, smoothstep(1.45, 1.02, e)), col, inField);
-          float chalk = smoothstep(0.018, 0.0, abs(e - 0.90));
-          chalk = max(chalk, smoothstep(0.12 * s, 0.0, abs(p.x)) * step(abs(p.y), 46.0 * s));
-          chalk = max(chalk, smoothstep(0.11 * s, 0.0, abs(p.y)) * step(abs(p.x), 16.0 * s));
-          chalk = max(chalk, smoothstep(0.15 * s, 0.0, abs(length(p) - 8.0 * s)));
-          float arcN = abs(length(p - vec2(0.0, -33.0 * s)) - 11.0 * s);
-          float arcS = abs(length(p - vec2(0.0, 33.0 * s)) - 11.0 * s);
-          chalk = max(chalk, smoothstep(0.13 * s, 0.0, arcN) * step(-33.0 * s, p.y) * step(p.y, -20.0 * s));
-          chalk = max(chalk, smoothstep(0.13 * s, 0.0, arcS) * step(p.y, 33.0 * s) * step(20.0 * s, p.y));
-          col = mix(col, vec3(0.95, 0.92, 0.84), clamp(chalk, 0.0, 1.0) * inField);
+          float n = feniceNoise(p * 0.04);
+          float stripe = smoothstep(0.42, 0.58, fract(p.y * 0.012 / s));
+          vec3 col = mix(vec3(0.012, 0.04, 0.014), vec3(0.02, 0.065, 0.02), stripe);
+          col *= 0.96 + n * 0.06;
           return col;
         }`,
       )

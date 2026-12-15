@@ -151,6 +151,26 @@ export function makeBanner(kind: BannerKind): Texture {
   return texOf(c)
 }
 
+/** White spectator card. Vertex colors tint the cloak. */
+export function makeCrowdSprite(): Texture {
+  const { canvas: c, ctx } = canvas(128, 256)
+  ctx.clearRect(0, 0, 128, 256)
+  ctx.fillStyle = '#fff'
+  ctx.beginPath()
+  ctx.moveTo(28, 250)
+  ctx.lineTo(100, 250)
+  ctx.lineTo(84, 90)
+  ctx.lineTo(44, 90)
+  ctx.closePath()
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(64, 62, 26, 0, Math.PI * 2)
+  ctx.fill()
+  const tex = texOf(c)
+  tex.premultiplyAlpha = false
+  return tex
+}
+
 /** Crimson banner with an original gold phoenix. Not a house crest. */
 export function makePhoenixBanner(): Texture {
   const { canvas: c, ctx } = canvas(512, 1024)
