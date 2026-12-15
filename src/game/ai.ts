@@ -1,5 +1,4 @@
 import { ARENA } from './arena.ts'
-import { BLUDGER, batConnects } from './bludger.ts'
 import { flightForward, type FlightCmd, type FlightState } from './flight.ts'
 import { clamp } from './math.ts'
 import { getWorldScale } from './scale.ts'
@@ -9,7 +8,6 @@ export interface BotRead {
   seat: number
   team: TeamId
   role: SeatJob
-  elapsed: number
   self: FlightState
   riders: readonly FlightState[]
   carrier: number
@@ -88,31 +86,18 @@ export function botCommand(read: BotRead): BotAct {
   const toHoop = dist(self, hoop)
   const far = toHoop > 36
 
-  if (read.role === 'special' && read.elapsed >= 60 && read.snitch?.live) {
+  if (read.role === 'seeker') {
     const mote = read.snitch
-    const gap = dist(self, mote)
-    const boost = gap > 14 && self.boost >= 0.4
-    return { cmd: steer(self, mote, { thrust: gap > 20, boost }), pass: false, shoot: false, bat: false, shootLeft: 0 }
-  }
-
-  if (read.role === 'special') {
-    let ball = read.bludgers[0]
-    let best = dist(self, ball)
-    for (const other of read.bludgers) {
-      const d = dist(self, other)
-      if (d < best) {
-        best = d
-        ball = other
-      }
+    if (mote?.live) {
+      const gap = dist(self, mote)
+      const boost = gap > 14 && self.boost >= 0.4
+      return { cmd: steer(self, mote, { thrust: gap > 20, boost }), pass: false, shoot: false, bat: false, shootLeft: 0 }
     }
-    const nose = flightForward(self)
-    const bat = best < BLUDGER.reach + BLUDGER.radius + 0.4 && batConnects(nose, self, ball)
-    const target = best < 12 * getWorldScale() ? ball : nearestEnemy
     return {
-      cmd: steer(self, target, { thrust: dist(self, target) > 16 }),
+      cmd: steer(self, { x: 0, y: self.y, z: 0 }, { thrust: true }),
       pass: false,
       shoot: false,
-      bat,
+      bat: false,
       shootLeft: 0,
     }
   }

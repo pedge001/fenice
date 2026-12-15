@@ -30,7 +30,7 @@ export class RoomSession {
     this.enqueue({ t: 'join', code })
   }
 
-  pick(team: 0 | 1, role: 'field' | 'special'): void {
+  pick(team: 0 | 1, role: 'field' | 'seeker'): void {
     this.ensure()
     this.enqueue({ t: 'pick', team, role })
   }

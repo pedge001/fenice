@@ -215,11 +215,15 @@ let selfId = ''
 let selfSeat = 0
 let roomCode = ''
 let pickTeam: 0 | 1 = 0
-let pickRole: 'field' | 'special' = 'field'
+let pickRole: 'field' | 'seeker' = 'field'
 let matchStarted = false
 
-function seatJob(seat: number): { team: 0 | 1; role: 'field' | 'special' } {
-  return { team: seat < 2 ? 0 : 1, role: seat % 2 === 0 ? 'field' : 'special' }
+function seatJob(seat: number): { team: 0 | 1; role: 'field' | 'seeker' } {
+  return { team: seat < 2 ? 0 : 1, role: seat % 2 === 0 ? 'field' : 'seeker' }
+}
+
+function roleTitle(role: 'field' | 'seeker'): string {
+  return role === 'seeker' ? 'Seeker' : 'Field'
 }
 
 function paintPick(): void {
@@ -270,7 +274,7 @@ function showLobby(message: string): void {
 function seatLabel(seat: number, who: SeatInfo | undefined): string {
   const job = who ? { team: who.team, role: who.role } : seatJob(seat)
   const side = job.team === 0 ? 'Ember' : 'Indigo'
-  const roleName = job.role === 'special' ? 'Special' : 'Field'
+  const roleName = roleTitle(job.role)
   let name = 'Open'
   if (who) {
     if (who.id === selfId) name = 'You'
@@ -307,7 +311,7 @@ function showRoom(code: string, seat: number, seats: SeatInfo[]): void {
     roomTitle.setAttribute('aria-label', `Room code ${code}`)
   }
   if (roomStatus) {
-    roomStatus.textContent = `You are ${job.team === 0 ? 'Ember' : 'Indigo'} ${job.role === 'special' ? 'Special' : 'Field'}. Share the code, then start.`
+    roomStatus.textContent = `You are ${job.team === 0 ? 'Ember' : 'Indigo'} ${roleTitle(job.role)}. Share the code, then start.`
   }
   if (roomCreate) roomCreate.hidden = true
   if (roomForm) roomForm.hidden = true
@@ -335,7 +339,7 @@ const session = new RoomSession({
     if (msg.seats.some((seat) => seat.bot)) matchStarted = true
     if (roomStatus && mine && !matchStarted) {
       const job = seatJob(mine.seat)
-      roomStatus.textContent = `You are ${job.team === 0 ? 'Ember' : 'Indigo'} ${job.role === 'special' ? 'Special' : 'Field'}. Share the code, then start.`
+      roomStatus.textContent = `You are ${job.team === 0 ? 'Ember' : 'Indigo'} ${roleTitle(job.role)}. Share the code, then start.`
     }
     if (matchStarted) {
       if (roomPick) roomPick.hidden = true
@@ -351,7 +355,7 @@ const session = new RoomSession({
     paintPick()
     game.retargetSeat(msg.seat)
     if (roomStatus) {
-      roomStatus.textContent = `You are ${msg.team === 0 ? 'Ember' : 'Indigo'} ${msg.role === 'special' ? 'Special' : 'Field'}. Share the code, then start.`
+      roomStatus.textContent = `You are ${msg.team === 0 ? 'Ember' : 'Indigo'} ${roleTitle(msg.role)}. Share the code, then start.`
     }
   },
   onState: (msg) => {
@@ -414,7 +418,7 @@ document.querySelectorAll<HTMLButtonElement>('#pick-team button').forEach((butto
 
 document.querySelectorAll<HTMLButtonElement>('#pick-role button').forEach((button) => {
   button.addEventListener('click', () => {
-    pickRole = button.dataset.role === 'special' ? 'special' : 'field'
+    pickRole = button.dataset.role === 'seeker' ? 'seeker' : 'field'
     paintPick()
     session.pick(pickTeam, pickRole)
   })

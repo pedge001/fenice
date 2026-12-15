@@ -22,7 +22,7 @@ export interface SeatInfo {
   seat: number
   id: string
   team: 0 | 1
-  role: 'field' | 'special'
+  role: 'field' | 'seeker'
   bot: boolean
 }
 
@@ -93,7 +93,7 @@ export interface InputMessage {
 export type ClientMessage =
   | { t: 'create' }
   | { t: 'join'; code: string }
-  | { t: 'pick'; team: 0 | 1; role: 'field' | 'special' }
+  | { t: 'pick'; team: 0 | 1; role: 'field' | 'seeker' }
   | { t: 'start' }
   | { t: 'rematch' }
   | { t: 'leave' }
@@ -102,7 +102,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { t: 'welcome'; playerId: string; code: string; seat: number; seats: SeatInfo[] }
   | { t: 'room'; code: string; seats: SeatInfo[] }
-  | { t: 'seat'; seat: number; team: 0 | 1; role: 'field' | 'special' }
+  | { t: 'seat'; seat: number; team: 0 | 1; role: 'field' | 'seeker' }
   | { t: 'state'; tick: number; riders: RiderSnapshot[]; match: MatchSnapshot | null }
   | { t: 'left' }
   | { t: 'error'; reason: 'unknown' | 'full' | 'busy' | 'taken' | 'closed' }

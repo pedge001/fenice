@@ -6,8 +6,6 @@ export const MATCH = {
   seconds: 8 * 60,
   countdown: 3,
   extra: 45,
-  /** The special seat becomes the seeker, and the snitch is released. */
-  release: 60,
   freeze: 1.1,
   banner: 3,
 } as const
@@ -15,7 +13,7 @@ export const MATCH = {
 export const TEAM_NAME = ['Ember', 'Indigo'] as const
 
 export type TeamId = 0 | 1
-export type SeatJob = 'field' | 'special'
+export type SeatJob = 'field' | 'seeker'
 
 export interface SeatPlan {
   seat: number
@@ -23,12 +21,12 @@ export interface SeatPlan {
   role: SeatJob
 }
 
-/** Seat 0 and 1 are Ember. Seat 2 and 3 are Indigo. The odd seat on a side is special. */
+/** Seat 0 and 1 are Ember. Seat 2 and 3 are Indigo. The odd seat on a side is the seeker. */
 export const SEAT_PLAN: readonly SeatPlan[] = [
   { seat: 0, team: 0, role: 'field' },
-  { seat: 1, team: 0, role: 'special' },
+  { seat: 1, team: 0, role: 'seeker' },
   { seat: 2, team: 1, role: 'field' },
-  { seat: 3, team: 1, role: 'special' },
+  { seat: 3, team: 1, role: 'seeker' },
 ]
 
 export function planBySeat(seat: number): SeatPlan {
@@ -68,7 +66,7 @@ export function matchSpawn(seat: number): FlightState {
   return state
 }
 
-export function roleLabel(role: SeatJob, elapsed: number): 'Field' | 'Beater' | 'Seeker' {
-  if (role === 'field') return 'Field'
-  return elapsed >= MATCH.release ? 'Seeker' : 'Beater'
+/** The seeker seat keeps that name for the whole match. There is no timed swap. */
+export function roleLabel(role: SeatJob): 'Field' | 'Seeker' {
+  return role === 'seeker' ? 'Seeker' : 'Field'
 }
