@@ -37,16 +37,16 @@ check('a goal is 10', QUAFFLE.goalPoints === 10)
 check('a snitch catch is 30', SNITCH.points === 30)
 check('the cap is 8 minutes', MATCH.seconds === 480)
 check('extra time is 45 seconds', MATCH.extra === 45)
-check('the snitch waits 60 seconds', MATCH.release === 60)
 check('iron balls still knock at 16 m/s', BLUDGER.knockback === 16)
 
 check(
-  'two teams and two roles',
+  'two teams, one seeker each',
   SEAT_PLAN.length === 4 &&
     SEAT_PLAN.filter((seat) => seat.team === 0).length === 2 &&
     SEAT_PLAN.filter((seat) => seat.team === 1).length === 2 &&
     SEAT_PLAN.filter((seat) => seat.role === 'field').length === 2 &&
-    SEAT_PLAN.filter((seat) => seat.role === 'special').length === 2,
+    SEAT_PLAN.filter((seat) => seat.team === 0 && seat.role === 'seeker').length === 1 &&
+    SEAT_PLAN.filter((seat) => seat.team === 1 && seat.role === 'seeker').length === 1,
 )
 
 function fresh(): MatchSim {
@@ -56,9 +56,30 @@ function fresh(): MatchSim {
 
 const labels = fresh()
 labels.phase = 'live'
-check('special starts as the beater', labels.view().roles[1] === 'Beater' && labels.view().roles[0] === 'Field')
-labels.elapsed = 61
-check('special becomes the seeker at 60 seconds', labels.view().roles[1] === 'Seeker' && labels.view().roles[3] === 'Seeker')
+check(
+  'the seeker seat starts as the seeker',
+  labels.view().roles.join(',') === 'Field,Seeker,Field,Seeker',
+  labels.view().roles.join(','),
+)
+labels.elapsed = 59.97
+labels.clock = 400
+labels.tick(0.05)
+check(
+  'there is no role swap at 60 seconds',
+  labels.elapsed >= 60 &&
+    labels.view().roles.join(',') === 'Field,Seeker,Field,Seeker' &&
+    labels.banner === '',
+  `elapsed=${labels.elapsed} roles=${labels.view().roles.join(',')} banner=${labels.banner}`,
+)
+
+const opened = fresh()
+opened.countdown = 0.01
+opened.tick(0.02)
+check(
+  'the snitch is live when the match starts',
+  opened.phase === 'live' && opened.snitch.live && opened.elapsed === 0,
+  `phase=${opened.phase} live=${opened.snitch.live} elapsed=${opened.elapsed}`,
+)
 
 const clock = fresh()
 clock.phase = 'live'
@@ -154,14 +175,27 @@ function parkOnMote(sim: MatchSim, seat: number): void {
   for (let i = 0; i < 4; i++) sim['contact'][i] = 0
 }
 
-const seeker = fresh()
-seeker.phase = 'live'
-seeker.elapsed = 61
-parkOnMote(seeker, 1)
-for (let i = 0; i < 2; i++) seeker.states[i === 0 ? 0 : 2].y = 4
-seeker.states[3].y = 4
-for (let i = 0; i < 6; i++) seeker.tick(TICK_DT)
-check('the seeker catch is 30 and ends the match', seeker.phase === 'over' && seeker.reason === 'snitch' && seeker.scores[0] === 30, `phase=${seeker.phase} scores=${seeker.scores.join(',')} reason=${seeker.reason}`)
+function catchAttempt(seat: number, elapsed: number): MatchSim {
+  const sim = fresh()
+  sim.phase = 'live'
+  sim.elapsed = elapsed
+  sim.clock = 400
+  parkOnMote(sim, seat)
+  for (let i = 0; i < 4; i++) {
+    if (i !== seat) sim.states[i].y = 4
+  }
+  for (let i = 0; i < 6; i++) sim.tick(TICK_DT)
+  return sim
+}
+
+const seeker = catchAttempt(1, 4)
+check('a seeker can catch from the start of the match', seeker.phase === 'over' && seeker.reason === 'snitch' && seeker.scores[0] === 30, `phase=${seeker.phase} scores=${seeker.scores.join(',')} reason=${seeker.reason}`)
+
+const later = catchAttempt(1, 240)
+check('a seeker can still catch after 60 seconds', later.phase === 'over' && later.reason === 'snitch' && later.scores[0] === 30, `phase=${later.phase} scores=${later.scores.join(',')} reason=${later.reason}`)
+
+const indigo = catchAttempt(3, 90)
+check('the other seeker can catch for the whole match', indigo.phase === 'over' && indigo.reason === 'snitch' && indigo.scores[1] === 30, `phase=${indigo.phase} scores=${indigo.scores.join(',')} reason=${indigo.reason}`)
 
 const banked = seeker.scores[0]
 seeker.quaffle.x = north.x
@@ -173,25 +207,22 @@ seeker.quaffle.lock = 0
 seeker.tick(TICK_DT)
 check('nothing scores after the catch', seeker.scores[0] === banked && seeker.scores[1] === 0, `scores=${seeker.scores.join(',')}`)
 
-const field = fresh()
-field.phase = 'live'
-field.elapsed = 61
-parkOnMote(field, 0)
-field.states[1].y = 4
-field.states[2].y = 4
-field.states[3].y = 4
-for (let i = 0; i < 8; i++) field.tick(TICK_DT)
-check('the field seat cannot catch the snitch', field.phase === 'live' && field.scores[0] === 0 && field.scores[1] === 0, `phase=${field.phase} scores=${field.scores.join(',')}`)
+const field = catchAttempt(0, 4)
+check('the field seat cannot catch the snitch', field.phase === 'live' && field.snitch.caught === false && field.scores[0] === 0 && field.scores[1] === 0, `phase=${field.phase} scores=${field.scores.join(',')} caught=${field.snitch.caught}`)
 
-const early = fresh()
-early.phase = 'live'
-early.elapsed = 10
-parkOnMote(early, 1)
-early.states[0].y = 4
-early.states[2].y = 4
-early.states[3].y = 4
-for (let i = 0; i < 8; i++) early.tick(TICK_DT)
-check('a beater cannot catch the snitch before 60 seconds', early.phase === 'live' && early.snitch.caught === false, `phase=${early.phase} caught=${early.snitch.caught}`)
+const fieldLater = catchAttempt(2, 240)
+check('a field seat still cannot catch after 60 seconds', fieldLater.phase === 'live' && fieldLater.snitch.caught === false && fieldLater.scores[0] === 0 && fieldLater.scores[1] === 0, `phase=${fieldLater.phase} caught=${fieldLater.snitch.caught}`)
+
+function bothSwing(elapsed: number): boolean {
+  const sim = fresh()
+  sim.phase = 'live'
+  sim.elapsed = elapsed
+  sim.clock = 400
+  for (let seat = 0; seat < 4; seat++) sim.hold(seat, idle, { bat: true })
+  sim.tick(TICK_DT)
+  return sim.view().swing.every((time) => time >= 0)
+}
+check('field and seeker can both swing for the whole match', bothSwing(12) && bothSwing(90))
 
 const timeUp = fresh()
 timeUp.phase = 'live'
@@ -234,7 +265,7 @@ check('start fills the room', started.ok && started.ok && started.seats.length =
 const mine = started.ok ? started.seats.find((seat) => seat.id === host.room.playerId) : undefined
 const mates = started.ok ? started.seats.filter((seat) => seat.bot && mine && seat.team === mine.team) : []
 const foes = started.ok ? started.seats.filter((seat) => seat.bot && mine && seat.team !== mine.team) : []
-check('an empty partner seat is one AI teammate', mates.length === 1 && mates[0].role === 'special', `mates=${mates.length}`)
+check('an empty partner seat is one AI teammate', mates.length === 1 && mates[0].role === 'seeker', `mates=${mates.length} role=${mates[0]?.role}`)
 check('the other side is filled too', foes.length === 2, `foes=${foes.length}`)
 
 const again = hub.start(host.room.playerId)
@@ -259,9 +290,14 @@ const picked = new RoomHub()
 const opener = picked.create()
 if (!opener.ok) throw new Error('pick create failed')
 const movedSeat = picked.pick(opener.room.playerId, 1, 'field')
-check('a flyer can take Indigo field', movedSeat.ok && movedSeat.seats.some((seat) => seat.id === opener.room.playerId && seat.seat === 2 && seat.team === 1))
+check('a flyer can take Indigo field', movedSeat.ok && movedSeat.seats.some((seat) => seat.id === opener.room.playerId && seat.seat === 2 && seat.team === 1 && seat.role === 'field'))
 const blocked = picked.pick(opener.room.playerId, 1, 'field')
 check('the seat they already hold is not taken', blocked.ok === true)
+const seekerSeat = picked.pick(opener.room.playerId, 0, 'seeker')
+check(
+  'a flyer can take the seeker seat',
+  seekerSeat.ok && seekerSeat.seats.some((seat) => seat.id === opener.room.playerId && seat.seat === 1 && seat.role === 'seeker'),
+)
 
 function waitOpen(ws: WebSocket): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -306,7 +342,7 @@ const match = state.match as { phase: string; clock: number; scores: number[]; r
 const riders = state.riders as unknown[]
 check('the socket match is on the same server', match.phase === 'countdown' && match.clock === 480 && match.scores[0] === 0 && match.scores[1] === 0, `phase=${match?.phase}`)
 check('the socket state has four flyers', riders.length === 4)
-check('roles travel with the state', match.roles[0] === 'Field' && match.roles[1] === 'Beater')
+check('roles travel with the state', match.roles[0] === 'Field' && match.roles[1] === 'Seeker', match.roles.join(','))
 
 ws.close()
 server.closeAllConnections()

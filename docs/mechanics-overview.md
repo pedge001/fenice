@@ -330,22 +330,22 @@ A rider hit takes 16 m/s of knockback along the bludger's velocity, stick scale 
 
 ### 2.8 Seeker and the snitch
 
-The snitch is an ember mote, catch radius 0.12 m. It is not in the world for the first 60 s. After release it flies at 24 to 32 m/s, picks a new heading every 0.7 to 1.4 s, and may change heading by up to 1.3 rad per retarget. Height stays between 6 and 28 m. It stays inside the pitch ellipse (28 × 48) plus a 10 m margin. It prefers open air: if a rider is within 6 m it biases the next heading away from them.
+The snitch is an ember mote, catch radius 0.12 m. It is loose for the whole match. It flies at 24 to 32 m/s, picks a new heading every 0.7 to 1.4 s, and may change heading by up to 1.3 rad per retarget. Height stays between 6 and 28 m. It stays inside the pitch ellipse (28 × 48) plus a 10 m margin. It prefers open air: if a rider is within 6 m it biases the next heading away from them.
 
-Only the seeker seat can catch it. Overlap of 0.65 m has to hold for 0.10 s, and the seeker's speed has to be within 8 m/s of the mote. Catch is +30 and the match ends on that frame. No other score is added after it. Chasers are not backup seekers. In a 2v2 the special seat is the beater until 60 s and the seeker after that, with a 3 s banner at the change and the bat action replaced by the catch. Their broom does not change.
+Only the seeker seat can catch it. Overlap of 0.65 m has to hold for 0.10 s, and the seeker's speed has to be within 8 m/s of the mote. Catch is +30 and the match ends on that frame. No other score is added after it. The field seat is not a backup seeker. In a 2v2 each side has one seeker for the whole match. Both seats can still swing at an iron ball. The broom does not change.
 
 ### 2.9 Possession swap
 
-Four riders, two a side. Each side has a field seat and a special seat. Humans pick one of those before ready. An empty seat is a bot.
+Four riders, two a side. Each side has a field seat and a seeker seat. Humans pick one of those before ready. An empty seat is a bot.
 
-The special seat never swaps. Beater until 60 s, seeker after, one broom the whole match.
+The seeker seat does not change during the match. One broom, the snitch, the whole match.
 
 The field seat follows the quaffle the way an NBA 2K offense follows the ball.
 
 - Your side gains the ball (catch, completed pass, successful tackle): you are moved onto the carrier. Blend 0.18 s. Velocity is the carrier's, not a teleport to a new spawn.
 - You pass to your teammate: you become the teammate. That is the default. Pause has a player-lock option that keeps you on one broom and turns the pass into a pass only.
 - Defense: you stay on your current broom. A portrait tap (two portraits, since there is one teammate) is the icon switch onto the other friendly rider. The keeper pull in section 2.6 is the automatic switch, and it only fires in your own third.
-- You are not swapped onto the special seat, and the special is not swapped onto you.
+- You are not swapped onto the seeker seat, and the seeker is not swapped onto you.
 
 The camera blend is a lerp of position and a shortest-arc lerp of yaw over 0.18 s. Pitch eases to the new rider's pitch. It does not cut, and it does not replay the old spawn lerp.
 
@@ -357,13 +357,12 @@ Bots build a `FlightCmd` and run the same `stepFlight` as a human. They do not h
 - Field bot, loose ball: fly at the ball and take the catch test. Do not body-block a human teammate who is closer.
 - Field bot, defense: sit 2.5 m off the enemy carrier's tail. Tackle when the rear-arc window is open and the bot's speed is at least the carrier's.
 - Field bot, support: when a teammate carries, fly to a point 6 m ahead and 4 m to the carrier's left, inside pass range.
-- Beater bot: if a bludger is inside 12 m, close and swing once it is in the arc. Aim at the enemy carrier when that carrier is inside 40 m, otherwise the nearest enemy.
 - Keeper bot: the park and dive in section 2.6.
-- Seeker bot: pure pursuit. Boost when the mote is inside 14 m and the meter is at least 0.4. The mote does not slow down for a bot, and the bot does not get a speed the human seeker cannot have.
+- Seeker bot: pure pursuit for the whole match. Boost when the mote is inside 14 m and the meter is at least 0.4. The mote does not slow down for a bot, and the bot does not get a speed the human seeker cannot have. Either seat can swing; the seeker bot chases the snitch.
 
 ### 2.11 Match loop
 
-Lobby: a 4-character join code, side, field or special, ready. Countdown 3 s once all four seats are ready or filled by bots.
+Lobby: a 4-character join code, side, field or seeker, ready. Countdown 3 s once all four seats are ready or filled by bots.
 
 Spawns, used after a goal as well. The side defending the south hoops (attacking toward −Z) spawns at `z = +18`, `x = ±4`, `y = 8`, yaw 0. The side defending the north hoops spawns at `z = -18`, `x = ±4`, `y = 8`, yaw π. With the rig in section 2, yaw π looks and flies toward +Z, back toward center. Free-flight spawn stays the single-player one and is not used in a match.
 
@@ -411,6 +410,6 @@ The README asks Slice 2 to keep this flight model and add a ball. Aiming a ball 
 3. A second local rider, the body radius, tackles, ball hits, bludgers and the bat.
 4. The mote, catch = 30, the 8:00 clock, the keeper dive, the match restarts.
 5. Rooms, the authoritative socket, prediction, bots for empty seats.
-6. 2v2 seats, the possession swap, the beater-to-seeker change at 60 s, and the AI commands in section 2.10.
+6. 2v2 seats, the possession swap, one full-time seeker a side, and the AI commands in section 2.10.
 
 Graphics-pass-1 can merge for its mesh direction and its ground work whenever its art is accepted. The flight fix does not depend on it, and that branch does not contain the flight fix. The tip-forward broom is the one the camera in section 2.2 is aimed at.

@@ -78,7 +78,6 @@ export class MatchSim {
   private readonly held: Held[] = [blankHeld(), blankHeld(), blankHeld(), blankHeld()]
   private readonly contact = [0, 0, 0, 0]
   private aiWait = 0
-  private seekerAnnounced = false
   private passTo = -1
 
   constructor(states: FlightState[], bots: boolean[]) {
@@ -119,6 +118,7 @@ export class MatchSim {
       if (this.countdown <= 0) {
         this.countdown = 0
         this.phase = 'live'
+        this.looseSnitch()
       }
       this.clearEdges()
       return
@@ -131,6 +131,7 @@ export class MatchSim {
       return
     }
 
+    this.looseSnitch()
     this.think(dt)
     this.fly(dt)
     this.iron(dt)
@@ -168,7 +169,7 @@ export class MatchSim {
       catchTeam: this.catchTeam,
       winner: this.winner,
       reason: this.reason,
-      roles: this.states.map((_, seat) => roleLabel(planBySeat(seat).role, this.elapsed)),
+      roles: this.states.map((_, seat) => roleLabel(planBySeat(seat).role)),
       warn: this.guards.map((guard) => guard.warn),
       swing: this.swings.map((swing) => swing.time),
       banner: this.banner,
@@ -215,7 +216,6 @@ export class MatchSim {
         seat,
         team: planBySeat(seat).team,
         role: planBySeat(seat).role,
-        elapsed: this.elapsed,
         self: this.states[seat],
         riders: this.states,
         carrier: this.quaffle.carried ? this.carrier : -1,
@@ -227,7 +227,7 @@ export class MatchSim {
       slot.cmd = act.cmd
       slot.pass = act.pass
       slot.shoot = act.shoot
-      slot.bat = act.bat && planBySeat(seat).role === 'special' && this.elapsed < MATCH.release
+      slot.bat = act.bat
       slot.shootLeft = act.shootLeft
     }
   }
@@ -250,13 +250,12 @@ export class MatchSim {
     const riders = this.states.map((state) => ({ x: state.x, y: state.y, z: state.z }))
     const swings = this.states.map((state, seat) => {
       const slot = this.held[seat]
-      const special = planBySeat(seat).role === 'special' && this.elapsed < MATCH.release
       return {
         swing: this.swings[seat],
         aim: flightForward(state),
         nose: flightForward(state),
         striker: seat,
-        edge: special && slot.bat,
+        edge: slot.bat,
       }
     })
     const result = stepBludgers(this.bludgers, swings[0].swing, this.guards, {
@@ -383,7 +382,7 @@ export class MatchSim {
     stepSnitch(this.snitch, {
       dt,
       matchTime: this.elapsed,
-      releaseAt: MATCH.release,
+      releaseAt: 0,
       riders,
       seeker: null,
       quaffleScore: this.scores[0] + this.scores[1],
@@ -394,7 +393,7 @@ export class MatchSim {
     }
     for (let seat = 0; seat < this.states.length; seat++) {
       const plan = planBySeat(seat)
-      if (plan.role !== 'special' || this.elapsed < MATCH.release) {
+      if (plan.role !== 'seeker') {
         this.contact[seat] = 0
         continue
       }
@@ -422,11 +421,6 @@ export class MatchSim {
   private advanceClock(dt: number): void {
     this.elapsed += dt
     this.clock -= dt
-    if (!this.seekerAnnounced && this.elapsed >= MATCH.release && this.phase === 'live') {
-      this.seekerAnnounced = true
-      this.banner = 'Seeker'
-      this.bannerTime = MATCH.banner
-    }
     if (this.clock > 0) return
     this.clock = 0
     if (this.phase === 'live') {
@@ -442,6 +436,20 @@ export class MatchSim {
     }
     if (this.scores[0] === this.scores[1]) this.finish(-1, 'draw')
     else this.finish(this.scores[0] > this.scores[1] ? 0 : 1, 'clock')
+  }
+
+  /** The snitch is loose for the whole live match. A second call leaves it where it is. */
+  private looseSnitch(): void {
+    if (this.snitch.live || this.snitch.over) return
+    const riders = this.states.map((state) => ({ x: state.x, y: state.y, z: state.z }))
+    stepSnitch(this.snitch, {
+      dt: 0,
+      matchTime: this.elapsed,
+      releaseAt: 0,
+      riders,
+      seeker: null,
+      quaffleScore: this.scores[0] + this.scores[1],
+    })
   }
 
   private phaseNow(): MatchSnapshot['phase'] {

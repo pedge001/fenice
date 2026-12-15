@@ -59,7 +59,7 @@ One Node process. Create a room on this machine, then join it from another windo
 
 1. `npm run build` and `npm start`.
 2. Open the site. **Create room**. A four-character code is on the card.
-3. Pick Ember or Indigo, and Field or Special. **Start match**. Empty seats are AI, including one AI teammate if your partner seat is open.
+3. Pick Ember or Indigo, and Field or Seeker. **Start match**. Empty seats are AI, including one AI teammate if your partner seat is open.
 4. Another window can **Join** with that code before the match starts and take a free seat.
 
 The server decides who holds the four seats and where each flyer is. Your broom predicts with the same flight step and keeps that pose when the server agrees. If the gap is large, the view rewinds to the server pose and replays the commands the server has not acknowledged. Other flyers are drawn from the server poses. The match — clock, score, quaffle, iron balls, and the snitch — is the server's. A client cannot declare a position or a score.
@@ -101,13 +101,13 @@ Two ember-iron balls orbit the pitch, opposite ways, at 10 m/s. Q or Bat swings.
 
 ## Seeker
 
-The snitch is a small ember. It flies the pitch, between 6 and 28 meters up at 1×, and that band grows with the stadium. It jinks, and when a broom is within 6 m the next heading turns away. V, or the Seeker button, takes that seat. Only the seeker can catch it. Stay within 0.65 m for a tenth of a second, with your speed within 8 m/s of the number under the score. The catch adds 30 to whatever you have already scored, and the match ends. Nothing scores after that. Again starts a new flight. The field seat still plays the quaffle, and it cannot catch the snitch. In solo the ember is already loose.
+The snitch is a small ember. It flies the pitch, between 6 and 28 meters up at 1×, and that band grows with the stadium. It jinks, and when a broom is within 6 m the next heading turns away. V, or the Seeker button, takes that seat in a solo flight. In a match, one seat on each side is the seeker for the whole match. Only the seeker can catch it. Stay within 0.65 m for a tenth of a second, with your speed within 8 m/s of the number under the score. The catch adds 30 to whatever you have already scored, and the match ends. Nothing scores after that. Again starts a new flight. The field seat still plays the quaffle, and it cannot catch the snitch. The ember is loose when play starts, in solo and for the whole match.
 
 ## Match
 
-Two sides, Ember and Indigo, two seats each. Field plays the quaffle. Special is the beater until one minute has gone, then the seeker. The clock is 8:00. A goal is 10. An iron ball still knocks a rider at 16 m/s and can drop the quaffle. Only the seeker can catch the snitch. The catch is 30 and the match ends on that frame. Nothing scores after it. When the clock hits zero, the higher score wins. A tie plays 45 seconds; the next goal or catch takes it. If that also ties, the match is a draw.
+Two sides, Ember and Indigo, two seats each. Field plays the quaffle. Seeker chases the snitch for the whole match. Both seats can swing the bat. Only the seeker can catch the snitch. The clock is 8:00. A goal is 10. An iron ball still knocks a rider at 16 m/s and can drop the quaffle. The catch is 30 and the match ends on that frame. Nothing scores after it. When the clock hits zero, the higher score wins. A tie plays 45 seconds; the next goal or catch takes it. If that also ties, the match is a draw.
 
-Start one from a room. Pick Ember or Indigo, Field or Special, and press Start match. An empty seat is filled by AI. The empty seat on your side is one AI teammate. Cruise stays 27 m/s. Your broom may predict; the server owns the score.
+Start one from a room. Pick Ember or Indigo, Field or Seeker, and press Start match. An empty seat is filled by AI. The empty seat on your side is one AI teammate. Cruise stays 27 m/s. Your broom may predict; the server owns the score.
 
 ## Licenses
 

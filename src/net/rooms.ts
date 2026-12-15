@@ -173,11 +173,11 @@ export class RoomHub {
 
   /**
    * Take a side and a seat before the match starts.
-   * Ember defends south. Indigo defends north. Special is the beater, then the seeker.
+   * Ember defends south. Indigo defends north. Seeker chases the snitch the whole match.
    */
   pick(playerId: string, team: TeamId, role: SeatJob): MatchResult {
     if (team !== 0 && team !== 1) return { ok: false, reason: 'unknown' }
-    if (role !== 'field' && role !== 'special') return { ok: false, reason: 'unknown' }
+    if (role !== 'field' && role !== 'seeker') return { ok: false, reason: 'unknown' }
     const located = this.roomOf(playerId)
     if (!located) return { ok: false, reason: 'unknown' }
     const { code, room } = located

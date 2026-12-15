@@ -30,7 +30,7 @@ export const SNITCH = {
   maxY: 28,
   /** Extra 1× meters outside the pitch ellipse. */
   margin: 10,
-  /** A match clock holds the mote until this second. Solo passes 0. */
+  /** The stepper can hold the mote until this second. The match passes 0. */
   matchRelease: 60,
 } as const
 
