@@ -17,6 +17,9 @@ import {
 } from 'three'
 import { BROOM_AXIS } from './broom-axis'
 import { FLIGHT, createFlightState, flightForward, rigAngles, stepFlight, type FlightCmd, type FlightState } from './flight'
+import { createPredictor, predictStep, reconcile, sampleRemote, type Predictor, type RemoteSample } from '../net/predict'
+import { spawnForSeat } from '../net/rooms'
+import { SEAT_COUNT, TICK_DT, type RiderSnapshot } from '../net/types'
 import { applyCarrySpeed, createQuaffleState, QUAFFLE, type QuaffleState } from './quaffle'
 import {
   applyKnock,
@@ -135,6 +138,15 @@ export class Game {
   private readonly guards = createRiderGuards()
   private hitKick = 0
   private flash = 0
+  /** Set while a room owns this flyer. Solo flight reads the real seat instead. */
+  private onlinePose: FlightState | null = null
+  private predictor: Predictor | null = null
+  private onlineAcc = 0
+  private onlineBoost = false
+  private selfId = ''
+  private readonly remotes = new Map<string, RemoteSample[]>()
+  private readonly remoteRigs: Object3D[] = []
+  private onNetInput: ((cmd: FlightCmd, seq: number) => void) | null = null
   private readonly carryLocal = new Vector3()
   private readonly carryWorld = new Vector3()
   private readonly aim = new Vector3()
@@ -236,6 +248,14 @@ export class Game {
     this.mateRig.name = 'teammate-rig'
     this.mateRig.add(mateBroom)
     this.scene.add(this.mateRig)
+    for (let i = 0; i < SEAT_COUNT - 1; i++) {
+      const remote = new Object3D()
+      remote.name = 'room-rider'
+      remote.visible = false
+      remote.add(createBroom(quality))
+      this.scene.add(remote)
+      this.remoteRigs.push(remote)
+    }
     this.bat = createBat()
     this.rig.add(this.bat)
     this.bludgerMeshes = [createBludgerMesh(0), createBludgerMesh(1)]
@@ -275,6 +295,69 @@ export class Game {
   toggleSound(): boolean {
     this.wind.unlock()
     return this.wind.toggle()
+  }
+
+  /** The room session sends each predicted command. Solo flight does not call this. */
+  bindNet(send: (cmd: FlightCmd, seq: number) => void): void {
+    this.onNetInput = send
+  }
+
+  /** Switch the camera onto the server seat. The solo ball and teammate wait. */
+  enterOnline(playerId: string, seat: number): void {
+    this.selfId = playerId
+    this.predictor = createPredictor(spawnForSeat(seat))
+    this.onlinePose = this.predictor.state
+    this.onlineAcc = 0
+    this.remotes.clear()
+    this.blendArmed = false
+    this.seats.blend = 0
+    this.mateRig.visible = false
+    for (const rig of this.remoteRigs) rig.visible = false
+  }
+
+  leaveOnline(): void {
+    this.predictor = null
+    this.onlinePose = null
+    this.selfId = ''
+    this.onlineAcc = 0
+    this.remotes.clear()
+    this.mateRig.visible = true
+    this.onlineBoost = false
+    for (const rig of this.remoteRigs) rig.visible = false
+  }
+
+  /** Record server poses. The local flyer reconciles; the others are buffered. */
+  applyNetState(riders: RiderSnapshot[], now = performance.now() / 1000): void {
+    const predictor = this.predictor
+    if (!predictor) return
+    const seen = new Set<string>()
+    for (const rider of riders) {
+      seen.add(rider.id)
+      if (rider.id === this.selfId) {
+        reconcile(predictor, rider)
+        this.onlinePose = predictor.state
+        continue
+      }
+      const sample: RemoteSample = {
+        t: now,
+        x: rider.x,
+        y: rider.y,
+        z: rider.z,
+        yaw: rider.yaw,
+        pitch: rider.pitch,
+        roll: rider.roll,
+        speed: rider.speed,
+        slip: rider.slip,
+        vy: rider.vy,
+      }
+      const buffer = this.remotes.get(rider.id) ?? []
+      buffer.push(sample)
+      while (buffer.length > 40) buffer.shift()
+      this.remotes.set(rider.id, buffer)
+    }
+    for (const id of this.remotes.keys()) {
+      if (!seen.has(id)) this.remotes.delete(id)
+    }
   }
 
   private resize = (): void => {
@@ -438,6 +521,10 @@ export class Game {
       this.present(dt, false)
       return
     }
+    if (this.predictor) {
+      this.tickOnline(dt)
+      return
+    }
     const cmd = this.input.frame()
     const actions = this.input.takeActions()
     if (actions.seeker) this.toggleRole()
@@ -445,6 +532,58 @@ export class Game {
     this.stepWorld(dt, cmd, actions)
     const seat = this.seatState()
     this.present(dt, cmd.boost && seat.boost > 0.03)
+  }
+
+  /** Same `stepFlight` as solo, on the 30 Hz clock the server uses. */
+  private tickOnline(dt: number): void {
+    const predictor = this.predictor
+    if (!predictor) return
+    if (this.input.touched) this.wind.unlock()
+    this.onlineAcc += dt
+    if (this.onlineAcc > TICK_DT * 4) this.onlineAcc = TICK_DT * 4
+    while (this.onlineAcc >= TICK_DT) {
+      this.onlineAcc -= TICK_DT
+      const cmd = this.input.frame()
+      this.onlineBoost = cmd.boost
+      const seq = predictStep(predictor, cmd)
+      this.onNetInput?.(cmd, seq)
+    }
+    this.input.takeActions()
+    this.onlinePose = predictor.state
+    this.decayShake(dt)
+    this.poseObject(this.rig, predictor.state)
+    this.poseRemotes()
+    this.placeCamera(0)
+    this.present(dt, this.onlineBoost && predictor.state.boost > 0.03)
+  }
+
+  private poseObject(rig: Object3D, state: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number }): void {
+    rig.position.set(state.x, state.y, state.z)
+    const angles = rigAngles(state)
+    rig.rotation.order = 'YXZ'
+    rig.rotation.x = angles.x
+    rig.rotation.y = angles.y
+    rig.rotation.z = angles.z
+    rig.updateMatrixWorld(true)
+  }
+
+  private poseRemotes(): void {
+    const now = performance.now() / 1000
+    let slot = 0
+    const used = new Set<Object3D>()
+    for (const [id, samples] of this.remotes) {
+      if (id === this.selfId) continue
+      const pose = sampleRemote(samples, now)
+      const rig = this.remoteRigs[slot]
+      slot += 1
+      if (!rig || !pose) continue
+      rig.visible = true
+      this.poseObject(rig, pose)
+      used.add(rig)
+    }
+    for (const rig of this.remoteRigs) {
+      if (!used.has(rig)) rig.visible = false
+    }
   }
 
   private stepWorld(dt: number, cmd: FlightCmd, actions: { pass: boolean; shootHeld: boolean; bat: boolean }): boolean {
@@ -588,7 +727,11 @@ export class Game {
   }
 
   private seatState(): FlightState {
-    return this.flyers[this.seats.seat]
+    return this.onlinePose ?? this.flyers[this.seats.seat]
+  }
+
+  private viewRig(): Object3D {
+    return this.onlinePose ? this.rig : this.rigFor(this.seats.seat)
   }
 
   private rigFor(index: number): Object3D {
@@ -625,8 +768,8 @@ export class Game {
   }
 
   private placeCamera(index: number): void {
-    const state = this.flyers[index]
-    const rig = this.rigFor(index)
+    const state = this.onlinePose ?? this.flyers[index]
+    const rig = this.onlinePose ? this.rig : this.rigFor(index)
     rig.attach(this.camera)
     const amp = FLIGHT.sway * (0.65 + Math.min(1, Math.abs(state.speed) / 40))
     const bob = this.reduced ? 0 : Math.sin(this.elapsed * 1.7) * amp
@@ -678,7 +821,7 @@ export class Game {
     const fwd = flightForward(state)
     this.forward.set(fwd.x, fwd.y, fwd.z)
     this.tip.set(BROOM_AXIS.bristle.x, BROOM_AXIS.bristle.y, BROOM_AXIS.bristle.z)
-    this.rigFor(this.seats.seat).localToWorld(this.tip)
+    this.viewRig().localToWorld(this.tip)
     this.trails.update(dt, this.tip, this.forward, Math.abs(state.speed), boosting)
   }
 
