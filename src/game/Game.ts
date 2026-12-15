@@ -20,7 +20,7 @@ import { FLIGHT, createFlightState, flightForward, rigAngles, stepFlight, type F
 import { createPredictor, predictStep, reconcile, sampleRemote, stateFromSnapshot, type Predictor, type RemoteSample } from '../net/predict'
 import { spawnForSeat } from '../net/rooms'
 import { SEAT_COUNT, TICK_DT, type MatchSnapshot, type RiderSnapshot } from '../net/types'
-import { applyCarrySpeed, createQuaffleState, QUAFFLE, type QuaffleState } from './quaffle'
+import { applyCarrySpeed, createQuaffleState, QUAFFLE, shotMeter, type QuaffleState } from './quaffle'
 import {
   applyKnock,
   createBludgers,
@@ -198,6 +198,8 @@ export class Game {
   private readonly blendFrom: ViewPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }
   private blendArmed = false
   private shotHold = false
+  /** Seconds the local shoot control has been down. The bar reads this while it is held. */
+  private fingerHold = 0
   private samples: number[] = []
   private presented = false
   private running = false
@@ -504,6 +506,8 @@ export class Game {
     carried?: boolean
     reset?: boolean
     hold?: boolean
+    /** Seconds of shoot hold for a still. Shot captures only. */
+    charge?: number
     seat?: number
     ball?: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number }
     role?: SeatRole
@@ -533,7 +537,7 @@ export class Game {
     this.seats.passTime = 0
     this.blendArmed = false
     const ball = this.quaffle
-    ball.charge = 0
+    ball.charge = typeof pose.charge === 'number' && Number.isFinite(pose.charge) ? Math.max(0, pose.charge) : 0
     ball.passFlight = false
     ball.lob = -1
     if (pose.carried) {
@@ -645,6 +649,7 @@ export class Game {
     }
     const cmd = this.input.frame()
     const actions = this.input.takeActions()
+    this.noteShot(actions)
     if (actions.seeker) this.toggleRole()
     if (this.input.touched) this.feel.sound.unlock()
     this.stepWorld(dt, cmd, actions)
@@ -661,7 +666,7 @@ export class Game {
     const simulate = !phase || phase === 'live' || phase === 'extra'
     if (!simulate) {
       this.input.frame()
-      this.input.takeActions()
+      this.noteShot(this.input.takeActions())
     } else {
       this.onlineAcc += dt
       if (this.onlineAcc > TICK_DT * 4) this.onlineAcc = TICK_DT * 4
@@ -669,6 +674,9 @@ export class Game {
         this.onlineAcc -= TICK_DT
         const cmd = this.input.frame()
         const action = this.input.takeActions()
+        this.noteShot(action)
+        this.camera.getWorldDirection(this.aim)
+        action.aim = { x: this.aim.x, y: this.aim.y, z: this.aim.z }
         this.onlineBoost = cmd.boost
         const carrying = this.netMatch?.carrier === this.onlineSeat
         const boostBefore = predictor.state.boost
@@ -759,7 +767,21 @@ export class Game {
     }
   }
 
-  private stepWorld(dt: number, cmd: FlightCmd, actions: { pass: boolean; shootHeld: boolean; bat: boolean }): boolean {
+  private noteShot(action: ActionCmd): void {
+    this.fingerHold = action.shootHeld ? action.shootHold : 0
+  }
+
+  /** Bar fill for the carrier. A held button uses the local clock so the mark tracks the finger. */
+  private chargeMeter(net: MatchSnapshot | null): number {
+    const carrying = net
+      ? net.carrier === this.onlineSeat
+      : this.quaffle.carried && this.seats.carrier === this.seats.seat
+    if (!carrying) return 0
+    if (this.fingerHold > 0) return shotMeter(this.fingerHold)
+    return net ? net.charge : shotMeter(this.quaffle.charge)
+  }
+
+  private stepWorld(dt: number, cmd: FlightCmd, actions: { pass: boolean; shootHeld: boolean; bat: boolean; shootHold?: number }): boolean {
     if (this.snitch.over) {
       this.snitch.flash = Math.max(0, this.snitch.flash - dt)
       this.poseRigs()
@@ -787,10 +809,12 @@ export class Game {
     this.placeCamera(seatBefore)
     this.camera.getWorldDirection(this.aim)
     const aim = { x: this.aim.x, y: this.aim.y, z: this.aim.z }
+    const reported = actions.shootHeld || (actions.shootHold ?? 0) > 0 ? actions.shootHold : undefined
     const swapped = stepPossession(this.seats, this.quaffle, {
       dt,
       pass: actions.pass,
       shootHeld: actions.shootHeld,
+      shootHold: reported,
       flyers: [this.riderBody(0, aim), this.riderBody(1, aim)],
     })
     if (swapped) {
@@ -893,6 +917,7 @@ export class Game {
     this.quaffle.carried = false
     this.quaffle.charge = 0
     this.quaffle.passFlight = false
+    this.quaffle.shotFlight = false
     this.quaffle.lob = -1
     this.quaffle.lock = QUAFFLE.releaseLock
     this.quaffle.vx = vel.x
@@ -1007,11 +1032,14 @@ export class Game {
   private finishCamera(dt: number, boosting: boolean): void {
     const state = this.seatState()
     const net = this.netMatch
-    const charge = net
-      ? net.carrier === this.onlineSeat
-        ? net.charge
-        : 0
-      : Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold)
+    const seconds = this.fingerHold > 0
+      ? this.fingerHold
+      : net
+        ? net.carrier === this.onlineSeat
+          ? net.charge * QUAFFLE.shotOverHold
+          : 0
+        : this.quaffle.charge
+    const charge = Math.min(1, Math.max(0, seconds) / QUAFFLE.shotFullHold)
     const offset = this.feel.motion(
       dt,
       state,
@@ -1353,13 +1381,7 @@ export class Game {
       pitch: state.pitch,
       roll: state.roll,
       score: net ? net.scores[team] : matchScore(this.quaffle.score, this.snitch),
-      charge: net
-        ? net.carrier === this.onlineSeat
-          ? net.charge
-          : 0
-        : this.quaffle.carried
-          ? Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold)
-          : 0,
+      charge: this.chargeMeter(net),
       carried: net ? net.carrier === this.onlineSeat : this.quaffle.carried,
       goal: net ? net.goal : this.quaffle.goalFlash,
       warn: net ? (net.warn[this.onlineSeat] ?? 0) : this.guards[this.seats.seat].warn,

@@ -13,6 +13,7 @@ import {
   type SwingState,
 } from './bludger.ts'
 import { flightForward, stepFlight, type FlightCmd, type FlightState } from './flight.ts'
+import { clamp } from './math.ts'
 import { MATCH, matchSpawn, planBySeat, roleLabel, teammateSeat, type TeamId } from './match-plan.ts'
 import { createSeatFollow, flyerVelocity, idleCommand, passDirection, riderPoint, segmentHitsRider } from './possession.ts'
 import {
@@ -20,6 +21,7 @@ import {
   createQuaffleState,
   passExitSpeed,
   QUAFFLE,
+  shotMeter,
   stepQuaffle,
   type QuaffleInput,
   type QuaffleState,
@@ -32,6 +34,12 @@ export interface MatchAction {
   pass: boolean
   shoot: boolean
   bat: boolean
+  /** Client hold in seconds. Null when this seat is not reporting one. */
+  hold?: number | null
+  /** Client aim. Null uses the flight nose. */
+  aim?: Vec | null
+  /** Keep the current shoot hold. A missed packet is not a release. */
+  repeat?: boolean
 }
 
 interface Held {
@@ -40,12 +48,21 @@ interface Held {
   shoot: boolean
   bat: boolean
   shootLeft: number
+  hold: number | null
+  aim: Vec | null
 }
 
 const AI_STEP = 0.1
 
 function blankHeld(): Held {
-  return { cmd: idleCommand(), pass: false, shoot: false, bat: false, shootLeft: 0 }
+  return { cmd: idleCommand(), pass: false, shoot: false, bat: false, shootLeft: 0, hold: null, aim: null }
+}
+
+function unitAim(raw: Vec | null | undefined): Vec | null {
+  if (!raw || !Number.isFinite(raw.x) || !Number.isFinite(raw.y) || !Number.isFinite(raw.z)) return null
+  const len = Math.hypot(raw.x, raw.y, raw.z)
+  if (len < 1e-4) return null
+  return { x: raw.x / len, y: raw.y / len, z: raw.z / len }
 }
 
 /**
@@ -95,9 +112,13 @@ export class MatchSim {
     const slot = this.held[seat]
     if (!slot) return
     slot.cmd = cmd
+    if (action.repeat) return
     slot.pass = action.pass === true
     slot.shoot = action.shoot === true
     slot.bat = action.bat === true
+    if (action.hold == null || !Number.isFinite(action.hold)) slot.hold = null
+    else slot.hold = clamp(action.hold, 0, 2)
+    slot.aim = unitAim(action.aim)
   }
 
   setBot(seat: number, bot: boolean): void {
@@ -153,7 +174,7 @@ export class MatchSim {
       countdown: Math.max(0, this.countdown),
       scores: [this.scores[0], this.scores[1]],
       carrier: q.carried ? this.carrier : -1,
-      charge: q.carried ? Math.min(1, q.charge / QUAFFLE.shotFullHold) : 0,
+      charge: q.carried ? shotMeter(q.charge) : 0,
       quaffle: { x: q.x, y: q.y, z: q.z },
       bludgers: this.bludgers.map((ball) => ({ x: ball.x, y: ball.y, z: ball.z })),
       snitch: {
@@ -234,6 +255,8 @@ export class MatchSim {
       slot.shoot = act.shoot
       slot.bat = act.bat
       slot.shootLeft = act.shootLeft
+      slot.hold = null
+      slot.aim = null
     }
   }
 
@@ -314,7 +337,7 @@ export class MatchSim {
     if (carrier >= 0) {
       const slot = this.held[carrier]
       const mate = this.states[teammateSeat(carrier)]
-      aim = flightForward(this.states[carrier])
+      aim = slot.aim ?? flightForward(this.states[carrier])
       pass = slot.pass
       shoot = slot.shoot
       if (pass && mate) {
@@ -334,6 +357,16 @@ export class MatchSim {
     primary.pass = pass
     primary.shootHeld = shoot
     primary.aim = aim
+    if (carrier >= 0) {
+      const slot = this.held[carrier]
+      if (!shoot && slot.hold != null) {
+        const released = slot.hold
+        slot.hold = null
+        if (released > 0) primary.shootHold = released
+      } else if (shoot && slot.hold != null) {
+        primary.shootHold = slot.hold
+      }
+    }
     const catchers = carrier >= 0 ? [] : this.states.map((_, seat) => {
       const input = this.body(seat, flightForward(this.states[seat]))
       input.dt = dt
@@ -349,6 +382,7 @@ export class MatchSim {
         q.passFlight = false
         q.lob = -1
         q.charge = 0
+        q.shotFlight = false
         q.vx = 0
         q.vy = 0
         q.vz = 0

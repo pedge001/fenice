@@ -67,6 +67,10 @@ export class RoomSession {
       pass: action?.pass === true,
       shoot: action?.shootHeld === true,
       bat: action?.bat === true,
+      hold: action?.shootHold ?? 0,
+      aimX: action?.aim?.x ?? 0,
+      aimY: action?.aim?.y ?? 0,
+      aimZ: action?.aim?.z ?? 0,
     }
     this.ws.send(JSON.stringify(msg))
   }

@@ -40,6 +40,8 @@ interface Queued {
   pass: boolean
   shoot: boolean
   bat: boolean
+  hold: number | null
+  aim: { x: number; y: number; z: number } | null
 }
 
 interface Rider {
@@ -75,6 +77,18 @@ function restCmd(): FlightCmd {
 
 function finite(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
+/** The client reports a hold. It does not report a velocity. */
+function readHold(raw: Partial<InputMessage>): number | null {
+  if (typeof raw.hold !== 'number' || !Number.isFinite(raw.hold)) return null
+  return clamp(raw.hold, 0, 2)
+}
+
+function readAim(raw: Partial<InputMessage>): { x: number; y: number; z: number } | null {
+  const aim = { x: finite(raw.aimX), y: finite(raw.aimY), z: finite(raw.aimZ) }
+  if (Math.hypot(aim.x, aim.y, aim.z) < 1e-4) return null
+  return aim
 }
 
 /** Commands only. Position fields on the object are ignored. */
@@ -266,6 +280,8 @@ export class RoomHub {
       pass: raw.pass === true,
       shoot: raw.shoot === true,
       bat: raw.bat === true,
+      hold: readHold(raw),
+      aim: readAim(raw),
     })
   }
 
@@ -297,9 +313,15 @@ export class RoomHub {
           if (next) {
             rider.last = next.cmd
             rider.seq = next.seq
-            room.match.hold(rider.seat, next.cmd, { pass: next.pass, shoot: next.shoot, bat: next.bat })
+            room.match.hold(rider.seat, next.cmd, {
+              pass: next.pass,
+              shoot: next.shoot,
+              bat: next.bat,
+              hold: next.hold,
+              aim: next.aim,
+            })
           } else {
-            room.match.hold(rider.seat, rider.last, {})
+            room.match.hold(rider.seat, rider.last, { repeat: true })
           }
         }
         room.match.tick(TICK_DT)

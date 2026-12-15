@@ -33,6 +33,7 @@ export interface MatchSnapshot {
   countdown: number
   scores: [number, number]
   carrier: number
+  /** Charge bar fill, 0 at the press and 1 at the overcharge cap. */
   charge: number
   quaffle: { x: number; y: number; z: number }
   bludgers: Array<{ x: number; y: number; z: number }>
@@ -88,6 +89,12 @@ export interface InputMessage {
   pass?: boolean
   shoot?: boolean
   bat?: boolean
+  /** Seconds the shoot button has been held. The server turns this into velocity. */
+  hold?: number
+  /** Camera aim. The server normalizes it. A missing aim uses the flight nose. */
+  aimX?: number
+  aimY?: number
+  aimZ?: number
 }
 
 export type ClientMessage =

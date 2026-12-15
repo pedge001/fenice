@@ -8,6 +8,7 @@ import {
   passExitSpeed,
   passLead,
   QUAFFLE,
+  shotAimError,
   shotCharge,
   shotDirection,
   shotExitSpeed,
@@ -187,6 +188,66 @@ fly(full, 0.45, idleInput({ shootHeld: true, anchor: { x: 1, y: 8, z: 2 }, aim: 
 fly(full, 0.016, idleInput({ shootHeld: false, anchor: { x: 1, y: 8, z: 2 }, aim: { x: 0, y: 0, z: -1 } }))
 const shotSpeed = Math.hypot(full.vx, full.vy, full.vz)
 check('a full hold leaves at 40 m/s along the aim', !full.carried && Math.abs(shotSpeed - 40) < 0.2 && full.vz < 0, `speed=${shotSpeed.toFixed(2)} vz=${full.vz.toFixed(2)}`)
+
+function releaseAt(hold: number, rand?: () => number): QuaffleState {
+  const ball = createQuaffleState()
+  ball.carried = true
+  const anchor = { x: 0, y: 16, z: 24 }
+  stepQuaffle(
+    ball,
+    idleInput({
+      shootHeld: false,
+      shootHold: hold,
+      anchor,
+      rider: anchor,
+      aim: { x: 0, y: 0, z: -1 },
+      shotRand: rand,
+    }),
+  )
+  return ball
+}
+
+function dirOf(ball: QuaffleState): Vec {
+  return { x: ball.dirX, y: ball.dirY, z: ball.dirZ }
+}
+
+function between(a: Vec, b: Vec): number {
+  const da = Math.hypot(a.x, a.y, a.z) || 1
+  const db = Math.hypot(b.x, b.y, b.z) || 1
+  const dot = (a.x * b.x + a.y * b.y + a.z * b.z) / (da * db)
+  return Math.acos(Math.min(1, Math.max(-1, dot)))
+}
+
+const sample = () => 0.37
+const shortShot = releaseAt(0.2, sample)
+const sweetShot = releaseAt(QUAFFLE.shotFullHold, sample)
+const overShot = releaseAt(QUAFFLE.shotOverHold, sample)
+const cappedShot = releaseAt(0.95, sample)
+const shortSpeed = Math.hypot(shortShot.vx, shortShot.vy, shortShot.vz)
+const sweetSpeed = Math.hypot(sweetShot.vx, sweetShot.vy, sweetShot.vz)
+check(
+  'a sweet-spot release is faster than a short release',
+  sweetSpeed > shortSpeed + 5,
+  `sweet=${sweetSpeed.toFixed(2)} short=${shortSpeed.toFixed(2)}`,
+)
+fly(shortShot, 0.4, idleInput())
+fly(sweetShot, 0.4, idleInput())
+check(
+  'a sweet-spot release stays higher than a short release',
+  sweetShot.y > shortShot.y + 0.5,
+  `sweetY=${sweetShot.y.toFixed(2)} shortY=${shortShot.y.toFixed(2)}`,
+)
+check('sweet spot aim error is zero', shotAimError(QUAFFLE.shotFullHold) === 0)
+check(
+  'an over-charged release is less accurate than the sweet spot',
+  between(dirOf(overShot), dirOf(sweetShot)) > between(dirOf(sweetShot), dirOf(releaseAt(QUAFFLE.shotFullHold, sample))) + 0.04,
+  `over=${between(dirOf(overShot), dirOf(sweetShot)).toFixed(3)}`,
+)
+check(
+  'holding past the cap uses the cap error',
+  shotAimError(0.95) === shotAimError(QUAFFLE.shotOverHold) && between(dirOf(cappedShot), dirOf(overShot)) < 1e-6,
+)
+check('overcharge keeps full speed', Math.abs(Math.hypot(overShot.vx, overShot.vy, overShot.vz) - sweetSpeed) < 0.35)
 
 const pass = createQuaffleState()
 pass.carried = true

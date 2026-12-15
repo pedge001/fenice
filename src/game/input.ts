@@ -4,6 +4,10 @@ import { clamp } from './math'
 export interface ActionCmd {
   pass: boolean
   shootHeld: boolean
+  /** Seconds the shoot control has been held. The release sample keeps the duration. */
+  shootHold: number
+  /** Camera aim, filled in by the game before a room send. */
+  aim?: { x: number; y: number; z: number }
   /** Edge. Starts a bat swing. */
   bat: boolean
   /** Edge. Takes or leaves the seeker seat. */
@@ -30,6 +34,8 @@ export class Input {
   private shootKey = false
   private shootPointer = false
   private shootMouse = false
+  private shootDownAt = 0
+  private pendingHold = 0
   private stickId: number | null = null
   private lookId: number | null = null
   private originX = 0
@@ -126,7 +132,27 @@ export class Input {
     this.passEdge = false
     this.batEdge = false
     this.seekerEdge = false
-    return { pass, shootHeld: this.shootKey || this.shootPointer || this.shootMouse, bat, seeker }
+    const shootHeld = this.shootKey || this.shootPointer || this.shootMouse
+    let shootHold = 0
+    if (shootHeld) {
+      this.pendingHold = 0
+      shootHold = this.shootDownAt > 0 ? Math.max(0, (performance.now() - this.shootDownAt) / 1000) : 0
+    } else if (this.pendingHold > 0) {
+      shootHold = this.pendingHold
+      this.pendingHold = 0
+    }
+    return { pass, shootHeld, shootHold, bat, seeker }
+  }
+
+  private beginShot(): void {
+    if (this.shootDownAt === 0) this.shootDownAt = performance.now()
+  }
+
+  private endShot(): void {
+    if (this.shootKey || this.shootPointer || this.shootMouse) return
+    if (this.shootDownAt <= 0) return
+    this.pendingHold = Math.max(0, (performance.now() - this.shootDownAt) / 1000)
+    this.shootDownAt = 0
   }
 
   private mark(e: Event): void {
@@ -251,14 +277,20 @@ export class Input {
     }
     if (e.code === 'KeyQ' && !e.repeat) this.batEdge = true
     if (e.code === 'KeyV' && !e.repeat) this.seekerEdge = true
-    if (e.code === 'KeyF') this.shootKey = true
+    if (e.code === 'KeyF') {
+      this.shootKey = true
+      this.beginShot()
+    }
     this.keys.add(e.code)
     this.touched = true
   }
 
   private onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code)
-    if (e.code === 'KeyF') this.shootKey = false
+    if (e.code === 'KeyF') {
+      this.shootKey = false
+      this.endShot()
+    }
     if (e.code === 'KeyE') {
       this.passKey = false
       this.paintPass()
@@ -269,6 +301,7 @@ export class Input {
     this.shootKey = false
     this.shootPointer = false
     this.shootMouse = false
+    this.endShot()
     this.passKey = false
     this.passButton = false
     this.passMouse = false
@@ -308,19 +341,24 @@ export class Input {
   private onShootDown = (e: PointerEvent): void => {
     this.mark(e)
     this.shootPointer = true
+    this.beginShot()
     this.shootEl.classList.add('is-hot')
     this.shootEl.setPointerCapture(e.pointerId)
   }
 
   private onShootUp = (e: PointerEvent): void => {
     this.shootPointer = false
+    this.endShot()
     this.shootEl.classList.remove('is-hot')
     if (this.shootEl.hasPointerCapture(e.pointerId)) this.shootEl.releasePointerCapture(e.pointerId)
   }
 
   private onMouseDown = (e: MouseEvent): void => {
     if (document.pointerLockElement !== this.canvas) return
-    if (e.button === 0) this.shootMouse = true
+    if (e.button === 0) {
+      this.shootMouse = true
+      this.beginShot()
+    }
     if (e.button === 2) {
       this.passMouse = true
       this.passEdge = true
@@ -329,7 +367,10 @@ export class Input {
   }
 
   private onMouseUp = (e: MouseEvent): void => {
-    if (e.button === 0) this.shootMouse = false
+    if (e.button === 0) {
+      this.shootMouse = false
+      this.endShot()
+    }
     if (e.button === 2) {
       this.passMouse = false
       this.paintPass()

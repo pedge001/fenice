@@ -426,6 +426,59 @@ body.touch-ui .mate-pass {
   transform-origin: bottom;
 }
 
+/* Shot charge. Sweet-spot tick is 0.45 / 0.70 until the page sets --sweet. Sits below the cue boxes. */
+#charge-meter {
+  --sweet: 64.2857%;
+  position: absolute;
+  left: 50%;
+  bottom: 78px;
+  width: 228px;
+  height: 14px;
+  transform: translateX(-50%);
+  border-radius: 99px;
+  background: rgba(16, 10, 28, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(240, 197, 110, 0.5);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#charge-meter.is-on { opacity: 1; }
+
+#charge-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  border-radius: inherit;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: linear-gradient(90deg, #c2410c, #ffe1a8);
+}
+
+#charge-meter.is-hot #charge-fill {
+  background: linear-gradient(90deg, #c2410c 0%, #ffe1a8 var(--sweet), #ff6a2c 100%);
+}
+
+#charge-sweet {
+  position: absolute;
+  z-index: 1;
+  top: -5px;
+  bottom: -5px;
+  left: var(--sweet);
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: #fff6df;
+  box-shadow: 0 0 0 1px rgba(16, 10, 28, 0.9), 0 0 8px rgba(255, 225, 168, 0.95);
+}
+
+body.touch-ui #charge-meter {
+  width: 104px;
+  height: 16px;
+  bottom: calc(46% - 96px);
+}
+
 #sound {
   pointer-events: auto;
   position: absolute;
