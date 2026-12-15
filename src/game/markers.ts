@@ -117,12 +117,13 @@ export function placeScreenCue(ndcX: number, ndcY: number, ahead: boolean, box: 
     dx = 0
     dy = 1
   }
+  const originY = box.maxY <= cy ? (box.minY + box.maxY) / 2 : cy
   const tx = dx === 0 ? Infinity : ((dx > 0 ? box.maxX : box.minX) - cx) / dx
-  const ty = dy === 0 ? Infinity : ((dy > 0 ? box.maxY : box.minY) - cy) / dy
+  const ty = dy === 0 ? Infinity : ((dy > 0 ? box.maxY : box.minY) - originY) / dy
   const t = Math.min(tx, ty)
   return {
     x: Math.min(box.maxX, Math.max(box.minX, cx + dx * t)),
-    y: Math.min(box.maxY, Math.max(box.minY, cy + dy * t)),
+    y: Math.min(box.maxY, Math.max(box.minY, originY + dy * t)),
     inView: false,
     angle: Math.atan2(dx, -dy),
   }
@@ -206,6 +207,20 @@ export function offscreenBallCues(
     }
     cue.x = clampTo(cue.x, box.minX, box.maxX)
     cue.y = clampTo(cue.y, box.minY, box.maxY)
+    // Resolve corner piles deterministically, including four balls on one bearing.
+    if (blockers.some((b) => crowded(cue, b, gap))) {
+      let best = Infinity
+      for (let row = 0; row <= 12; row++)
+        for (let col = 0; col <= 18; col++) {
+          const x = box.minX + ((box.maxX - box.minX) * col) / 18
+          const y = box.minY + ((box.maxY - box.minY) * row) / 12
+          const cost = ((x - placed.x) / gap.x) ** 2 + ((y - placed.y) / gap.y) ** 2
+          if (cost >= best || blockers.some((b) => crowded({ x, y }, b, gap))) continue
+          best = cost
+          cue.x = x
+          cue.y = y
+        }
+    }
     cues.push(cue)
   }
   return cues

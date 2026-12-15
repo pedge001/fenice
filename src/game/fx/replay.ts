@@ -60,7 +60,7 @@ export class GoalReplay {
     this.trail.frustumCulled = false
     this.frame.onclick = () => this.close()
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyR') this.close()
+      if (e.code === 'KeyX') this.close()
     })
   }
   prepare(world: Group, ball: Group, scene: Scene) {

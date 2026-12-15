@@ -1,3 +1,5 @@
+import { nearOwnHoop } from './defense.ts'
+import type { BoostPad } from './boost-pads.ts'
 import { BLUDGER } from './bludger.ts'
 import { FLIGHT, flightForward, flightRight, type FlightCmd, type FlightState } from './flight.ts'
 import { hoopMarks, type HoopMark } from './hoop-marks.ts'
@@ -8,9 +10,7 @@ import type { AiLevel } from '../net/types.ts'
 
 /**
  * Empty-seat brains. The room server calls `botCommand`. The client only draws the seat.
- * Numbers in `AI_LEVEL` are an open call.
- * No boost-meter rules, charge-shot sweet spot, steal, body block, or hoop dive.
- * Those belong to the open shooting, boost, and defense work. Point this at their inputs once they land.
+ * All levels spend the same charge, defense windows and boost as players.
  */
 
 export type { AiLevel } from '../net/types.ts'
@@ -33,19 +33,19 @@ export interface AiTuning {
 }
 
 export const AI_LEVEL: Record<AiLevel, AiTuning> = {
-  easy: { react: 0.4, shootSlop: 0.38, passMargin: 0.28, boostGap: 16, minBoost: 0.06, catchEase: 3 },
+  easy: { react: 0.3, shootSlop: 0.22, passMargin: 0.28, boostGap: 16, minBoost: 0.06, catchEase: 3 },
   normal: { react: 0.2, shootSlop: 0.15, passMargin: 0.12, boostGap: 9, minBoost: 0.2, catchEase: 8 },
   hard: { react: 0.1, shootSlop: 0.07, passMargin: 0.04, boostGap: 5, minBoost: 0.32, catchEase: 14 },
 }
 
-/** Hold long enough to clear the 0.12 s minimum. The same length on every level. */
-export const AI_SHOT_HOLD = 0.28
+const SHOT_HOLD = { easy: 0.27, normal: 0.36, hard: 0.45 }
 
 const SHOOT_RANGE = 22
 const EVADE = 7
 const BAT_REACH = BLUDGER.reach + 0.45
 
 export interface BotRead {
+  pads?: readonly BoostPad[]
   seat: number
   team: TeamId
   role: SeatJob
@@ -60,6 +60,8 @@ export interface BotRead {
 }
 
 export interface BotAct {
+  tackle?: boolean
+  defend?: boolean
   cmd: FlightCmd
   pass: boolean
   shoot: boolean
@@ -272,7 +274,36 @@ export function botCommand(read: BotRead): BotAct {
     return act(steer(self, iron.evade, { thrust: true, boost: false }), { bat: false })
   }
 
-  if (read.role === 'seeker' && read.carrier !== read.seat) {
+  const enemy = read.carrier >= 0 && planBySeat(read.carrier).team !== read.team ? read.riders[read.carrier] : null
+  if (enemy && dist(self, enemy) < 7) {
+    const cmd = steer(self, enemy, {
+      thrust: self.speed < enemy.speed,
+      brake: self.speed > enemy.speed + 6,
+      boost: false,
+    })
+    return {
+      ...act(cmd),
+      tackle: aimAngle(self, enemy) < 0.95 && dist(self, enemy) < 4.5,
+      defend: nearOwnHoop(read.team, self),
+    }
+  }
+  if (
+    nearOwnHoop(read.team, self) &&
+    read.carrier !== read.seat &&
+    (enemy || read.carrier < 0) &&
+    dist(self, read.quaffle) < 38
+  ) {
+    return { ...act(steer(self, read.quaffle, { thrust: false, brake: true, boost: false })), defend: true }
+  }
+  if (self.boost < 0.28 && read.pads && read.carrier !== read.seat) {
+    const goal = read.role === 'seeker' && read.snitch?.live ? read.snitch : read.quaffle
+    const direct = dist(self, goal)
+    const pad = read.pads
+      .filter((p) => p.live && dist(self, p) < 65 && dist(self, p) + dist(p, goal) < direct + 18)
+      .sort((a, b) => dist(self, a) - dist(self, b))[0]
+    if (pad && direct > 45) return act(steer(self, pad, { thrust: true, boost: false }))
+  }
+  if (read.role === 'seeker' && read.carrier !== read.seat && read.snitch?.live) {
     return chaseSnitch(read, tune, iron.near)
   }
 
@@ -341,7 +372,7 @@ function playBall(
   const openLane = !laneBlocked(self, hoop, enemies, 8) && !enemies.some((enemy) => dist(self, enemy) < 8)
   if (gap < range && openLane) {
     const aligned = aimAngle(self, hoop) <= tune.shootSlop
-    if (aligned) return act(holdShot(self), { shoot: true, shootLeft: AI_SHOT_HOLD })
+    if (aligned) return act(holdShot(self), { shoot: true, shootLeft: SHOT_HOLD[read.level] })
     return act(steer(self, hoop, { thrust: gap > 16 * scale, brake: gap < 10, boost: false }))
   }
 
@@ -366,7 +397,7 @@ function chaseQuaffle(read: BotRead, iron: boolean): BotAct {
   const closing = Math.abs(air - ballSpeed)
   let thrust = gap > 8
   let brake = false
-  if (gap < 14) {
+  if (gap < (read.level === 'easy' ? 24 : 14)) {
     thrust = air < 18 && gap > 2
     brake = air > 20 || (gap < 6 && closing > 16)
   }

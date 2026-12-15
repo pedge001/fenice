@@ -16,8 +16,20 @@ import {
   WebGLRenderer,
 } from 'three'
 import { BROOM_AXIS } from './broom-axis'
-import { createBoostPads, rescaleBoostPads, stepBoostPads, type BoostPad } from './boost-pads'
-import { FLIGHT, boostEngaged, createFlightState, flightForward, rigAngles, stepFlight, type FlightCmd, type FlightState } from './flight'
+import { Training, type Drill } from './training'
+import { shotVelocity, passExitSpeed } from './quaffle'
+import { riderPoint, passLead } from './possession'
+import { boostPadSnapshots, createBoostPads, rescaleBoostPads, stepBoostPads, type BoostPad } from './boost-pads'
+import {
+  FLIGHT,
+  boostEngaged,
+  createFlightState,
+  flightForward,
+  rigAngles,
+  stepFlight,
+  type FlightCmd,
+  type FlightState,
+} from './flight'
 import { createBoostMarker } from './world/boost-marker'
 import { createPredictor, predictStep, reconcile, sampleRemote, stateFromSnapshot, type Predictor, type RemoteSample } from '../net/predict'
 import { spawnForSeat } from '../net/rooms'
@@ -93,6 +105,12 @@ import {
 import { createSnitchView, type SnitchView } from './world/snitch-mesh'
 
 export interface FrameInfo {
+  owner: string
+  threat: string
+  guide: { x: number; y: number }[]
+  lead: boolean
+  stats: MatchSnapshot['stats']
+  respawn: number
   boost: number
   speed: number
   stall: number
@@ -376,6 +394,23 @@ export class Game {
     this.onNetInput = send
   }
 
+  practice: Training | null = null
+  train(drill: Drill) {
+    const practice = new Training(drill)
+    this.enterOnline(String(practice.seat), practice.seat)
+    this.fingerHold = 0
+    this.practice = practice
+    this.shotHold = false
+    this.syncPractice()
+  }
+  private syncPractice() {
+    const p = this.practice
+    if (!p || !this.predictor) return
+    const riders = p.sim.states.map((s, seat) => ({ ...s, seat, id: String(seat), seq: 0 }))
+    this.predictor.state = { ...p.sim.states[p.seat] }
+    this.applyNetState({ riders, match: p.sim.view(), pads: boostPadSnapshots(p.pads) })
+  }
+
   /** True while this client is inside a match the server is running. */
   inMatch(): boolean {
     return this.netMatch !== null
@@ -385,6 +420,7 @@ export class Game {
   enterOnline(playerId: string, seat: number): void {
     this.feel.reset()
     this.wake.clear()
+    this.practice = null
     this.selfId = playerId
     this.onlineSeat = seat
     this.netMatch = null
@@ -411,6 +447,7 @@ export class Game {
   leaveOnline(): void {
     this.feel.reset()
     this.wake.clear()
+    this.practice = null
     this.predictor = null
     this.netPads = null
     this.onlinePose = null
@@ -460,7 +497,7 @@ export class Game {
     for (const rider of riders) {
       seen.add(rider.id)
       if (rider.id === this.selfId) {
-        if (phase === 'countdown' || phase === 'over') {
+        if (phase === 'countdown' || phase === 'over' || (net?.freeze ?? 0) > 0) {
           predictor.state = stateFromSnapshot(rider)
           predictor.history = []
           if (rider.seq > predictor.seq) predictor.seq = rider.seq
@@ -699,7 +736,10 @@ export class Game {
     if (!predictor) return
     if (this.input.touched) this.feel.sound.unlock()
     const phase = this.netMatch?.phase
-    const simulate = !phase || phase === 'live' || phase === 'extra'
+    const simulate =
+      (!!this.practice || !phase || phase === 'live' || phase === 'extra') &&
+      !this.practice?.result &&
+      !(this.netMatch?.freeze && !this.practice)
     if (!simulate) {
       this.input.frame()
       this.noteShot(this.input.takeActions())
@@ -717,6 +757,16 @@ export class Game {
         const defense = this.input.defense()
         action.tackle = defense.tackle
         action.defend = defense.defend
+        if (this.practice) {
+          this.practice.step(cmd, { ...action, shoot: action.shootHeld, hold: action.shootHold })
+          this.onlineBoost = boostEngaged(cmd, this.practice.sim.states[this.practice.seat].boost)
+          this.syncPractice()
+          if (this.practice.result) {
+            if (document.pointerLockElement) document.exitPointerLock()
+            break
+          }
+          continue
+        }
         const carrying = this.netMatch?.carrier === this.onlineSeat
         const boostBefore = predictor.state.boost
         if (carrying) applyCarrySpeed(predictor.state, cmd, boostBefore)
@@ -813,10 +863,7 @@ export class Game {
 
   /** Bar fill for the carrier. A held button uses the local clock so the mark tracks the finger. */
   private chargeMeter(net: MatchSnapshot | null): number {
-    const carrying = net
-      ? net.carrier === this.onlineSeat
-      : this.quaffle.carried && this.seats.carrier === this.seats.seat
-    if (!carrying) return 0
+    if (!this.isCarrier()) return 0
     if (this.fingerHold > 0) return shotMeter(this.fingerHold)
     return net ? net.charge : shotMeter(this.quaffle.charge)
   }
@@ -1111,9 +1158,23 @@ export class Game {
     )
   }
 
+  private isCarrier(): boolean {
+    return this.netMatch
+      ? this.netMatch.carrier === this.onlineSeat
+      : this.quaffle.carried && this.seats.carrier === this.seats.seat
+  }
+
   private syncQuaffle(): void {
     const mesh = this.quaffleMesh
     if (!mesh) return
+    const mine = this.isCarrier()
+    if (mine) {
+      // Keep the view model anchored to the predicted rider, even between snapshots.
+      if (mesh.parent !== this.viewRig()) this.viewRig().add(mesh)
+      mesh.position.set(0.39, -0.21, -0.66)
+      mesh.rotation.set(0, 0, 0)
+      return
+    }
     if (this.netMatch) {
       this.scene.attach(mesh)
       mesh.position.set(this.quaffle.x, this.quaffle.y, this.quaffle.z)
@@ -1237,14 +1298,17 @@ export class Game {
     const box = phone ? BALL_BOX.phone : BALL_BOX.desktop
     const gap = phone ? BALL_GAP.phone : BALL_GAP.desktop
     const spots: BallSpot[] = []
-    spots.push({ id: 'quaffle', kind: 'quaffle', ...this.projectNdc(this.quaffle.x, this.quaffle.y, this.quaffle.z) })
+    const mine = this.isCarrier()
+    if (!mine)
+      spots.push({ id: 'quaffle', kind: 'quaffle', ...this.projectNdc(this.quaffle.x, this.quaffle.y, this.quaffle.z) })
     const snitchLive = this.netMatch
       ? this.netMatch.snitch.live && !this.netMatch.snitch.caught
       : this.snitch.live && !this.snitch.over && !this.snitch.caught
-    if (snitchLive && !snitchOnScreen) {
+    if (snitchLive && !snitchOnScreen && (!this.practice || this.practice.drill === 'Seek')) {
       spots.push({ id: 'snitch', kind: 'snitch', ...this.projectNdc(this.snitch.x, this.snitch.y, this.snitch.z) })
     }
     for (let i = 0; i < this.bludgers.length; i++) {
+      if (this.practice && !this.netMatch?.warn[this.onlineSeat]) continue
       const ball = this.bludgers[i]
       spots.push({ id: `iron-${i}`, kind: 'iron', ...this.projectNdc(ball.x, ball.y, ball.z) })
     }
@@ -1265,6 +1329,35 @@ export class Game {
     return null
   }
 
+  private guide(charge: number) {
+    const points: { x: number; y: number }[] = []
+    const state = this.seatState()
+    const start = riderPoint(state, QUAFFLE.carry)
+    this.camera.getWorldDirection(this.aim)
+    const project = (x: number, y: number, z: number) => {
+      const p = this.projectNdc(x, y, z)
+      if (p.ahead && Math.abs(p.ndcX) < 0.97 && Math.abs(p.ndcY) < 0.94)
+        points.push({ x: (1 + p.ndcX) * 0.5, y: (1 - p.ndcY) * 0.5 })
+    }
+    if (charge === 0) {
+      const mate = this.netMatch ? this.serverMate() : this.flyers[otherFlyer(this.seats.seat)]
+      if (mate) {
+        const v = flyerVelocity({ ...createFlightState(), ...mate })
+        const p = passLead(start, passExitSpeed(state.speed), mate, v, this.aim)
+        project(p.x, p.y, p.z)
+      }
+    } else {
+      const v = shotVelocity(start, this.aim, charge * QUAFFLE.shotOverHold)
+      if (v)
+        for (let i = 1; i <= 16; i++) {
+          const t = i * 0.2
+          const y = start.y + v.y * t - 0.5 * QUAFFLE.shotDrop * t * (t + TICK_DT)
+          if (y < 0) break
+          project(start.x + v.x * t, y, start.z + v.z * t)
+        }
+    }
+    return points
+  }
   private projectNdc(x: number, y: number, z: number): { ndcX: number; ndcY: number; ahead: boolean } {
     this.camera.updateMatrixWorld()
     this.camera.getWorldPosition(this.mote)
@@ -1427,7 +1520,23 @@ export class Game {
     const mark = this.moteMark()
     const mateCue = this.mateCue()
     const balls = this.ballCues(mateCue, mark?.inView === true)
+    const owner = net ? net.carrier : this.quaffle.carried ? this.seats.carrier : -1
+    const me = net ? this.onlineSeat : this.seats.seat
+    const charge = this.chargeMeter(net)
     this.onFrame({
+      owner:
+        owner < 0
+          ? 'Free ball'
+          : owner === me
+            ? 'You have the ball'
+            : owner === teammateSeat(me)
+              ? 'Teammate has ball'
+              : (owner < 2 ? 'Ember' : 'Indigo') + ' · ' + net?.roles[owner],
+      threat: net?.threats?.[me] ?? '',
+      stats: net?.stats,
+      respawn: net?.respawn ?? 0,
+      lead: charge === 0,
+      guide: owner === me ? this.guide(charge) : [],
       boost: state.boost,
       speed: air,
       stall: state.stall,
@@ -1438,8 +1547,8 @@ export class Game {
       pitch: state.pitch,
       roll: state.roll,
       score: net ? net.scores[team] : matchScore(this.quaffle.score, this.snitch),
-      charge: this.chargeMeter(net),
-      carried: net ? net.carrier === this.onlineSeat : this.quaffle.carried,
+      charge,
+      carried: this.isCarrier(),
       goal: net ? net.goal : this.quaffle.goalFlash,
       warn: net ? (net.warn[this.onlineSeat] ?? 0) : this.guards[this.seats.seat].warn,
       flash: this.flash,

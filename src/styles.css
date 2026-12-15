@@ -513,8 +513,8 @@ body.touch-ui .mate-pass {
 
 body.touch-ui #charge-meter {
   width: 104px;
-  height: 16px;
-  bottom: calc(46% - 96px);
+  height: 8px;
+  bottom:auto; top:57%; left:50%; transform:translateX(-50%);
 }
 
 #boost-meter.is-locked #boost-fill {
@@ -854,17 +854,6 @@ body.match-on #room.is-collapsed {
   #end-title { letter-spacing: 0.22em; }
 }
 
-body.touch-ui #quaffle {
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-  bottom: calc(46% - 68px);
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-  width: min(336px, calc(100vw - 16px));
-}
-
 #room {
   position: fixed;
   inset: 0;
@@ -1172,4 +1161,242 @@ body.touch-ui #quaffle {
   opacity:0;
   z-index:4;
   box-shadow:0 0 8px #ffd57766;
+}
+
+/* Flight instruments */
+#ownership {
+  display: table;
+  margin: 5px auto;
+  padding: 3px 14px;
+  color: #fff1cd;
+  background: linear-gradient(90deg, transparent, #180d1bbd 16% 84%, transparent);
+  font:
+    600 11px Cinzel,
+    serif;
+  letter-spacing: 0.12em;
+}
+#ownership.mine {
+  color: #ffdc73;
+}
+#incoming {
+  padding-bottom: 19vh;
+  font-size: clamp(12px, 2vw, 20px);
+  letter-spacing: 0.18em;
+}
+#guide i {
+  position: fixed;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #fff2bc;
+  box-shadow:
+    0 0 5px #fb822b,
+    0 0 2px #301203;
+}
+#guide.wide i {
+  background: #ff714b;
+}
+#guide.lead i {
+  width: 12px;
+  height: 12px;
+  border-radius: 1px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: 2px solid #ffde88;
+  background: #4e1d1b66;
+}
+#match-end.is-on {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-height: 94dvh;
+  overflow: auto;
+  pointer-events: auto;
+  max-width: 96vw;
+}
+#results {
+  margin: 14px auto;
+  border-collapse: collapse;
+  font: 13px system-ui;
+  color: #fff0cf;
+}
+#results td,
+#results th {
+  padding: 6px;
+  border-bottom: 1px solid #ffe09c30;
+}
+#results th {
+  font-size: 11px;
+  color: #f0c56e;
+}
+#results td:first-child {
+  text-align: left;
+  white-space: nowrap;
+  color: #ffac76;
+}
+#results tr:nth-child(n + 3) td:first-child {
+  color: #b8caff;
+}
+@media (max-width: 480px) {
+  #results td,
+  #results th {
+    padding: 5px 2px;
+    font-size: 10px;
+  }
+  #match-end.is-on {
+    padding: 14px 6px;
+  }
+}
+body:not(.match-on) :is(#defend, #tackle),
+body[data-room] #academy,
+.training #hint,
+.training #wordmark,
+.training #goal {
+  display: none;
+}
+#academy {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #dfab604d;
+}
+#drills {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#drills button,
+#lesson button {
+  cursor: pointer;
+  color: #ffe1a8;
+  font:
+    600 11px Cinzel,
+    serif;
+  border: 1px solid #ecbb6f85;
+  border-radius: 14px;
+  background: #361b28cc;
+  padding: 8px;
+}
+#drills button:hover,
+#lesson button:hover {
+  background: #763522;
+}
+#lesson:not([hidden]) {
+  position: fixed;
+  z-index: 8;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 15px;
+  border-radius: 20px;
+  background: #150c1de8;
+  border: 1px solid #cb985a88;
+  color: #ffebbf;
+  text-align: center;
+  width: max-content;
+  max-width: calc(100vw - 178px);
+  font: 13px system-ui;
+}
+#lesson.success strong {
+  color: #a9ffcd;
+}
+.training #room-chip {
+  position: fixed;
+  left: 10px;
+  top: 10px;
+  right: auto;
+}
+@media (max-width: 600px) {
+  #lesson:not([hidden]) {
+    top: 50px;
+    max-width: 96vw;
+    font-size: 12px;
+  }
+}
+
+/* Keep the centre clear for aiming. The right thumb reaches two action columns. */
+body.touch-ui #controls {
+  padding: 0 10px calc(10px + env(safe-area-inset-bottom));
+}
+body.touch-ui #cluster {
+  gap: 5px;
+}
+body.touch-ui :is(#thrust, #brake, #boost) {
+  width: 62px;
+  height: 54px;
+  font-size: 10px;
+}
+body.touch-ui #stick {
+  width: clamp(84px, 26vw, 120px);
+  height: clamp(84px, 26vw, 120px);
+}
+body.touch-ui #quaffle {
+  left: auto;
+  right: calc(78px + env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  transform: none;
+  width: 126px;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+body.touch-ui #quaffle button {
+  width: 60px;
+  height: 54px;
+  font-size: 10px;
+  padding: 0;
+}
+body.touch-ui #shoot {
+  border-color: #ffdc91;
+  background: #8b371ec9;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch-ui #wordmark,
+  body.touch-ui #speed {
+    display: none;
+  }
+  body.touch-ui #quaffle {
+    right: 80px;
+  }
+  body.touch-ui #replay {
+    top: 12%;
+    bottom: auto;
+    width: 23vw;
+  }
+}
+.training #role {
+  display: none;
+}
+.training #ownership {
+  margin-top: 56px;
+}
+.training #speed {
+  display: none;
+}
+@media (max-width: 600px) {
+  .training #ownership {
+    margin-top: 98px;
+  }
+}
+body.touch-ui #match-bar {
+  max-width: calc(100vw - 140px);
+  margin-inline: auto;
+  font-size: clamp(10px, 2.6vw, 14px);
+  letter-spacing: 0.055em;
+  gap: 5px;
+  white-space: nowrap;
+}
+@media (max-width: 430px) {
+  body.touch-ui #match-bar {
+    max-width: 100%;
+    margin-top: 17px;
+  }
+}
+@media (max-height: 370px) and (orientation: landscape) {
+  body.touch-ui #quaffle button,
+  body.touch-ui :is(#thrust, #boost, #brake) {
+    height: 44px;
+  }
 }

@@ -35,6 +35,8 @@
       </p>
       <p id="speed"><span id="speed-num">26</span><span class="unit">m/s</span></p>
       <p id="role" aria-live="polite"></p>
+      <div id="ownership"></div>
+      <div id="guide" aria-hidden="true"></div>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div id="tackle-mark" aria-hidden="true"><i></i><span>Tackle</span></div>
       <div id="mote-mark" aria-hidden="true"></div>
@@ -57,7 +59,7 @@
       <p id="incoming" aria-live="polite">Incoming</p>
       <p id="stall" aria-live="polite">Stall</p>
     </header>
-    <button hidden id="replay" aria-label="Dismiss goal replay (R)"><span>Goal replay</span><b>×</b></button>
+    <button hidden id="replay" aria-label="Dismiss goal replay (X)"><span>Goal replay</span><b>×</b></button>
     <div id="flight-cue" role="status"></div>
     <div id="reset-veil" aria-hidden="true"><p>Rise</p></div>
     <div id="countdown" aria-live="polite"></div>
@@ -65,6 +67,10 @@
       <p id="end-title">Match over</p>
       <p id="end-score"></p>
       <p id="end-why"></p>
+      <table id="results" hidden aria-label="Rider statistics">
+        <thead><tr><th>Seat</th><th>Goals</th><th>Assists</th><th>Steals</th><th>Saves</th><th>Catches</th></tr></thead>
+        <tbody></tbody>
+      </table>
       <button id="again" type="button">Again</button>
     </div>
     <div id="quaffle">
@@ -91,6 +97,11 @@
         <button id="brake" type="button" aria-label="Brake">Brake</button>
       </div>
     </div>
+    <div id="lesson" hidden>
+      <strong></strong>
+      <button id="retry" type="button">Retry</button>
+      <button id="next" type="button">Next</button>
+    </div>
     <section id="room" aria-label="Room">
       <div class="room-card">
         <p class="room-kicker">Together</p>
@@ -104,6 +115,11 @@
             <button id="room-join" type="submit">Join</button>
           </div>
         </form>
+        <div id="academy">
+          <p class="room-kicker">Training arena</p>
+          <div id="drills"></div>
+          <p class="room-note">Solo drills · No clock · Unlimited retries</p>
+        </div>
         <div id="room-pick" hidden>
           <p class="room-kicker">Side and seat</p>
           <div class="pick-row" id="pick-team">

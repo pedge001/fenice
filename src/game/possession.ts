@@ -186,8 +186,18 @@ export function interceptTime(from: Vec, speed: number, pos: Vec, vel: Vec): num
  * Direction of a pass aimed at the other flyer, not at the camera.
  * `pos` is that flyer's world position, already placed by the world scale.
  */
-export function passDirection(from: Vec, speed: number, pos: Vec, vel: Vec): Vec {
+export function passLead(from: Vec, speed: number, pos: Vec, vel: Vec, aim?: Vec): Vec {
   const meet = add(pos, scale(vel, interceptTime(from, speed, pos, vel)))
+  if (!aim) return meet
+  const offset = sub(meet, from)
+  const ray = normalize(aim)
+  if (dot(normalize(offset), ray) < 0.96) return meet
+  // Aim slightly ahead or behind the lead without pushing it outside catch reach.
+  const adjust = sub(scale(ray, length(offset)), offset)
+  return add(meet, scale(adjust, Math.min(0.4, 0.55 / Math.max(0.001, length(adjust)))))
+}
+export function passDirection(from: Vec, speed: number, pos: Vec, vel: Vec, aim?: Vec): Vec {
+  const meet = passLead(from, speed, pos, vel, aim)
   const delta = sub(meet, from)
   if (length(delta) < 1e-4) {
     const fallback = sub(pos, from)
@@ -253,7 +263,7 @@ export function stepPossession(follow: SeatFollow, q: QuaffleState, input: Posse
   let aim = body.aim
   if (passing) {
     const mate = input.flyers[otherFlyer(seat)]
-    aim = passDirection(body.anchor, passExitSpeed(body.speed), mate.pos, mate.vel)
+    aim = passDirection(body.anchor, passExitSpeed(body.speed), mate.pos, mate.vel, body.aim)
   }
   const prev = { x: q.x, y: q.y, z: q.z }
   const wasCarried = q.carried

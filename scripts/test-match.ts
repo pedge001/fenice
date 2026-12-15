@@ -179,11 +179,12 @@ function parkOnMote(sim: MatchSim, seat: number): void {
   for (let i = 0; i < 4; i++) sim['contact'][i] = 0
 }
 
-function catchAttempt(seat: number, elapsed: number): MatchSim {
+function catchAttempt(seat: number, elapsed: number, indigoPoints = 0): MatchSim {
   const sim = fresh()
   sim.phase = 'live'
   sim.elapsed = elapsed
-  sim.clock = 400
+  sim.clock = MATCH.seconds - elapsed
+  sim.scores[1] = indigoPoints
   parkOnMote(sim, seat)
   for (let i = 0; i < 4; i++) {
     if (i !== seat) sim.states[i].y = 4
@@ -192,15 +193,42 @@ function catchAttempt(seat: number, elapsed: number): MatchSim {
   return sim
 }
 
-const seeker = catchAttempt(1, 4)
-check('a seeker can catch from the start of the match', seeker.phase === 'over' && seeker.reason === 'snitch' && seeker.scores[0] === 30, `phase=${seeker.phase} scores=${seeker.scores.join(',')} reason=${seeker.reason}`)
+const opening = catchAttempt(1, 4)
+check(
+  'early catch earns 30, keeps play live and rests the ember',
+  opening.phase === 'live' && opening.scores[0] === 30 && !opening.view().snitch.live && opening.stats[1].catches === 1,
+)
+for (let i = 0; i < 1810; i++) opening.tick(TICK_DT)
+check('ember returns after one minute', opening.view().snitch.live)
+const seeker = catchAttempt(1, 370)
+check(
+  'a catch ends play in the final two minutes',
+  seeker.phase === 'over' && seeker.reason === 'snitch' && seeker.scores[0] === 30,
+  `phase=${seeker.phase} scores=${seeker.scores.join(',')} reason=${seeker.reason}`,
+)
 
 const later = catchAttempt(1, 240)
-check('a seeker can still catch after 60 seconds', later.phase === 'over' && later.reason === 'snitch' && later.scores[0] === 30, `phase=${later.phase} scores=${later.scores.join(',')} reason=${later.reason}`)
+check(
+  'a seeker can still catch after 60 seconds',
+  later.phase === 'live' && later.scores[0] === 30,
+  `phase=${later.phase} scores=${later.scores.join(',')} reason=${later.reason}`,
+)
 
 const indigo = catchAttempt(3, 90)
-check('the other seeker can catch for the whole match', indigo.phase === 'over' && indigo.reason === 'snitch' && indigo.scores[1] === 30, `phase=${indigo.phase} scores=${indigo.scores.join(',')} reason=${indigo.reason}`)
+check(
+  'the other seeker can catch for the whole match',
+  indigo.phase === 'live' && indigo.scores[1] === 30,
+  `phase=${indigo.phase} scores=${indigo.scores.join(',')} reason=${indigo.reason}`,
+)
 
+check(
+  'postmatch contains catches for all four seats',
+  seeker.view().stats?.length === 4 && seeker.view().stats?.[1].catches === 1,
+)
+const behind = catchAttempt(1, 380, 40)
+check('a late catch still awards the higher score the win', behind.winner === 1 && behind.scores[0] === 30)
+const levelCatch = catchAttempt(1, 380, 30)
+check('a late equalizer opens overtime', levelCatch.phase === 'extra' && levelCatch.snitch.live)
 const banked = seeker.scores[0]
 seeker.quaffle.x = north.x
 seeker.quaffle.y = north.y
@@ -317,7 +345,18 @@ function armed(): MatchSim {
 }
 
 const shotAim = { x: 0, y: 0, z: -1 }
+function windUp(sim: MatchSim, ticks: number) {
+  for (let i = 0; i < ticks; i++) {
+    sim.hold(0, idle, { shoot: true, hold: 0.45, aim: shotAim })
+    sim.tick(TICK_DT)
+  }
+}
+const forged = armed()
+forged.hold(0, idle, { shoot: false, hold: 0.45, aim: shotAim })
+forged.tick(TICK_DT)
+check('release alone cannot create charge', forged.quaffle.carried)
 const sweetServer = armed()
+windUp(sweetServer, 14)
 sweetServer.hold(0, idle, { shoot: false, hold: QUAFFLE.shotFullHold, aim: shotAim })
 sweetServer.tick(TICK_DT)
 const sweetServerSpeed = shotSpeedOf(sweetServer)
@@ -330,6 +369,7 @@ check(
   `speed=${sweetServerSpeed.toFixed(2)} vy=${sweetServer.quaffle.vy.toFixed(2)} vz=${sweetServer.quaffle.vz.toFixed(2)}`,
 )
 const shortServer = armed()
+windUp(shortServer, 6)
 shortServer.hold(0, idle, { shoot: false, hold: 0.2, aim: shotAim })
 shortServer.tick(TICK_DT)
 check(
@@ -342,6 +382,7 @@ tapServer.hold(0, idle, { shoot: false, hold: 0.05, aim: shotAim })
 tapServer.tick(TICK_DT)
 check('the server ignores a hold under the floor', tapServer.quaffle.carried)
 const heldServer = armed()
+windUp(heldServer, 8)
 heldServer.hold(0, idle, { shoot: true, hold: 0.3, aim: shotAim })
 heldServer.tick(TICK_DT)
 check(

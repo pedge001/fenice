@@ -3,6 +3,9 @@ import { getWorldScale } from './scale.ts'
 
 /** Eight minutes, then a 45 second extra period if the score is level. */
 export const MATCH = {
+  finalWindow: 120,
+  returnDelay: 60,
+  looseLimit: 18,
   seconds: 8 * 60,
   countdown: 3,
   extra: 45,

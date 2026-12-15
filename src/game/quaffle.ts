@@ -317,17 +317,24 @@ function deflect(dir: Vec, radians: number, rand: () => number): Vec {
   return normalize(rotateAround(dir, normalize(axis), radians))
 }
 
+// The guide shares the launch math but leaves random overcharge spread to the server.
+export function shotVelocity(origin: Vec, aim: Vec, hold: number, rand?: () => number): Vec | null {
+  const charge = shotCharge(hold)
+  if (charge == null) return null
+  let dir = pitched(shotDirection(aim, origin), QUAFFLE.shotLoft * charge)
+  const error = shotAimError(hold)
+  if (rand && error > 1e-8) dir = deflect(dir, error, rand)
+  return scale(dir, shotExitSpeed(charge))
+}
+
 function launch(q: QuaffleState, input: QuaffleInput, kind: 'pass' | 'shot', hold: number): void {
   let dir = normalize(input.aim)
   let speed: number
   if (kind === 'shot') {
-    const charge = shotCharge(hold)
-    if (charge == null) return
-    speed = shotExitSpeed(charge)
-    dir = shotDirection(dir, { x: q.x, y: q.y, z: q.z })
-    dir = pitched(dir, QUAFFLE.shotLoft * charge)
-    const error = shotAimError(hold)
-    if (error > 1e-8) dir = deflect(dir, error, input.shotRand ?? Math.random)
+    const velocity = shotVelocity(q, dir, hold, input.shotRand ?? Math.random)
+    if (!velocity) return
+    speed = length(velocity)
+    dir = normalize(velocity)
   } else {
     speed = passExitSpeed(input.carrierSpeed)
   }

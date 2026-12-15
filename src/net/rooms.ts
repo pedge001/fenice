@@ -369,6 +369,7 @@ export class RoomHub {
             room.match.hold(rider.seat, rider.last, { repeat: true, defend: rider.lastDefend })
           }
         }
+        room.match.pads = room.pads
         room.match.tick(TICK_DT)
       } else {
         for (const rider of room.riders) {

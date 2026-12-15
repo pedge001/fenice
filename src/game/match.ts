@@ -1,3 +1,5 @@
+import type { BoostPad } from './boost-pads.ts'
+import { hoopMarks } from './hoop-marks.ts'
 import { AI_LEVEL, botCommand, type AiLevel } from './ai.ts'
 import { ARENA } from './arena.ts'
 import {
@@ -25,6 +27,7 @@ import { clamp } from './math.ts'
 import { MATCH, matchSpawn, planBySeat, roleLabel, teammateSeat, type TeamId } from './match-plan.ts'
 import { createSeatFollow, flyerVelocity, idleCommand, passDirection, riderPoint, segmentHitsRider } from './possession.ts'
 import {
+  crossesHoop,
   applyCarrySpeed,
   createQuaffleState,
   passExitSpeed,
@@ -127,6 +130,45 @@ export class MatchSim {
   private aiWait = 0
   private readonly aiCool = [0, 0, 0, 0]
   private passTo = -1
+  private passUntil = 0
+  private assister = -1
+  private scorer = -1
+  private returnIn = 0
+  private looseAge = 0
+  private saved = false
+  pads: readonly BoostPad[] = []
+  readonly stats = Array.from({ length: 4 }, () => ({ goals: 0, assists: 0, steals: 0, saves: 0, catches: 0 }))
+
+  private threat(seat: number) {
+    const self = this.states[seat]
+    const v = flyerVelocity(self)
+    for (const b of this.bludgers) {
+      if (b.mode !== 'live' || (b.striker === seat && b.immune > 0)) continue
+      const x = b.x - self.x,
+        y = b.y - self.y,
+        z = b.z - self.z
+      const u = b.vx - v.x,
+        w = b.vy - v.y,
+        l = b.vz - v.z
+      const t = -(x * u + y * w + z * l) / Math.max(1, u * u + w * w + l * l)
+      if (t <= 0 || t > 0.95 || Math.hypot(x + t * u, y + t * w, z + t * l) > 3) continue
+      const side = x * Math.cos(self.yaw) + z * Math.sin(self.yaw)
+      return side > 1 ? 'Iron · right' : side < -1 ? 'Iron · left' : 'Iron incoming'
+    }
+    if (this.carrier !== seat) return ''
+    for (const [i, r] of this.states.entries()) {
+      if (teamOf(i) === teamOf(seat) || this.guard[i].cool > 0) continue
+      const dx = self.x - r.x,
+        dy = self.y - r.y,
+        dz = self.z - r.z
+      const gap = Math.hypot(dx, dy, dz)
+      const nose = flightForward(r)
+      if (gap > 12 || dx * nose.x + dy * nose.y + dz * nose.z < gap * 0.52) continue
+      const side = dx * Math.cos(self.yaw) + dz * Math.sin(self.yaw)
+      return side > 1 ? 'Tackle · left' : side < -1 ? 'Tackle · right' : 'Tackle near'
+    }
+    return ''
+  }
   /** Seat that released the live shot, or −1. */
   shotFrom = -1
   /** Where that shot left the hand. */
@@ -163,6 +205,7 @@ export class MatchSim {
 
   setBot(seat: number, bot: boolean): void {
     if (this.bots[seat] === undefined) return
+    if (this.bots[seat] !== bot) this.held[seat] = blankHeld()
     this.bots[seat] = bot
   }
 
@@ -193,6 +236,10 @@ export class MatchSim {
       return
     }
 
+    if (this.returnIn > 0) {
+      this.returnIn = this.clock <= MATCH.finalWindow ? 0 : Math.max(0, this.returnIn - dt)
+      if (!this.returnIn) Object.assign(this.snitch, createSnitchState(this.snitch.seed + 1))
+    }
     this.looseSnitch()
     this.think(dt)
     this.fly(dt)
@@ -200,6 +247,7 @@ export class MatchSim {
     if (this.phaseNow() === 'over') return
     this.stepDefense(dt)
     this.ball(dt)
+    if (this.phaseNow() !== 'over') this.checkLoose(dt)
     if (this.phaseNow() === 'over') return
     this.mote(dt)
     if (this.phaseNow() === 'over') return
@@ -207,10 +255,41 @@ export class MatchSim {
     this.clearEdges()
   }
 
+  private checkLoose(dt: number) {
+    const q = this.quaffle
+    if (q.carried || this.freeze > 0) {
+      this.looseAge = 0
+      return
+    }
+    this.looseAge += dt
+    if (this.looseAge < MATCH.looseLimit) return
+    // Preserve cumulative score and event serials across a neutral restart.
+    Object.assign(q, QUAFFLE.restart, {
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      lock: QUAFFLE.restartLock,
+      charge: 0,
+      passFlight: false,
+      shotFlight: false,
+      travel: 0,
+      lob: -1,
+      caughtBy: -1,
+    })
+    this.assister = this.scorer = this.shotFrom = this.passTo = -1
+    this.looseAge = 0
+    this.banner = 'Ball at midfield'
+    this.bannerTime = 1.5
+  }
+
   view(): MatchSnapshot {
     const q = this.quaffle
     return {
       phase: this.phase,
+      respawn: this.returnIn,
+      freeze: this.freeze,
+      threats: this.states.map((_, i) => this.threat(i)),
+      stats: this.phase === 'over' ? this.stats.map((s) => ({ ...s })) : undefined,
       clock: Math.max(0, this.clock),
       countdown: Math.max(0, this.countdown),
       scores: [this.scores[0], this.scores[1]],
@@ -239,7 +318,8 @@ export class MatchSim {
       roles: this.states.map((_, seat) => roleLabel(planBySeat(seat).role)),
       warn: this.guards.map((guard) => guard.warn),
       swing: this.swings.map((swing) => swing.time),
-      banner: this.banner,
+      banner:
+        this.looseAge >= MATCH.looseLimit - 3 ? 'Reset in ' + Math.ceil(MATCH.looseLimit - this.looseAge) : this.banner,
       tackle: this.guard.map((item) => item.window),
       tackleCool: this.guard.map((item) => item.cool),
       defend: this.guard.map((item) => item.guard),
@@ -263,7 +343,6 @@ export class MatchSim {
       slot.pass = false
       slot.bat = false
       slot.tackle = false
-      slot.defend = false
     }
   }
 
@@ -278,6 +357,15 @@ export class MatchSim {
   }
 
   private think(dt: number): void {
+    for (let i = 0; i < this.held.length; i++) {
+      const slot = this.held[i]
+      if (!this.bots[i] || !slot.shoot) continue
+      slot.shootLeft = Math.max(0, slot.shootLeft - dt)
+      if (!slot.shootLeft) {
+        slot.shoot = false
+        this.aiCool[i] = 0.15
+      }
+    }
     this.aiWait += dt
     if (this.aiWait < AI_STEP) return
     const step = this.aiWait
@@ -287,8 +375,7 @@ export class MatchSim {
       if (!this.bots[seat]) continue
       const slot = this.held[seat]
       if (slot.shootLeft > 0) {
-        slot.shootLeft = Math.max(0, slot.shootLeft - step)
-        slot.shoot = slot.shootLeft > 0
+        slot.shoot = true
         slot.cmd.yaw = 0
         slot.cmd.pitch = 0
         slot.cmd.lookYaw = 0
@@ -301,6 +388,7 @@ export class MatchSim {
       if (this.aiCool[seat] > 0) continue
       const quaffle = this.quaffle
       const act = botCommand({
+        pads: this.pads,
         seat,
         team: planBySeat(seat).team,
         role: planBySeat(seat).role,
@@ -310,19 +398,27 @@ export class MatchSim {
         carrier: quaffle.carried ? this.carrier : -1,
         quaffle,
         bludgers: this.bludgers,
-        snitch: this.snitch.live ? this.snitch : null,
+        snitch: this.snitch.live && !this.snitch.caught ? this.snitch : null,
         shootLeft: 0,
       })
       slot.cmd = act.cmd
       slot.pass = act.pass
       slot.shoot = act.shoot
       slot.bat = act.bat
-      slot.tackle = false
-      slot.defend = false
+      slot.tackle = act.tackle === true
+      slot.defend = act.defend === true
       slot.shootLeft = act.shootLeft
       slot.hold = null
       slot.aim = null
-      this.aiCool[seat] = react
+      // Keep the hunt competitive early. Hard seekers switch to full reaction
+      // speed for the final window and whenever they rejoin field play.
+      const hunt =
+        planBySeat(seat).role === 'seeker' &&
+        this.level === 'hard' &&
+        this.clock > MATCH.finalWindow &&
+        this.snitch.live &&
+        !this.snitch.caught
+      this.aiCool[seat] = hunt ? AI_LEVEL.normal.react : react
     }
   }
 
@@ -370,6 +466,7 @@ export class MatchSim {
       this.impacts[hit.rider]++
       applyKnock(state, hit.knock)
       if (dropFromHit(this.quaffle, follow, hit.rider, vel)) {
+        this.assister = this.scorer = -1
         this.carrier = -1
         this.passTo = -1
       }
@@ -450,7 +547,9 @@ export class MatchSim {
     q.passFlight = false
     q.lob = -1
     q.charge = 0
-    q.releases = 0
+    this.stats[seat].steals++
+    this.assister = this.scorer = -1
+    q.shotFlight = false
     q.lock = QUAFFLE.releaseLock
     q.x = loose.x
     q.y = loose.y
@@ -477,6 +576,8 @@ export class MatchSim {
     const before = q.score
     const prev = { x: q.x, y: q.y, z: q.z }
     const carrier = q.carried ? this.carrier : -1
+    if (carrier >= 0) this.scorer = carrier
+    if (this.elapsed > this.passUntil) this.passTo = -1
     let aim: Vec = { x: 0, y: 0, z: -1 }
     let pass = false
     let shoot = false
@@ -488,8 +589,15 @@ export class MatchSim {
       shoot = slot.shoot
       if (pass && mate) {
         const from = riderPoint(this.states[carrier], QUAFFLE.carry)
-        aim = passDirection(from, passExitSpeed(this.states[carrier].speed), mate, flyerVelocity(mate))
+        aim = passDirection(
+          from,
+          passExitSpeed(this.states[carrier].speed),
+          mate,
+          flyerVelocity(mate),
+          slot.aim ?? undefined,
+        )
         this.passTo = teammateSeat(carrier)
+        this.passUntil = this.elapsed + 5
       }
       q.caughtBy = carrier
     }
@@ -503,16 +611,14 @@ export class MatchSim {
     primary.pass = pass
     primary.shootHeld = shoot
     primary.aim = aim
-    if (carrier >= 0) {
-      const slot = this.held[carrier]
-      if (!shoot && slot.hold != null) {
-        const released = slot.hold
-        slot.hold = null
-        if (released > 0) primary.shootHold = released
-      } else if (shoot && slot.hold != null) {
-        primary.shootHold = slot.hold
-      }
+    // Count only ticks in possession. Accept sub-tick release timing within one step.
+    if (carrier >= 0 && !this.bots[carrier] && !shoot && q.charge > 0) {
+      const report = this.held[carrier].hold
+      if (report != null && report > 0) primary.shootHold = clamp(report, q.charge - dt, q.charge + dt)
     }
+    if (carrier >= 0 && this.bots[carrier] && !shoot && q.charge > 0)
+      primary.shootHold = Math.min(q.charge, QUAFFLE.shotFullHold)
+    if (carrier >= 0) this.saved = false
     const striker = carrier >= 0 ? carrier : this.shotFrom
     const origin = carrier >= 0 ? { x: q.x, y: q.y, z: q.z } : this.shotOrigin
     const bodies = this.states.map((state, id) => ({ id, pos: { x: state.x, y: state.y, z: state.z } }))
@@ -526,7 +632,23 @@ export class MatchSim {
       catchers,
       mouth: (facing) => this.mouthScale(facing),
       beforeScore: (state, from) => {
-        resolveShotBlock(state, from, { striker, origin, bodies })
+        const credit = (id: number) => {
+          if (!this.saved && striker >= 0 && teamOf(id) !== teamOf(striker)) {
+            this.stats[id].saves++
+            this.saved = true
+          }
+        }
+        if (resolveShotBlock(state, from, { striker, origin, bodies, onBlock: credit })) return
+        if (striker < 0 || this.saved || !this.guard.some((g) => g.guard > 0)) return
+        for (const hoop of hoopMarks()) {
+          if (
+            !crossesHoop(from, state, hoop) ||
+            crossesHoop(from, state, { ...hoop, r: hoop.r * DEFENSE.defendShrink })
+          )
+            continue
+          const id = this.guard.findIndex((g, i) => g.guard > 0 && teamOf(i) === (hoop.facing === 1 ? 0 : 1))
+          if (id >= 0) credit(id)
+        }
       },
     })
     if (carrier >= 0 && !q.carried && q.releaseKind === 'shot' && q.score === before && q.releases > 0) {
@@ -549,8 +671,13 @@ export class MatchSim {
         q.vz = 0
       }
     }
-    if (q.carried) this.carrier = q.caughtBy
-    else if (carrier >= 0) {
+    if (q.carried) {
+      if (carrier < 0) {
+        this.assister = q.caughtBy === this.passTo ? teammateSeat(q.caughtBy) : -1
+        this.passTo = -1
+      }
+      this.carrier = q.caughtBy
+    } else if (carrier >= 0) {
       this.carrier = -1
     }
 
@@ -558,6 +685,11 @@ export class MatchSim {
     const facing = q.lastFacing
     const team: TeamId | null = facing === -1 ? 0 : facing === 1 ? 1 : null
     if (team === null) return
+    if (this.scorer >= 0 && teamOf(this.scorer) === team) {
+      this.stats[this.scorer].goals++
+      if (this.assister >= 0 && this.assister === teammateSeat(this.scorer)) this.stats[this.assister].assists++
+    }
+    this.assister = this.scorer = -1
     this.scores[team] += QUAFFLE.goalPoints
     this.goalFlash = 1.35
     this.goalTeam = team
@@ -579,6 +711,7 @@ export class MatchSim {
   }
 
   private mote(dt: number): void {
+    if (this.returnIn > 0) return
     const riders = this.states.map((state) => ({ x: state.x, y: state.y, z: state.z }))
     stepSnitch(this.snitch, {
       dt,
@@ -613,7 +746,19 @@ export class MatchSim {
       this.snitch.vy = 0
       this.snitch.vz = 0
       this.catchTeam = plan.team
-      this.finish(plan.team, 'snitch')
+      this.stats[seat].catches++
+      this.contact.fill(0)
+      if (this.phase === 'extra' || this.clock <= MATCH.finalWindow) {
+        const [a, b] = this.scores
+        if (a !== b) this.finish(a > b ? 0 : 1, 'snitch')
+        else {
+          this.phase = 'extra'
+          this.clock = MATCH.extra
+          this.returnIn = 0.01
+          this.banner = 'Extra'
+          this.bannerTime = MATCH.banner
+        }
+      } else this.returnIn = Math.min(MATCH.returnDelay, this.clock - MATCH.finalWindow)
       this.catchFlash = 1.6
       return
     }
@@ -641,7 +786,7 @@ export class MatchSim {
 
   /** The snitch is loose for the whole live match. A second call leaves it where it is. */
   private looseSnitch(): void {
-    if (this.snitch.live || this.snitch.over) return
+    if (this.snitch.live || this.snitch.over || this.returnIn > 0) return
     const riders = this.states.map((state) => ({ x: state.x, y: state.y, z: state.z }))
     stepSnitch(this.snitch, {
       dt: 0,

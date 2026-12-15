@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model, the boost meter (it drains only while boost is held, refills slowly while it is not, does nothing at empty until the meter passes a small floor, and a pitch pickup refills a chunk then respawns), the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), empty-seat AI (a field seat passes and shoots, a seeker chases, easy misses more shots than hard, and an empty seat is filled by that seat's role), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
+checks the flight model, the boost meter (it drains only while boost is held, refills slowly while it is not, does nothing at empty until the meter passes a small floor, and a pitch pickup refills a chunk then respawns), the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and a late catch ends regulation), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), empty-seat AI (a field seat passes and shoots, a seeker chases, easy misses more shots than hard, and an empty seat is filled by that seat's role), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
 
 ## Fly
 
@@ -43,15 +43,15 @@ The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Dr
 | Altitude | Left pad, up and down | Space climbs, Ctrl or C descends |
 | Boost | Boost button | Shift |
 | Shoot | Shoot button, hold then release | Hold F, or hold the left mouse button while looking. Charge grows from 0.12 s to 0.45 s |
-| Pass | Pass button. It goes to your teammate, and you switch onto their broom when they catch it. Hold the button and the marker shows who receives it | E, or right click. Hold either and the marker shows who receives it |
+| Pass | Pass button. In solo flight you switch to the receiver. In matches you keep your seat. Hold the button and the marker shows who receives it | E, or right click. Hold either and the marker shows who receives it |
 | Bat | Bat button | Q, or the Bat button. The swing is 0.20 s |
-| Seeker | Seeker button. Stay with the snitch and match its speed | V, or the Seeker button. The catch is 30 and the match ends |
+| Seeker | Seeker button. Stay with the snitch and match its speed | V, or the Seeker button. Solo catches end practice. Match catches earn 30 |
 
 A marker sits on your teammate while they are on screen. Off screen, an arrow at the edge points toward them, in Ember or Indigo. Hold Pass while you have the quaffle and that marker highlights the flyer who would receive it.
 
 `?tune=1` opens a flight tuner (world scale from 3× to 6×, speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). World scale grows the stadium. The broom stays human-sized. Without that flag the built-in defaults are used, including a 4× stadium. Add `?touch=1` to force the on-screen controls.
 
-Boost spends the meter on the right only while Shift or the Boost button is held, and refills slowly when you let go. At or below a small floor the button does nothing until the meter climbs past it again. Four ember markers around the pitch each restore a chunk of the meter and return after about 20 seconds. In a room the server owns the meter and those markers. The client sends the boost button and draws both. Cruise stays 27 m/s. Boost still raises the cap to 66 m/s and kicks the field of view. Wind is procedural and starts after the first tap or key. The Wind button mutes it.
+Boost spends the meter on the right only while Shift or the Boost button is held, and refills slowly when you let go. At or below a small floor the button does nothing until the meter climbs past it again. Four ember markers around the pitch each restore a chunk of the meter and return after about 20 seconds. In a room the server owns the meter and those markers. The client sends the boost button and draws both. Cruise stays 27 m/s. Boost still raises the cap to 66 m/s and kicks the field of view. Wind is procedural and starts after the first tap or key. Sound mutes all effects.
 
 Phones default to the medium graphics tier. Desktops start on high (bloom, a light ambient-occlusion pass, denser crowd and clouds). `?quality=low`, `medium`, or `high` forces a tier. If the frame time stays high, the high tier drops its heavy passes.
 
@@ -93,7 +93,7 @@ One Node service. Do not set a custom install that skips dev-time packages: the 
 
 ## Quaffle
 
-The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and the assist range (160 m at the default 4× scale), the aim eases 40% of the way to the center. A pass is aimed at your teammate, not at the crosshair. Their spawn sits ahead of you by a gap that grows with the stadium, and the pass aims at that spot. It leaves faster and, after the lob distance (160 m at 4×), lobs. When it reaches them they hold it, and the view eases onto their broom over a fraction of a second. Your inputs follow. Passing again switches you back. A shot, or a pass that misses, leaves you on the broom you have. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is 10, then the ball returns to center for a moment. World scale in `?tune=1` moves the assist range, the lob, and the teammate gap with the stadium.
+The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and the assist range (160 m at the default 4× scale), the aim eases 40% of the way to the center. A pass leads your teammate. Aiming close to the diamond adjusts the target by up to 0.55 m. Their spawn sits ahead of you by a gap that grows with the stadium, and the pass aims at that spot. It leaves faster and, after the lob distance (160 m at 4×), lobs. When it reaches them they hold it, and the view eases onto their broom over a fraction of a second. Your inputs follow. Passing again switches you back. A shot, or a pass that misses, leaves you on the broom you have. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is 10, then the ball returns to center for a moment. World scale in `?tune=1` moves the assist range, the lob, and the teammate gap with the stadium.
 
 The hoop posts and the quaffle are glTF meshes with CC0 PBR maps. See `ASSETS.md`.
 
@@ -103,13 +103,23 @@ Two ember-iron balls orbit the pitch, opposite ways, at 10 m/s. Q or Bat swings.
 
 ## Seeker
 
-The snitch is a small ember. It flies the pitch, between 6 and 28 meters up at 1×, and that band grows with the stadium. It jinks, and when a broom is within 6 m the next heading turns away. V, or the Seeker button, takes that seat in a solo flight. In a match, one seat on each side is the seeker for the whole match. Only the seeker can catch it. Stay within 0.65 m for a tenth of a second, with your speed within 8 m/s of the number under the score. The catch adds 30 to whatever you have already scored, and the match ends. Nothing scores after that. Again starts a new flight. The field seat still plays the quaffle, and it cannot catch the snitch. The ember is loose when play starts, in solo and for the whole match.
+The snitch is a small ember. It flies the pitch, between 6 and 28 meters up at 1×, and that band grows with the stadium. It jinks, and when a broom is within 6 m the next heading turns away. V, or the Seeker button, takes that seat in a solo flight. In a match, one seat on each side is the seeker for the whole match. Only the seeker can catch it. Stay within 0.65 m for a tenth of a second, with your speed within 8 m/s of the number under the score. A solo catch ends the flight. In matches each catch adds 30. The field seat still plays the quaffle, and it cannot catch the snitch. The ember is loose at kickoff.
 
 ## Match
 
-Two sides, Ember and Indigo, two seats each. Field plays the quaffle. Seeker chases the snitch for the whole match. Both seats can swing the bat. Only the seeker can catch the snitch. The clock is 8:00. A goal is 10. An iron ball still knocks a rider at 16 m/s and can drop the quaffle. The catch is 30 and the match ends on that frame. Nothing scores after it. When the clock hits zero, the higher score wins. A tie plays 45 seconds; the next goal or catch takes it. If that also ties, the match is a draw.
+Two sides, Ember and Indigo, two seats each. Field plays the quaffle. Seeker chases the snitch for the whole match. Both seats can swing the bat. Only the seeker can catch the snitch. The clock is 8:00. A goal is 10. An iron ball still knocks a rider at 16 m/s and can drop the quaffle. An early catch awards 30 and the ember returns after 60 seconds or at 2:00 remaining, whichever comes first. In the final two minutes, a catch ends regulation. The higher score wins and an equalizer starts extra time. When the clock hits zero, the higher score wins. A tie plays 45 seconds; the next goal or catch takes it. If that also ties, the match is a draw.
 
 Start one from a room. Pick Ember or Indigo, Field or Seeker, and an AI level, then press Start match. An empty seat is filled by an AI of that seat's role. The empty seat on your side is one AI teammate. Easy reacts more slowly and misses more shots. Normal is the practice default. Hard reacts faster, passes sooner, and boosts with more judgment. A seeker chases the snitch and tries to catch it. A field seat catches, passes when a teammate has the better shot, and shoots when the hoop is open. Both avoid iron balls and can swing the bat. On defense the field seat stays near the carrier and gets between that carrier and their hoop. Cruise stays 27 m/s. Your broom may predict; the server owns the score and the AI.
+
+## Training and match cues
+
+From the room menu, choose Shoot, Pass, Tackle, Defend or Seek. Each drill starts with a countdown and uses local match physics. Retry with B, advance with N or exit with Escape. Touch players can use the lesson buttons. In free flight, Tackle and Defend are hidden.
+
+- Shoot with F or the left mouse button. The dotted arc shows the central flight path. Release at the gold notch (0.45 seconds). Orange indicates overcharge and random spread. The server measures time in possession and permits one tick of release rounding.
+- E passes to the moving teammate. The diamond shows the predicted meeting point. Read the possession line and watch for directional tackle and iron warnings.
+- Tap T to tackle from close range. Hold R near your own rings to narrow the scoring area. X dismisses a goal replay.
+- After 15 seconds without possession, a three-second warning precedes a neutral restart at midfield. Completed passes to the scorer earn assists. Saves include opposing shots turned aside in the lane and edge goals denied by guarding. Catches count seeker captures.
+- Bots use pads, tackle and guard. Hard seekers pursue at Normal cadence until the final two minutes, then react twice as often. Run `npm run balance` for 20 seeded bot matches per difficulty. Reported times use the match clock and exclude stoppages.
 
 ## Licenses
 

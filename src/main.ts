@@ -2,7 +2,9 @@ import '@fontsource/cinzel/500.css'
 import '@fontsource/cinzel/600.css'
 import './styles.css'
 import { registerSW } from 'virtual:pwa-register'
-import { Game } from './game/Game'
+import { drills, type Drill } from './game/training'
+import { MATCH } from './game/match-plan'
+import { Game, type FrameInfo } from './game/Game'
 import { QUAFFLE } from './game/quaffle'
 import { FLIGHT } from './game/flight'
 import { DEFENSE } from './game/defense'
@@ -57,15 +59,28 @@ const veil = document.querySelector<HTMLElement>('#reset-veil')
 const hint = document.querySelector<HTMLElement>('#hint')
 const sound = document.querySelector<HTMLButtonElement>('#sound')
 
-if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !pass || !bat || !tackle || !defend || !seeker || !shoot || !loading || !bar || !status) {
+if (
+  !canvas ||
+  !stick ||
+  !stickThumb ||
+  !thrust ||
+  !brake ||
+  !boost ||
+  !pass ||
+  !bat ||
+  !tackle ||
+  !defend ||
+  !seeker ||
+  !shoot ||
+  !loading ||
+  !bar ||
+  !status
+) {
   throw new Error('Fenice markup missing')
 }
 
 const params = new URLSearchParams(location.search)
-const touchUi =
-  params.has('touch') ||
-  matchMedia('(pointer: coarse)').matches ||
-  matchMedia('(hover: none)').matches
+const touchUi = params.has('touch') || matchMedia('(pointer: coarse)').matches || matchMedia('(hover: none)').matches
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
@@ -144,11 +159,62 @@ function formatClock(seconds: number): string {
   return `${mins}:${rest.toString().padStart(2, '0')}`
 }
 
-const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, seeker, tackle, defend, (info) => {
+const ownership = document.querySelector<HTMLElement>('#ownership')!
+const lesson = document.querySelector<HTMLElement>('#lesson')!
+const guide = document.querySelector<HTMLElement>('#guide')!
+const dots = Array.from({ length: 16 }, () => guide.appendChild(document.createElement('i')))
+const results = document.querySelector<HTMLTableElement>('#results')!
+const drillNames = Object.keys(drills) as Drill[]
+const game = new Game(
+  canvas,
+  stick,
+  stickThumb,
+  thrust,
+  brake,
+  boost,
+  pass,
+  shoot,
+  bat,
+  seeker,
+  tackle,
+  defend,
+  paintFrame,
+)
+
+function paintFrame(info: FrameInfo) {
   if (speedNum) speedNum.textContent = String(Math.round(info.speed))
   const live = info.match
+  const practice = game.practice
+  if (practice) {
+    const label = practice.drill + ' · ' + (practice.result || drills[practice.drill])
+    const title = lesson.querySelector('strong')!
+    if (title.textContent !== label) title.textContent = label
+    lesson.classList.toggle('success', practice.result === 'Complete')
+  }
+  if (ownership.textContent !== info.owner) ownership.textContent = info.owner
+  ownership.classList.toggle('mine', info.carried)
+  guide.classList.toggle('lead', info.lead)
+  guide.classList.toggle('wide', info.charge > QUAFFLE.shotFullHold / QUAFFLE.shotOverHold)
+  dots.forEach((dot, i) => {
+    const p = info.guide[i]
+    dot.hidden = !p
+    if (!p) return
+    dot.style.left = p.x * 100 + '%'
+    dot.style.top = p.y * 100 + '%'
+    dot.style.opacity = String(1 - i * 0.035)
+  })
+  if (info.stats && results.hidden) {
+    const body = results.tBodies[0]
+    body.replaceChildren()
+    info.stats.forEach((s, i) => {
+      const row = body.insertRow()
+      const name = (i < 2 ? 'Ember' : 'Indigo') + ' ' + (i % 2 ? 'Seeker' : 'Field')
+      for (const v of [name, s.goals, s.assists, s.steals, s.saves, s.catches]) row.insertCell().textContent = String(v)
+    })
+  }
+  results.hidden = !info.stats
   if (scoreLine) scoreLine.hidden = !!live
-  if (matchBar) matchBar.hidden = !live
+  if (matchBar) matchBar.hidden = !live || !!practice
   if (live && scoreEmber && scoreIndigo && clock) {
     scoreEmber.textContent = `Ember ${live.scores[0]}`
     scoreIndigo.textContent = `Indigo ${live.scores[1]}`
@@ -162,11 +228,19 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
   if (role) {
     if (live) {
       const side = live.team === 0 ? 'Ember' : 'Indigo'
-      const extra = live.phase === 'extra' ? 'Extra' : ''
+      const extra =
+        live.phase === 'extra'
+          ? 'Extra'
+          : live.clock <= MATCH.finalWindow
+            ? 'Final catch'
+            : info.respawn > 0
+              ? 'Return ' + formatClock(info.respawn)
+              : ''
       const mote = live.snitchLive ? `Snitch ${Math.round(live.snitchSpeed)}` : ''
-      role.textContent = [side, live.roleLabel, live.banner || extra || mote].filter(Boolean).join(' · ')
+      role.textContent = [side, live.roleLabel, live.banner || extra, mote].filter(Boolean).join(' · ')
     } else if (info.matchOver) role.textContent = info.role === 'seeker' ? 'Seeker' : ''
-    else if (info.snitchLive && info.role === 'seeker') role.textContent = `Seeker · Snitch ${Math.round(info.snitchSpeed)}`
+    else if (info.snitchLive && info.role === 'seeker')
+      role.textContent = `Seeker · Snitch ${Math.round(info.snitchSpeed)}`
     else if (info.snitchLive) role.textContent = `Snitch ${Math.round(info.snitchSpeed)}`
     else role.textContent = info.role === 'seeker' ? 'Seeker' : ''
   }
@@ -175,9 +249,15 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
     const banner = live?.banner && info.goal <= 0 && info.catch <= 0 ? live.banner : ''
     const scoring = !caught && info.goal > 0
     goal.classList.toggle('scoring', scoring)
-    goal.classList.toggle('indigo', live?.goalTeam === 1)
+    goal.classList.toggle('indigo', (caught ? live?.catchTeam : live?.goalTeam) === 1)
     const side = live ? (live.goalTeam === 1 ? 'Indigo' : 'Ember') : 'Goal'
-    goal.textContent = caught ? 'Caught' : scoring ? side + ' +10' : banner
+    goal.textContent = caught
+      ? live
+        ? (live.catchTeam === 1 ? 'Indigo' : 'Ember') + ' +30'
+        : 'Caught'
+      : scoring
+        ? side + ' +10'
+        : banner
     const fade = caught ? info.catch : info.goal > 0 ? info.goal : banner ? 1 : 0
     goal.style.opacity = fade > 0 ? String(Math.min(1, fade)) : '0'
   }
@@ -187,13 +267,14 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
     tackleMark.style.setProperty('--tackle', String(Math.min(1, info.tackle / DEFENSE.stealWindow)))
     tackleMark.setAttribute('aria-hidden', open ? 'false' : 'true')
   }
-  tackle.classList.toggle('is-live', info.tackle > 0.02)
-  defend.classList.toggle('is-live', info.defend > 0.02)
-  seeker.classList.toggle('is-on', info.role === 'seeker')
-  seeker.setAttribute('aria-pressed', info.role === 'seeker' ? 'true' : 'false')
+  tackle?.classList.toggle('is-live', info.tackle > 0.02)
+  defend?.classList.toggle('is-live', info.defend > 0.02)
+  seeker?.classList.toggle('is-on', info.role === 'seeker')
+  seeker?.setAttribute('aria-pressed', info.role === 'seeker' ? 'true' : 'false')
   document.body.classList.toggle('is-seeker', !live && info.role === 'seeker')
   document.body.classList.toggle('match-on', !!live)
   const over = live ? live.phase === 'over' : info.matchOver
+  if (over && document.pointerLockElement) document.exitPointerLock()
   matchEnd?.classList.toggle('is-on', over)
   if (over && live && endTitle && endScore && endWhy) {
     endScore.textContent = `Ember ${live.scores[0]} · Indigo ${live.scores[1]}`
@@ -243,12 +324,12 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
     }
   }
   if (incoming) {
-    const show = info.warn > 0 || info.flash > 0
+    const show = info.warn > 0 || info.flash > 0 || !!info.threat
     incoming.classList.toggle('is-on', show)
-    incoming.textContent = info.warn > 0 ? 'Incoming' : ''
+    incoming.textContent = info.threat || (info.warn > 0 ? 'Iron incoming' : '')
     const warnFade = info.warn > 0 ? Math.min(1, info.warn / 0.4) : 0
     const hitFade = info.flash > 0 ? Math.min(1, info.flash / 0.35) : 0
-    incoming.style.opacity = show ? String(Math.max(warnFade, hitFade)) : '0'
+    incoming.style.opacity = show ? String(Math.max(warnFade, hitFade, info.threat ? 1 : 0)) : '0'
   }
   if (shootFill) shootFill.style.transform = `scaleX(${info.charge})`
   if (shoot) shoot.classList.toggle('is-hot', info.charge > 0.02)
@@ -266,7 +347,7 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
   if (veil) veil.style.opacity = info.reset > 0 ? String(Math.min(1, info.reset * 1.4)) : '0'
   if (boost) boost.classList.toggle('is-hot', info.boosting)
   tune?.stats(info)
-})
+}
 
 document.querySelector('#again')?.addEventListener('click', () => {
   if (game.inMatch()) session.rematch()
@@ -576,7 +657,48 @@ document.querySelectorAll<HTMLButtonElement>('#pick-role button').forEach((butto
 })
 
 roomFly?.addEventListener('click', () => setCollapsed(true))
-roomChip?.addEventListener('click', () => setCollapsed(false))
+function startDrill(name: Drill) {
+  if (selfId || roomCode) return
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  game.train(name)
+  if (!touchUi) {
+    document.querySelector('#retry')!.textContent = 'Retry (B)'
+    document.querySelector('#next')!.textContent = 'Next (N)'
+  }
+  lesson.hidden = false
+  document.body.classList.add('training')
+  if (roomChip) roomChip.textContent = 'Exit'
+  setCollapsed(true)
+}
+for (const name of drillNames) {
+  const button = document.createElement('button')
+  button.textContent = name
+  button.onclick = () => startDrill(name)
+  document.querySelector('#drills')!.append(button)
+}
+function exitDrill() {
+  lesson.hidden = true
+  document.body.classList.remove('training')
+  if (roomChip) roomChip.textContent = 'Room'
+  game.leaveOnline()
+  game.rematch()
+  setCollapsed(false)
+}
+function retry() {
+  if (game.practice) startDrill(game.practice.drill)
+}
+function next() {
+  if (game.practice) startDrill(drillNames[(drillNames.indexOf(game.practice.drill) + 1) % drillNames.length])
+}
+document.querySelector('#retry')!.addEventListener('click', retry)
+document.querySelector('#next')!.addEventListener('click', next)
+window.addEventListener('keydown', (e) => {
+  if (!game.practice || e.repeat) return
+  if (e.code === 'KeyN') next()
+  if (e.code === 'KeyB') retry()
+  if (e.code === 'Escape') exitDrill()
+})
+roomChip?.addEventListener('click', () => (game.practice ? exitDrill() : setCollapsed(false)))
 
 async function boot(): Promise<void> {
   setProgress(0.46, 'Setting the hoops')

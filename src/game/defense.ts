@@ -100,6 +100,7 @@ export interface BlockRead {
   striker: number
   /** Where the shot left the hand. The lane is measured from here. */
   origin: Vec
+  onBlock?: (id: number) => void
   bodies: readonly BlockBody[]
 }
 
@@ -165,6 +166,7 @@ export function resolveShotBlock(q: QuaffleState, prev: Vec, read: BlockRead): b
   if (length(travel) < 1e-4) return false
   const hoops = hoopMarks()
   let bestT = 2
+  let blocker = -1
   let best: Vec | null = null
   for (const body of read.bodies) {
     if (body.id === read.striker) continue
@@ -175,6 +177,7 @@ export function resolveShotBlock(q: QuaffleState, prev: Vec, read: BlockRead): b
     if (t < bestT) {
       bestT = t
       best = body.pos
+      blocker = body.id
     }
   }
   if (!best) return false
@@ -187,6 +190,7 @@ export function resolveShotBlock(q: QuaffleState, prev: Vec, read: BlockRead): b
     if (t >= 0 && t <= 1 && t < hoopT) hoopT = t
   }
   if (hoopT <= bestT) return false
+  read.onBlock?.(blocker)
   deflect(q, prev, next, bestT, best)
   return true
 }

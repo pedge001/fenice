@@ -30,7 +30,18 @@ export interface SeatInfo {
 }
 
 /** The match the server is willing to admit. Clients draw this. They do not score it. */
+export interface RiderStats {
+  goals: number
+  assists: number
+  steals: number
+  saves: number
+  catches: number
+}
 export interface MatchSnapshot {
+  stats?: RiderStats[]
+  respawn?: number
+  threats?: string[]
+  freeze?: number
   phase: 'countdown' | 'live' | 'extra' | 'over'
   clock: number
   countdown: number
