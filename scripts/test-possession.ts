@@ -18,7 +18,7 @@ import {
   type SeatFollow,
 } from '../src/game/possession.ts'
 import { createQuaffleState, passExitSpeed, QUAFFLE, type QuaffleState, type Vec } from '../src/game/quaffle.ts'
-import { getWorldScale, setWorldScale, WORLD_SCALE_DEFAULT } from '../src/game/scale.ts'
+import { getWorldScale, setWorldScale, WORLD_SCALE_DEFAULT, WORLD_SCALE_MAX, WORLD_SCALE_MIN } from '../src/game/scale.ts'
 import type { FlightState } from '../src/game/flight.ts'
 
 let failed = 0
@@ -258,22 +258,22 @@ const toLen = Math.hypot(toMate.x, toMate.y, toMate.z) || 1
 const aimDot = (aimed.x * toMate.x + aimed.y * toMate.y + aimed.z * toMate.z) / toLen
 check('a pass aims at the scaled teammate', aimDot > 0.9 && toLen > POSSESSION.ahead * getWorldScale() * 0.8, `dot=${aimDot.toFixed(3)} dist=${toLen.toFixed(2)}`)
 
-setWorldScale(2)
-const gap2 = teammateGap(2)
+setWorldScale(WORLD_SCALE_MIN)
+const gapMin = teammateGap(WORLD_SCALE_MIN)
 check(
-  'teammate gap follows a 2× scale',
-  Math.abs(gap2.lift - POSSESSION.lift * 2) < 1e-9 && gap2.sep < gap.sep * 0.8,
-  `lift=${gap2.lift} sep=${gap2.sep.toFixed(2)}`,
+  'teammate gap follows the 3× minimum',
+  Math.abs(gapMin.lift - POSSESSION.lift * WORLD_SCALE_MIN) < 1e-9 && gapMin.sep < gap.sep * 0.85,
+  `lift=${gapMin.lift} sep=${gapMin.sep.toFixed(2)}`,
 )
-setWorldScale(4)
-const gap4 = teammateGap(4)
+setWorldScale(WORLD_SCALE_MAX)
+const gapMax = teammateGap(WORLD_SCALE_MAX)
 check(
-  'teammate gap follows a 4× scale',
-  Math.abs(gap4.lift - POSSESSION.lift * 4) < 1e-9 && gap4.sep > gap.sep * 1.2,
-  `lift=${gap4.lift} sep=${gap4.sep.toFixed(2)}`,
+  'teammate gap follows the 6× maximum',
+  Math.abs(gapMax.lift - POSSESSION.lift * WORLD_SCALE_MAX) < 1e-9 && gapMax.sep > gap.sep * 1.4,
+  `lift=${gapMax.lift} sep=${gapMax.sep.toFixed(2)}`,
 )
 setWorldScale(WORLD_SCALE_DEFAULT)
-check('world scale restores to 3', getWorldScale() === 3)
+check('world scale restores to the default', getWorldScale() === WORLD_SCALE_DEFAULT)
 
 if (failed) {
   console.error(`${failed} possession checks failed`)

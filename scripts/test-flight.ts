@@ -16,7 +16,7 @@ import {
 import { hoopMarks } from '../src/game/hoop-marks.ts'
 import { profileFor } from '../src/game/quality.ts'
 import { QUAFFLE } from '../src/game/quaffle.ts'
-import { getWorldScale, setWorldScale, WORLD_SCALE_DEFAULT } from '../src/game/scale.ts'
+import { getWorldScale, setWorldScale, viewNow, WORLD_SCALE_DEFAULT, WORLD_SCALE_MAX, WORLD_SCALE_MIN } from '../src/game/scale.ts'
 
 const still: FlightCmd = {
   lookYaw: 0,
@@ -362,25 +362,50 @@ console.log(
     spawnY: createFlightState().y,
   }),
 )
-check('world scale defaults to 3', scale === WORLD_SCALE_DEFAULT)
+const spawn = createFlightState()
+const view = viewNow()
+check('world scale defaults to 4', scale === 4 && scale === WORLD_SCALE_DEFAULT)
 check(
-  'cruise crosses the pitch in 8 to 12 s',
-  cruiseCross.seconds >= 8 && cruiseCross.seconds <= 12,
+  'spawn follows the default scale',
+  Math.abs(spawn.x - -3.5 * scale) < 1e-9 && Math.abs(spawn.y - 8.2 * scale) < 1e-9 && Math.abs(spawn.z - 16 * scale) < 1e-9,
+  `x=${spawn.x} y=${spawn.y} z=${spawn.z}`,
+)
+check(
+  'bounds follow the default scale',
+  Math.abs(FLIGHT.boundX - ARENA.boundX * scale) < 1e-9 && Math.abs(FLIGHT.boundZ - ARENA.boundZ * scale) < 1e-9,
+  `x=${FLIGHT.boundX} z=${FLIGHT.boundZ}`,
+)
+check('fog follows the default scale', view.fogNear === 78 * scale && view.fogFar === 680 * scale, `near=${view.fogNear} far=${view.fogFar}`)
+check('camera far plane follows the default scale', view.cameraFar === 1600 * scale, `far=${view.cameraFar}`)
+check(
+  'cruise crosses the pitch in about 14 s',
+  cruiseCross.seconds > 14 && cruiseCross.seconds < 14.5,
   `t=${cruiseCross.seconds.toFixed(3)} speed=${cruiseCross.endSpeed.toFixed(2)}`,
 )
 check(
-  'boost crosses the pitch in 4 to 6 s',
-  boostCross.seconds >= 4 && boostCross.seconds <= 6,
+  'boost crosses the pitch in under 6 s',
+  boostCross.seconds > 5.5 && boostCross.seconds < 6,
   `t=${boostCross.seconds.toFixed(3)} speed=${boostCross.endSpeed.toFixed(2)}`,
 )
 check('floor stays at broom height', FLIGHT.minY === ARENA.minY)
 check('stall altitude scales with the stadium', Math.abs(FLIGHT.maxY - ARENA.maxY * scale) < 1e-6, `maxY=${FLIGHT.maxY}`)
 check('broom camera stays human sized', BROOM_AXIS.camera.y === 0.36 && BROOM_AXIS.tip.z === -1.12)
 check('quaffle stays human sized', QUAFFLE.radius === 0.22)
-check('scale clamps low', setWorldScale(1) === 2 && Math.abs(FLIGHT.boundX - ARENA.boundX * 2) < 1e-6, `x=${FLIGHT.boundX}`)
-check('scale clamps high', setWorldScale(9) === 4 && Math.abs(FLIGHT.maxY - ARENA.maxY * 4) < 1e-6, `y=${FLIGHT.maxY}`)
+check(
+  'scale clamps low',
+  setWorldScale(1) === WORLD_SCALE_MIN && Math.abs(FLIGHT.boundX - ARENA.boundX * WORLD_SCALE_MIN) < 1e-6,
+  `x=${FLIGHT.boundX}`,
+)
+check(
+  'scale clamps high',
+  setWorldScale(9) === WORLD_SCALE_MAX && Math.abs(FLIGHT.maxY - ARENA.maxY * WORLD_SCALE_MAX) < 1e-6,
+  `y=${FLIGHT.maxY}`,
+)
 setWorldScale(WORLD_SCALE_DEFAULT)
-check('scale restore keeps the bowl', getWorldScale() === 3 && Math.abs(FLIGHT.boundX - ARENA.boundX * 3) < 1e-6)
+check(
+  'scale restore keeps the bowl',
+  getWorldScale() === WORLD_SCALE_DEFAULT && Math.abs(FLIGHT.boundX - ARENA.boundX * WORLD_SCALE_DEFAULT) < 1e-6,
+)
 
 if (failed) {
   console.error(`${failed} flight checks failed`)
