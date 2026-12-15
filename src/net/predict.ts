@@ -84,7 +84,10 @@ export function reconcile(predictor: Predictor, snap: RiderSnapshot): Reconcile 
   const pos = Math.hypot(dx, dy, dz)
   const yaw = yawGap(predictor.state.yaw, replayed.yaw)
   predictor.history = predictor.history.filter((sample) => sample.seq > snap.seq)
-  if (pos < POS_SLACK_M && yaw < YAW_SLACK) return 'keep'
+  if (pos < POS_SLACK_M && yaw < YAW_SLACK) {
+    predictor.state.boost = replayed.boost
+    return 'keep'
+  }
   predictor.state = replayed
   return 'rewind'
 }

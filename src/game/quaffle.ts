@@ -224,7 +224,7 @@ export function shotDirection(aim: Vec, origin: Vec, hoops: readonly HoopMark[] 
 /** Active speed cap while carrying, or null when the rider is not on a capped thrust. */
 export function carrySpeedCeiling(cmd: Pick<FlightCmd, 'thrust' | 'brake' | 'boost'>, boostMeter: number): number | null {
   if (cmd.brake > 0.05) return null
-  if (cmd.boost && boostMeter > 0.04) return FLIGHT.boostMax - QUAFFLE.carrySpeedDrop
+  if (cmd.boost && boostMeter > FLIGHT.boostFloor) return FLIGHT.boostMax - QUAFFLE.carrySpeedDrop
   if (cmd.thrust > 0.05) return FLIGHT.maxSpeed - QUAFFLE.carrySpeedDrop
   return null
 }

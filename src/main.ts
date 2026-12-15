@@ -3,6 +3,7 @@ import '@fontsource/cinzel/600.css'
 import './styles.css'
 import { registerSW } from 'virtual:pwa-register'
 import { Game } from './game/Game'
+import { FLIGHT } from './game/flight'
 import { mountTune } from './game/tune'
 import { RoomSession } from './net/session'
 import type { SeatInfo } from './net/types'
@@ -43,6 +44,7 @@ const bar = document.querySelector<HTMLElement>('#load-bar')
 const status = document.querySelector<HTMLElement>('#load-status')
 const speedNum = document.querySelector<HTMLElement>('#speed-num')
 const boostFill = document.querySelector<HTMLElement>('#boost-fill')
+const boostMeter = document.querySelector<HTMLElement>('#boost-meter')
 const stall = document.querySelector<HTMLElement>('#stall')
 const veil = document.querySelector<HTMLElement>('#reset-veil')
 const hint = document.querySelector<HTMLElement>('#hint')
@@ -232,6 +234,7 @@ const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, sho
   if (shootFill) shootFill.style.transform = `scaleX(${info.charge})`
   if (shoot) shoot.classList.toggle('is-hot', info.charge > 0.02)
   if (boostFill) boostFill.style.transform = `scaleY(${Math.max(0.04, info.boost)})`
+  if (boostMeter) boostMeter.classList.toggle('is-locked', info.boost <= FLIGHT.boostFloor)
   if (stall) stall.style.opacity = info.stall > 0.25 ? String(info.stall) : '0'
   if (veil) veil.style.opacity = info.reset > 0 ? String(Math.min(1, info.reset * 1.4)) : '0'
   if (boost) boost.classList.toggle('is-hot', info.boosting)

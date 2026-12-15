@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model, the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
+checks the flight model, the boost meter (it drains only while boost is held, refills slowly while it is not, does nothing at empty until the meter passes a small floor, and a pitch pickup refills a chunk then respawns), the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and the match ends), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
 
 ## Fly
 
@@ -51,7 +51,7 @@ A marker sits on your teammate while they are on screen. Off screen, an arrow at
 
 `?tune=1` opens a flight tuner (world scale from 3× to 6×, speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). World scale grows the stadium. The broom stays human-sized. Without that flag the built-in defaults are used, including a 4× stadium. Add `?touch=1` to force the on-screen controls.
 
-Boost spends the meter on the right and refills when you let go. It raises the speed cap and kicks the field of view. Wind is procedural and starts after the first tap or key. The Wind button mutes it.
+Boost spends the meter on the right only while Shift or the Boost button is held, and refills slowly when you let go. At or below a small floor the button does nothing until the meter climbs past it again. Four ember markers around the pitch each restore a chunk of the meter and return after about 20 seconds. In a room the server owns the meter and those markers. The client sends the boost button and draws both. Cruise stays 27 m/s. Boost still raises the cap to 66 m/s and kicks the field of view. Wind is procedural and starts after the first tap or key. The Wind button mutes it.
 
 Phones default to the medium graphics tier. Desktops start on high (bloom, a light ambient-occlusion pass, denser crowd and clouds). `?quality=low`, `medium`, or `high` forces a tier. If the frame time stays high, the high tier drops its heavy passes.
 

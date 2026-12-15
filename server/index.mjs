@@ -178,6 +178,7 @@ export function createFeniceServer() {
         tick: state.tick,
         riders: state.riders,
         match: state.match,
+        pads: state.pads,
       })
       for (const [conn, id] of sockets) {
         if (hub.codeOf(id) === state.code) conn.send(payload)
