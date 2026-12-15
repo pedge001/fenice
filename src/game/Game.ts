@@ -4,6 +4,8 @@ import {
   Fog,
   HemisphereLight,
   Group,
+  Mesh,
+  MeshStandardMaterial,
   Object3D,
   PCFShadowMap,
   PerspectiveCamera,
@@ -16,6 +18,17 @@ import {
 import { BROOM_AXIS } from './broom-axis'
 import { FLIGHT, createFlightState, flightForward, rigAngles, stepFlight, type FlightCmd, type FlightState } from './flight'
 import { applyCarrySpeed, createQuaffleState, QUAFFLE, type QuaffleState } from './quaffle'
+import {
+  applyKnock,
+  createBludgers,
+  createRiderGuards,
+  createSwing,
+  dropFromHit,
+  rescaleBludgers,
+  scaleStick,
+  stepBludgers,
+  type BludgerState,
+} from './bludger'
 import {
   createSeatFollow,
   createTeammateState,
@@ -32,6 +45,8 @@ import { Input } from './input'
 import { Wind } from './audio'
 import { createPipeline, type Pipeline } from './render/pipeline'
 import { detectTier, profileFor, shotMode, type Tier } from './quality'
+import { createBat, batPose } from './world/bat'
+import { createBludgerMesh } from './world/bludger-mesh'
 import { createBroom } from './world/broom'
 import { createHoops } from './world/hoops'
 import { createQuaffleMesh } from './world/quaffle-mesh'
@@ -59,6 +74,10 @@ export interface FrameInfo {
   charge: number
   carried: boolean
   goal: number
+  /** Seconds of the incoming flash still showing. */
+  warn: number
+  /** Seconds of the hit flash still showing. */
+  flash: number
 }
 
 export class Game {
@@ -88,6 +107,13 @@ export class Game {
   private fov = FLIGHT.fov
   private readonly quaffle: QuaffleState = createQuaffleState()
   private quaffleMesh: Group | null = null
+  private readonly bludgers: [BludgerState, BludgerState] = createBludgers()
+  private readonly bludgerMeshes: [Group, Group]
+  private readonly bat: Group
+  private readonly swing = createSwing()
+  private readonly guards = createRiderGuards()
+  private hitKick = 0
+  private flash = 0
   private readonly carryLocal = new Vector3()
   private readonly carryWorld = new Vector3()
   private readonly aim = new Vector3()
@@ -110,6 +136,7 @@ export class Game {
     boost: HTMLElement,
     pass: HTMLElement,
     shoot: HTMLElement,
+    bat: HTMLElement,
     private readonly onFrame: (info: FrameInfo) => void,
   ) {
     this.flyers[1] = createTeammateState(this.flyers[0])
@@ -187,9 +214,14 @@ export class Game {
     this.mateRig.name = 'teammate-rig'
     this.mateRig.add(mateBroom)
     this.scene.add(this.mateRig)
+    this.bat = createBat()
+    this.rig.add(this.bat)
+    this.bludgerMeshes = [createBludgerMesh(0), createBludgerMesh(1)]
+    this.scene.add(this.bludgerMeshes[0])
+    this.scene.add(this.bludgerMeshes[1])
     this.trails = new Trails(this.scene, this.camera, quality)
     this.pipeline = createPipeline(this.renderer, this.scene, this.camera, quality)
-    this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot)
+    this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat)
     this.carryLocal.set(QUAFFLE.carry.x, QUAFFLE.carry.y, QUAFFLE.carry.z)
     this.resize()
     window.addEventListener('resize', this.resize)
@@ -240,6 +272,8 @@ export class Game {
     if (this.shot) {
       window.__fenicePlace = (pose) => this.placeForShot(pose)
       window.__fenicePlayPass = () => this.playPassForShot()
+      window.__fenicePlayBat = () => this.playBatForShot()
+      window.__fenicePlayKnock = () => this.playKnockForShot()
     }
   }
 
@@ -306,10 +340,10 @@ export class Game {
     const idle = idleCommand()
     this.shotHold = false
     for (let i = 0; i < 240; i++) {
-      const swapped = this.stepWorld(0.016, idle, { pass: i === 0, shootHeld: false })
+      const swapped = this.stepWorld(0.016, idle, { pass: i === 0, shootHeld: false, bat: false })
       if (swapped && this.quaffle.carried) break
     }
-    for (let i = 0; i < 24; i++) this.stepWorld(0.016, idle, { pass: false, shootHeld: false })
+    for (let i = 0; i < 24; i++) this.stepWorld(0.016, idle, { pass: false, shootHeld: false, bat: false })
     this.shotHold = true
     return { seat: this.seats.seat, carrier: this.seats.carrier, carried: this.quaffle.carried }
   }
@@ -320,11 +354,12 @@ export class Game {
     this.elapsed += dt
     simTime.value = 14 + this.elapsed
     if (this.shotHold) {
-      this.decayShake(dt)
       this.poseRigs()
       this.placeCamera(this.seats.seat)
       this.applyBlend()
       this.syncQuaffle()
+      this.syncBludgers()
+      this.poseBat()
       this.present(dt, false)
       return
     }
@@ -336,10 +371,10 @@ export class Game {
     this.present(dt, cmd.boost && seat.boost > 0.03)
   }
 
-  private stepWorld(dt: number, cmd: FlightCmd, actions: { pass: boolean; shootHeld: boolean }): boolean {
+  private stepWorld(dt: number, cmd: FlightCmd, actions: { pass: boolean; shootHeld: boolean; bat: boolean }): boolean {
     const seatBefore = this.seats.seat
     for (let i = 0; i < 2; i++) {
-      const flyerCmd = i === seatBefore ? cmd : idleCommand()
+      const flyerCmd = i === seatBefore ? scaleStick(cmd, this.guards[i].stick) : idleCommand()
       const carrying = this.quaffle.carried && this.seats.carrier === i
       const boostBefore = this.flyers[i].boost
       if (carrying) applyCarrySpeed(this.flyers[i], flyerCmd, boostBefore)
@@ -367,15 +402,39 @@ export class Game {
       this.blendFrom.pitch = old.pitch
       this.blendArmed = true
     }
+    const result = stepBludgers(this.bludgers, this.swing, this.guards, {
+      dt,
+      swing: actions.bat,
+      aim,
+      nose: flightForward(this.flyers[seatBefore]),
+      striker: seatBefore,
+      riders: [this.flyers[0], this.flyers[1]].map((flyer) => ({ x: flyer.x, y: flyer.y, z: flyer.z })),
+    })
+    for (const hit of result.hits) {
+      const flyer = this.flyers[hit.rider]
+      const vel = flyerVelocity(flyer)
+      applyKnock(flyer, hit.knock)
+      dropFromHit(this.quaffle, this.seats, hit.rider, vel)
+      if (hit.rider === this.seats.seat) {
+        const nose = flightForward(flyer)
+        const along = hit.knock.x * nose.x + hit.knock.y * nose.y + hit.knock.z * nose.z
+        this.hitKick = Math.max(this.hitKick, Math.min(0.42, Math.abs(along) * 0.02))
+        this.flash = Math.max(this.flash, 0.35)
+      }
+    }
     this.placeCamera(this.seats.seat)
     this.applyBlend()
     this.syncQuaffle()
+    this.syncBludgers()
+    this.poseBat()
     return swapped
   }
 
   private decayShake(dt: number): void {
     const state = this.seatState()
     this.shake = Math.max(this.shake * Math.exp(-3.5 * dt), state.scrape)
+    this.flash = Math.max(0, this.flash - dt)
+    this.hitKick *= Math.exp(-6 * dt)
   }
 
   private loadMatch(): Promise<void> {
@@ -433,7 +492,8 @@ export class Game {
     const side = this.reduced ? 0 : Math.sin(this.elapsed * 0.85) * amp * 0.45
     const jx = this.reduced ? 0 : (Math.random() - 0.5) * this.shake * 0.05
     const cam = BROOM_AXIS.camera
-    this.camera.position.set(cam.x + jx + side, cam.y + bob, cam.z)
+    const kick = this.reduced ? this.hitKick * 0.25 : this.hitKick
+    this.camera.position.set(cam.x + jx + side, cam.y + bob, cam.z + kick)
     this.camera.rotation.order = 'YXZ'
     this.camera.rotation.x = BROOM_AXIS.cameraPitch
     this.camera.rotation.y = 0
@@ -495,6 +555,103 @@ export class Game {
     mesh.rotation.set(this.quaffle.travel * 1.4, this.quaffle.travel * 0.6, 0)
   }
 
+  private syncBludgers(): void {
+    for (let i = 0; i < 2; i++) {
+      const ball = this.bludgers[i]
+      const mesh = this.bludgerMeshes[i]
+      mesh.position.set(ball.x, ball.y, ball.z)
+      mesh.rotation.y = this.elapsed * (i === 0 ? 1.2 : -0.9)
+      mesh.rotation.z = this.elapsed * 0.35
+      const shell = mesh.getObjectByName('shell')
+      if (shell instanceof Mesh && shell.material instanceof MeshStandardMaterial) {
+        shell.material.emissiveIntensity = ball.mode === 'live' ? 0.42 : 0.18
+      }
+    }
+  }
+
+  private poseBat(): void {
+    const pose = batPose(this.swing.time)
+    this.rigFor(this.seats.seat).add(this.bat)
+    this.bat.position.set(pose.x, pose.y, pose.z)
+    this.bat.rotation.set(pose.rx, pose.ry, pose.rz)
+  }
+
+  /** Keeps the other broom out of a posed swing or hit. */
+  private parkMate(seat: FlightState): void {
+    const mate = this.flyers[otherFlyer(this.seats.seat)]
+    mate.x = seat.x + 24
+    mate.y = seat.y
+    mate.z = seat.z + 36
+    mate.pitch = 0
+    mate.roll = 0
+    mate.speed = 0
+  }
+
+  /** Shot captures only. One swing, frozen while the bat is in the arc and the ball is leaving. */
+  private playBatForShot(): { swing: number; speed: number; struck: boolean } {
+    const seat = this.seatState()
+    seat.pitch = 0
+    seat.roll = 0
+    seat.vy = 0
+    seat.slip = 0
+    seat.speed = 16
+    const nose = flightForward(seat)
+    const ball = this.bludgers[0]
+    const dist = 1.05
+    ball.x = seat.x + nose.x * dist
+    ball.y = seat.y + nose.y * dist
+    ball.z = seat.z + nose.z * dist
+    ball.vx = 0
+    ball.vy = 0
+    ball.vz = 0
+    ball.mode = 'idle'
+    ball.target = -1
+    ball.striker = -1
+    ball.immune = 0
+    ball.live = 0
+    ball.quiet = [0, 0]
+    this.swing.time = -1
+    this.swing.struck = []
+    this.parkMate(seat)
+    this.stepWorld(0.09, idleCommand(), { pass: false, shootHeld: false, bat: true })
+    this.shotHold = true
+    const speed = Math.hypot(ball.vx, ball.vy, ball.vz)
+    return { swing: this.swing.time, speed, struck: this.swing.struck.includes(0) && speed > 30 }
+  }
+
+  /** Shot captures only. A ball meets the flyer and the broom takes the knock. */
+  private playKnockForShot(): { speed: number; hit: boolean; flash: number } {
+    const seat = this.seatState()
+    seat.pitch = 0
+    seat.roll = 0
+    seat.vy = 0
+    seat.slip = 0
+    seat.speed = 28
+    const nose = flightForward(seat)
+    const ball = this.bludgers[0]
+    const dist = 1.35
+    ball.mode = 'live'
+    ball.target = -1
+    ball.striker = -1
+    ball.immune = 0
+    ball.live = 0.2
+    ball.quiet = [0, 0]
+    ball.x = seat.x + nose.x * dist + 0.28
+    ball.y = seat.y + 0.05
+    ball.z = seat.z + nose.z * dist
+    ball.vx = -nose.x * 38
+    ball.vy = -nose.y * 38
+    ball.vz = -nose.z * 38
+    this.swing.time = -1
+    this.parkMate(seat)
+    this.flash = 0
+    this.hitKick = 0
+    const idle = idleCommand()
+    this.stepWorld(0.016, idle, { pass: false, shootHeld: false, bat: false })
+    this.shotHold = true
+    return { speed: seat.speed, hit: this.flash > 0, flash: this.flash }
+  }
+
   private present(dt: number, boosting: boolean): void {
     this.finishCamera(dt, boosting)
     this.light()
@@ -518,6 +675,8 @@ export class Game {
       charge: this.quaffle.carried ? Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold) : 0,
       carried: this.quaffle.carried,
       goal: this.quaffle.goalFlash,
+      warn: this.guards[this.seats.seat].warn,
+      flash: this.flash,
     })
     this.adapt(dt)
     const mate = this.flyers[otherFlyer(this.seats.seat)]
@@ -537,6 +696,13 @@ export class Game {
       mateX: mate.x,
       mateY: mate.y,
       mateZ: mate.z,
+      swing: this.swing.time,
+      warn: this.guards[this.seats.seat].warn,
+      flash: this.flash,
+      ballSpeed: Math.hypot(this.bludgers[0].vx, this.bludgers[0].vy, this.bludgers[0].vz),
+      ballX: this.bludgers[0].x,
+      ballY: this.bludgers[0].y,
+      ballZ: this.bludgers[0].z,
     }
     if (!this.presented) {
       this.presented = true
@@ -570,6 +736,7 @@ export class Game {
       this.quaffle.y *= k
       this.quaffle.z *= k
     }
+    rescaleBludgers(this.bludgers, prev, next)
     const view = viewNow()
     const fog = this.scene.fog
     if (fog instanceof Fog) {

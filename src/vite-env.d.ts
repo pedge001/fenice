@@ -22,6 +22,13 @@ interface Window {
     mateX?: number
     mateY?: number
     mateZ?: number
+    swing?: number
+    warn?: number
+    flash?: number
+    ballSpeed?: number
+    ballX?: number
+    ballY?: number
+    ballZ?: number
   }
   __fenicePlace?: (pose: {
     x?: number
@@ -37,4 +44,6 @@ interface Window {
     ball?: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number }
   }) => void
   __fenicePlayPass?: () => { seat: number; carrier: number; carried: boolean }
+  __fenicePlayBat?: () => { swing: number; speed: number; struck: boolean }
+  __fenicePlayKnock?: () => { speed: number; hit: boolean; flash: number }
 }

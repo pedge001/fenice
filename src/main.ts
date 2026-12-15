@@ -14,10 +14,12 @@ const thrust = document.querySelector<HTMLElement>('#thrust')
 const brake = document.querySelector<HTMLElement>('#brake')
 const boost = document.querySelector<HTMLElement>('#boost')
 const pass = document.querySelector<HTMLElement>('#pass')
+const bat = document.querySelector<HTMLElement>('#bat')
 const shoot = document.querySelector<HTMLElement>('#shoot')
 const shootFill = document.querySelector<HTMLElement>('#shoot-fill')
 const scoreNum = document.querySelector<HTMLElement>('#score-num')
 const goal = document.querySelector<HTMLElement>('#goal')
+const incoming = document.querySelector<HTMLElement>('#incoming')
 const loading = document.querySelector<HTMLElement>('#loading')
 const bar = document.querySelector<HTMLElement>('#load-bar')
 const status = document.querySelector<HTMLElement>('#load-status')
@@ -28,7 +30,7 @@ const veil = document.querySelector<HTMLElement>('#reset-veil')
 const hint = document.querySelector<HTMLElement>('#hint')
 const sound = document.querySelector<HTMLButtonElement>('#sound')
 
-if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !pass || !shoot || !loading || !bar || !status) {
+if (!canvas || !stick || !stickThumb || !thrust || !brake || !boost || !pass || !bat || !shoot || !loading || !bar || !status) {
   throw new Error('Fenice markup missing')
 }
 
@@ -40,8 +42,8 @@ const touchUi =
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
-    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot · Pass switches to your teammate'
-    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches'
+    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot · Pass switches to your teammate · Bat'
+    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats'
 }
 if (params.has('shot')) hint?.classList.add('is-gone')
 const tune = mountTune()
@@ -57,12 +59,20 @@ function setProgress(n: number, label: string): void {
 setProgress(0.12, 'Binding the broom')
 
 const started = performance.now()
-const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, (info) => {
+const game = new Game(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, (info) => {
   if (speedNum) speedNum.textContent = String(Math.round(info.speed))
   if (scoreNum) scoreNum.textContent = String(info.score)
   if (goal) {
     goal.textContent = info.goal > 0 ? 'Goal' : ''
     goal.style.opacity = info.goal > 0 ? String(Math.min(1, info.goal)) : '0'
+  }
+  if (incoming) {
+    const show = info.warn > 0 || info.flash > 0
+    incoming.classList.toggle('is-on', show)
+    incoming.textContent = info.warn > 0 ? 'Incoming' : ''
+    const warnFade = info.warn > 0 ? Math.min(1, info.warn / 0.4) : 0
+    const hitFade = info.flash > 0 ? Math.min(1, info.flash / 0.35) : 0
+    incoming.style.opacity = show ? String(Math.max(warnFade, hitFade)) : '0'
   }
   if (shootFill) shootFill.style.transform = `scaleX(${info.charge})`
   if (shoot) shoot.classList.toggle('is-hot', info.charge > 0.02)
