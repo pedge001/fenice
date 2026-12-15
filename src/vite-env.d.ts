@@ -29,6 +29,12 @@ interface Window {
     ballX?: number
     ballY?: number
     ballZ?: number
+    role?: 'field' | 'seeker'
+    matchOver?: boolean
+    snitchX?: number
+    snitchY?: number
+    snitchZ?: number
+    snitchLive?: boolean
   }
   __fenicePlace?: (pose: {
     x?: number
@@ -42,6 +48,8 @@ interface Window {
     hold?: boolean
     seat?: number
     ball?: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number }
+    role?: 'field' | 'seeker'
+    snitch?: { x: number; y: number; z: number; yaw?: number; speed?: number; caught?: boolean }
   }) => void
   __fenicePlayPass?: () => { seat: number; carrier: number; carried: boolean }
   __fenicePlayBat?: () => { swing: number; speed: number; struck: boolean }

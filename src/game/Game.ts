@@ -58,7 +58,16 @@ import { createLake, createMountains, createTerrain } from './world/terrain'
 import { createTrees } from './world/trees'
 import { SUN_DIR, simCamera, simTime } from './world/uniforms'
 import { Trails } from './fx/trails'
-import { damp } from './math'
+import { clamp, damp } from './math'
+import {
+  controlledFlyer,
+  createSnitchState,
+  matchScore,
+  resetSnitch,
+  stepSnitch,
+  type SeatRole,
+} from './snitch'
+import { createSnitchView, type SnitchView } from './world/snitch-mesh'
 
 export interface FrameInfo {
   boost: number
@@ -78,6 +87,13 @@ export interface FrameInfo {
   warn: number
   /** Seconds of the hit flash still showing. */
   flash: number
+  role: SeatRole
+  snitchSpeed: number
+  snitchLive: boolean
+  matchOver: boolean
+  /** Seconds of the catch call still showing. */
+  catch: number
+  mark: { x: number; y: number; inView: boolean; dist: number } | null
 }
 
 export class Game {
@@ -107,6 +123,11 @@ export class Game {
   private fov = FLIGHT.fov
   private readonly quaffle: QuaffleState = createQuaffleState()
   private quaffleMesh: Group | null = null
+  private readonly snitch = createSnitchState()
+  private readonly snitchView: SnitchView = createSnitchView()
+  private role: SeatRole = 'field'
+  private seekerFlyer = 0
+  private readonly mote = new Vector3()
   private readonly bludgers: [BludgerState, BludgerState] = createBludgers()
   private readonly bludgerMeshes: [Group, Group]
   private readonly bat: Group
@@ -137,6 +158,7 @@ export class Game {
     pass: HTMLElement,
     shoot: HTMLElement,
     bat: HTMLElement,
+    seeker: HTMLElement,
     private readonly onFrame: (info: FrameInfo) => void,
   ) {
     this.flyers[1] = createTeammateState(this.flyers[0])
@@ -219,9 +241,10 @@ export class Game {
     this.bludgerMeshes = [createBludgerMesh(0), createBludgerMesh(1)]
     this.scene.add(this.bludgerMeshes[0])
     this.scene.add(this.bludgerMeshes[1])
+    this.scene.add(this.snitchView.root)
     this.trails = new Trails(this.scene, this.camera, quality)
     this.pipeline = createPipeline(this.renderer, this.scene, this.camera, quality)
-    this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat)
+    this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, seeker)
     this.carryLocal.set(QUAFFLE.carry.x, QUAFFLE.carry.y, QUAFFLE.carry.z)
     this.resize()
     window.addEventListener('resize', this.resize)
@@ -290,6 +313,8 @@ export class Game {
     hold?: boolean
     seat?: number
     ball?: { x: number; y: number; z: number; vx?: number; vy?: number; vz?: number }
+    role?: SeatRole
+    snitch?: { x: number; y: number; z: number; yaw?: number; speed?: number; caught?: boolean }
   }): void {
     const lead = this.flyers[0]
     if (pose.reset) Object.assign(lead, createFlightState())
@@ -332,7 +357,56 @@ export class Game {
         ball.lock = 0.35
       }
     }
+    if (pose.role === 'field' || pose.role === 'seeker') {
+      this.role = pose.role
+      if (pose.role === 'seeker') this.seekerFlyer = this.seats.seat
+    }
+    if (pose.snitch) {
+      const mote = this.snitch
+      mote.live = true
+      mote.x = pose.snitch.x
+      mote.y = pose.snitch.y
+      mote.z = pose.snitch.z
+      mote.yaw = pose.snitch.yaw ?? 0
+      mote.speed = pose.snitch.speed ?? 28
+      mote.wait = 10
+      mote.contact = 0
+      mote.vx = Math.sin(mote.yaw) * mote.speed
+      mote.vy = 0
+      mote.vz = -Math.cos(mote.yaw) * mote.speed
+      mote.caught = !!pose.snitch.caught
+      mote.over = mote.caught
+      mote.flash = mote.caught ? 1.6 : 0
+      mote.banked = mote.caught ? this.quaffle.score : 0
+      this.snitchView.seedTrail(mote.x, mote.y, mote.z, mote.yaw)
+    }
     if (pose.hold !== false) this.shotHold = true
+  }
+
+  /** Starts another flight after a catch. The bat and the flight model are unchanged. */
+  rematch(): void {
+    Object.assign(this.flyers[0], createFlightState())
+    Object.assign(this.flyers[1], createTeammateState(this.flyers[0]))
+    Object.assign(this.seats, createSeatFollow())
+    Object.assign(this.quaffle, createQuaffleState())
+    const fresh = createBludgers()
+    Object.assign(this.bludgers[0], fresh[0])
+    Object.assign(this.bludgers[1], fresh[1])
+    this.swing.time = -1
+    this.swing.struck = []
+    for (const guard of this.guards) {
+      guard.stick = 1
+      guard.stickTime = 0
+      guard.warn = 0
+    }
+    resetSnitch(this.snitch)
+    this.snitchView.clear()
+    this.role = 'field'
+    this.seekerFlyer = 0
+    this.blendArmed = false
+    this.shotHold = false
+    this.flash = 0
+    this.hitKick = 0
   }
 
   /** Steps a pass until the seat swaps, then lets the camera blend finish. Shot captures only. */
@@ -360,11 +434,13 @@ export class Game {
       this.syncQuaffle()
       this.syncBludgers()
       this.poseBat()
+      this.syncSnitch()
       this.present(dt, false)
       return
     }
     const cmd = this.input.frame()
     const actions = this.input.takeActions()
+    if (actions.seeker) this.toggleRole()
     if (this.input.touched) this.wind.unlock()
     this.stepWorld(dt, cmd, actions)
     const seat = this.seatState()
@@ -372,6 +448,19 @@ export class Game {
   }
 
   private stepWorld(dt: number, cmd: FlightCmd, actions: { pass: boolean; shootHeld: boolean; bat: boolean }): boolean {
+    if (this.snitch.over) {
+      this.snitch.flash = Math.max(0, this.snitch.flash - dt)
+      this.poseRigs()
+      this.decayShake(dt)
+      const frozen = controlledFlyer(this.role, this.seats.seat, this.seekerFlyer)
+      this.placeCamera(frozen)
+      this.syncQuaffle()
+      this.syncBludgers()
+      this.poseBat()
+      this.syncSnitch()
+      return false
+    }
+    if (this.role === 'seeker') this.seats.seat = this.seekerFlyer
     const seatBefore = this.seats.seat
     for (let i = 0; i < 2; i++) {
       const flyerCmd = i === seatBefore ? scaleStick(cmd, this.guards[i].stick) : idleCommand()
@@ -422,12 +511,64 @@ export class Game {
         this.flash = Math.max(this.flash, 0.35)
       }
     }
+    if (this.role === 'seeker') {
+      this.dropQuaffle(this.seekerFlyer)
+      this.seats.seat = this.seekerFlyer
+      this.seats.blend = 0
+      this.blendArmed = false
+    }
+    const seeker = this.role === 'seeker' ? this.flyers[this.seekerFlyer] : null
+    const wasOver = this.snitch.over
+    stepSnitch(this.snitch, {
+      dt,
+      matchTime: this.elapsed,
+      releaseAt: 0,
+      riders: this.flyers.map((flyer) => ({ x: flyer.x, y: flyer.y, z: flyer.z })),
+      seeker: seeker
+        ? {
+            x: seeker.x,
+            y: seeker.y,
+            z: seeker.z,
+            speed: Math.hypot(seeker.speed, seeker.slip),
+          }
+        : null,
+      quaffleScore: this.quaffle.score,
+    })
+    if (!wasOver && this.snitch.over && document.pointerLockElement) document.exitPointerLock()
     this.placeCamera(this.seats.seat)
     this.applyBlend()
     this.syncQuaffle()
     this.syncBludgers()
     this.poseBat()
+    this.syncSnitch()
     return swapped
+  }
+
+  private toggleRole(): void {
+    if (this.snitch.over || this.shotHold) return
+    if (this.role === 'seeker') {
+      this.role = 'field'
+      return
+    }
+    this.role = 'seeker'
+    this.seekerFlyer = this.seats.seat
+    this.dropQuaffle(this.seekerFlyer)
+  }
+
+  private dropQuaffle(flyer: number): void {
+    if (!this.quaffle.carried || this.seats.carrier !== flyer) return
+    const vel = flyerVelocity(this.flyers[flyer])
+    this.quaffle.carried = false
+    this.quaffle.charge = 0
+    this.quaffle.passFlight = false
+    this.quaffle.lob = -1
+    this.quaffle.lock = QUAFFLE.releaseLock
+    this.quaffle.vx = vel.x
+    this.quaffle.vy = vel.y
+    this.quaffle.vz = vel.z
+    this.seats.carrier = -1
+    this.seats.passTo = -1
+    this.seats.passTime = 0
   }
 
   private decayShake(dt: number): void {
@@ -576,6 +717,44 @@ export class Game {
     this.bat.rotation.set(pose.rx, pose.ry, pose.rz)
   }
 
+  private syncSnitch(): void {
+    this.snitchView.sync(
+      this.snitch.x,
+      this.snitch.y,
+      this.snitch.z,
+      this.snitch.live,
+      this.snitch.caught,
+      this.elapsed,
+      this.reduced,
+    )
+  }
+
+  private moteMark(): { x: number; y: number; inView: boolean; dist: number } | null {
+    if (!this.snitch.live || this.snitch.over) return null
+    this.camera.updateMatrixWorld()
+    this.camera.getWorldPosition(this.mote)
+    const dx = this.snitch.x - this.mote.x
+    const dy = this.snitch.y - this.mote.y
+    const dz = this.snitch.z - this.mote.z
+    const dist = Math.hypot(dx, dy, dz)
+    this.camera.getWorldDirection(this.forward)
+    const ahead = dx * this.forward.x + dy * this.forward.y + dz * this.forward.z > 0
+    this.mote.set(this.snitch.x, this.snitch.y, this.snitch.z).project(this.camera)
+    let x = (this.mote.x + 1) / 2
+    let y = (1 - this.mote.y) / 2
+    if (!ahead) {
+      x = 1 - x
+      y = 1 - y
+    }
+    const inView = ahead && x > 0.04 && x < 0.96 && y > 0.06 && y < 0.9
+    return {
+      x: clamp(x, 0, 1),
+      y: clamp(y, 0, 1),
+      inView,
+      dist,
+    }
+  }
+
   /** Keeps the other broom out of a posed swing or hit. */
   private parkMate(seat: FlightState): void {
     const mate = this.flyers[otherFlyer(this.seats.seat)]
@@ -671,20 +850,32 @@ export class Game {
       yaw: state.yaw,
       pitch: state.pitch,
       roll: state.roll,
-      score: this.quaffle.score,
+      score: matchScore(this.quaffle.score, this.snitch),
       charge: this.quaffle.carried ? Math.min(1, this.quaffle.charge / QUAFFLE.shotFullHold) : 0,
       carried: this.quaffle.carried,
       goal: this.quaffle.goalFlash,
       warn: this.guards[this.seats.seat].warn,
       flash: this.flash,
+      role: this.role,
+      snitchSpeed: this.snitch.live ? this.snitch.speed : 0,
+      snitchLive: this.snitch.live,
+      matchOver: this.snitch.over,
+      catch: this.snitch.flash,
+      mark: this.moteMark(),
     })
     this.adapt(dt)
     const mate = this.flyers[otherFlyer(this.seats.seat)]
     window.__fenice = {
       ready: true,
       tier: this.tier,
-      score: this.quaffle.score,
+      score: matchScore(this.quaffle.score, this.snitch),
       carried: this.quaffle.carried,
+      role: this.role,
+      matchOver: this.snitch.over,
+      snitchX: this.snitch.x,
+      snitchY: this.snitch.y,
+      snitchZ: this.snitch.z,
+      snitchLive: this.snitch.live,
       x: state.x,
       y: state.y,
       z: state.z,
@@ -737,6 +928,10 @@ export class Game {
       this.quaffle.z *= k
     }
     rescaleBludgers(this.bludgers, prev, next)
+    this.snitch.x *= k
+    this.snitch.y *= k
+    this.snitch.z *= k
+    this.snitchView.clear()
     const view = viewNow()
     const fog = this.scene.fog
     if (fog instanceof Fog) {
