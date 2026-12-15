@@ -1,0 +1,112 @@
+import type { FlightCmd } from '../game/flight.ts'
+import type { ClientMessage, ServerMessage } from './types.ts'
+
+export interface RoomHandlers {
+  onWelcome: (msg: Extract<ServerMessage, { t: 'welcome' }>) => void
+  onRoom: (msg: Extract<ServerMessage, { t: 'room' }>) => void
+  onState: (msg: Extract<ServerMessage, { t: 'state' }>) => void
+  onLeft: () => void
+  onError: (reason: string) => void
+  onClose: () => void
+}
+
+/** Browser socket for the room on this same origin. Inputs are commands, not poses. */
+export class RoomSession {
+  private ws: WebSocket | null = null
+  private queue: ClientMessage[] = []
+  private inRoom = false
+
+  constructor(private readonly handlers: RoomHandlers) {}
+
+  create(): void {
+    this.ensure()
+    this.enqueue({ t: 'create' })
+  }
+
+  join(code: string): void {
+    this.ensure()
+    this.enqueue({ t: 'join', code })
+  }
+
+  leave(): void {
+    if (!this.inRoom) return
+    this.enqueue({ t: 'leave' })
+  }
+
+  sendInput(cmd: FlightCmd, seq: number): void {
+    if (!this.inRoom || !this.ws || this.ws.readyState !== WebSocket.OPEN) return
+    const msg: ClientMessage = {
+      t: 'input',
+      seq,
+      lookYaw: cmd.lookYaw,
+      lookPitch: cmd.lookPitch,
+      yaw: cmd.yaw,
+      pitch: cmd.pitch,
+      thrust: cmd.thrust,
+      brake: cmd.brake,
+      strafe: cmd.strafe,
+      lift: cmd.lift,
+      boost: cmd.boost,
+    }
+    this.ws.send(JSON.stringify(msg))
+  }
+
+  private ensure(): void {
+    const ws = this.ws
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const next = new WebSocket(`${proto}//${location.host}/ws`)
+    this.ws = next
+    next.addEventListener('open', () => {
+      const pending = this.queue
+      this.queue = []
+      for (const msg of pending) next.send(JSON.stringify(msg))
+    })
+    next.addEventListener('message', (ev) => {
+      this.take(String(ev.data))
+    })
+    next.addEventListener('close', () => {
+      const wasIn = this.inRoom
+      this.inRoom = false
+      this.queue = []
+      if (wasIn) this.handlers.onClose()
+    })
+  }
+
+  private enqueue(msg: ClientMessage): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(msg))
+      return
+    }
+    this.queue.push(msg)
+  }
+
+  private take(raw: string): void {
+    let msg: ServerMessage
+    try {
+      msg = JSON.parse(raw) as ServerMessage
+    } catch {
+      return
+    }
+    if (!msg || typeof msg !== 'object' || !('t' in msg)) return
+    if (msg.t === 'welcome') {
+      this.inRoom = true
+      this.handlers.onWelcome(msg)
+      return
+    }
+    if (msg.t === 'room') {
+      this.handlers.onRoom(msg)
+      return
+    }
+    if (msg.t === 'state') {
+      this.handlers.onState(msg)
+      return
+    }
+    if (msg.t === 'left') {
+      this.inRoom = false
+      this.handlers.onLeft()
+      return
+    }
+    if (msg.t === 'error') this.handlers.onError(msg.reason)
+  }
+}

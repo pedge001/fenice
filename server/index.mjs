@@ -1,7 +1,10 @@
 import http from 'node:http'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join, normalize, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { attachWebSocket } from './ws.mjs'
+import { RoomHub } from '../src/net/rooms.ts'
+import { TICK_DT } from '../src/net/types.ts'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist')
 const port = Number(process.env.PORT) || 3000
@@ -28,41 +31,146 @@ function send(res, filePath, cache) {
   createReadStream(filePath).pipe(res)
 }
 
-// Slice 6 attaches a WebSocket upgrade to this same HTTP server.
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url ?? '/', 'http://localhost')
-  if (url.pathname === '/health') {
-    res.writeHead(200, {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-    })
-    res.end(JSON.stringify({ ok: true, service: 'fenice' }))
-    return
+/**
+ * One process: static client, GET /health, and the room WebSocket on /ws.
+ * Join codes and flyer poses live in memory on this process.
+ */
+export function createFeniceServer() {
+  const hub = new RoomHub()
+  /** @type {Map<object, string>} */
+  const sockets = new Map()
+
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    if (url.pathname === '/health') {
+      res.writeHead(200, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      })
+      res.end(JSON.stringify({ ok: true, service: 'fenice' }))
+      return
+    }
+
+    let pathname = decodeURIComponent(url.pathname)
+    if (pathname.endsWith('/')) pathname += 'index.html'
+    const file = normalize(join(root, pathname))
+    if (!file.startsWith(root + sep) && file !== root) {
+      res.writeHead(403).end('Forbidden')
+      return
+    }
+
+    if (existsSync(file) && statSync(file).isFile()) {
+      const hashed = file.includes(`${sep}assets${sep}`)
+      const cache = extname(file) === '.html' || !hashed ? 'no-cache' : 'public, max-age=31536000, immutable'
+      send(res, file, cache)
+      return
+    }
+
+    const index = join(root, 'index.html')
+    if (existsSync(index)) {
+      send(res, index, 'no-cache')
+      return
+    }
+    res.writeHead(404).end('Not found')
+  })
+
+  server.on('clientError', (_err, socket) => {
+    socket.destroy()
+  })
+
+  function sendRoom(code) {
+    const seats = hub.seats(code)
+    if (!seats) return
+    const payload = JSON.stringify({ t: 'room', code, seats })
+    for (const [conn, id] of sockets) {
+      if (hub.codeOf(id) === code) conn.send(payload)
+    }
   }
 
-  let pathname = decodeURIComponent(url.pathname)
-  if (pathname.endsWith('/')) pathname += 'index.html'
-  const file = normalize(join(root, pathname))
-  if (!file.startsWith(root + sep) && file !== root) {
-    res.writeHead(403).end('Forbidden')
-    return
-  }
+  attachWebSocket(server, '/ws', (conn) => {
+    let playerId = ''
 
-  if (existsSync(file) && statSync(file).isFile()) {
-    const hashed = file.includes(`${sep}assets${sep}`)
-    const cache = extname(file) === '.html' || !hashed ? 'no-cache' : 'public, max-age=31536000, immutable'
-    send(res, file, cache)
-    return
-  }
+    conn.onMessage = (raw) => {
+      let msg
+      try {
+        msg = JSON.parse(raw)
+      } catch {
+        return
+      }
+      if (!msg || typeof msg !== 'object') return
 
-  const index = join(root, 'index.html')
-  if (existsSync(index)) {
-    send(res, index, 'no-cache')
-    return
-  }
-  res.writeHead(404).end('Not found')
-})
+      if (msg.t === 'create') {
+        const result = hub.create(playerId || undefined)
+        if (!result.ok) {
+          conn.send(JSON.stringify({ t: 'error', reason: result.reason }))
+          return
+        }
+        playerId = result.room.playerId
+        sockets.set(conn, playerId)
+        conn.send(JSON.stringify({ t: 'welcome', ...result.room }))
+        return
+      }
 
-server.listen(port, () => {
-  console.log(`Fenice listening on ${port}`)
-})
+      if (msg.t === 'join') {
+        const result = hub.join(String(msg.code ?? ''), playerId || undefined)
+        if (!result.ok) {
+          conn.send(JSON.stringify({ t: 'error', reason: result.reason }))
+          return
+        }
+        playerId = result.room.playerId
+        sockets.set(conn, playerId)
+        conn.send(JSON.stringify({ t: 'welcome', ...result.room }))
+        sendRoom(result.room.code)
+        return
+      }
+
+      if (!playerId) return
+
+      if (msg.t === 'input') {
+        hub.pushInput(playerId, msg)
+        return
+      }
+
+      if (msg.t === 'leave') {
+        const left = hub.leave(playerId)
+        sockets.delete(conn)
+        playerId = ''
+        conn.send(JSON.stringify({ t: 'left' }))
+        if (left && left.seats.length > 0) sendRoom(left.code)
+      }
+    }
+
+    conn.onClose = () => {
+      if (!playerId) return
+      const left = hub.leave(playerId)
+      sockets.delete(conn)
+      playerId = ''
+      if (left && left.seats.length > 0) sendRoom(left.code)
+    }
+  })
+
+  const timer = setInterval(() => {
+    for (const state of hub.tick()) {
+      const payload = JSON.stringify({ t: 'state', tick: state.tick, riders: state.riders })
+      for (const [conn, id] of sockets) {
+        if (hub.codeOf(id) === state.code) conn.send(payload)
+      }
+    }
+  }, TICK_DT * 1000)
+  timer.unref?.()
+
+  server.on('close', () => clearInterval(timer))
+  return server
+}
+
+function runningAsMain() {
+  if (!process.argv[1]) return false
+  return import.meta.url === pathToFileURL(process.argv[1]).href
+}
+
+if (runningAsMain()) {
+  const server = createFeniceServer()
+  server.listen(port, () => {
+    console.log(`Fenice listening on ${port}`)
+  })
+}
