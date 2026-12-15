@@ -78,6 +78,10 @@ export interface QuaffleState {
   score: number
   /** Seconds of the goal call still on screen. */
   goalFlash: number
+  /** Hoop facing of the latest goal. 0 when this ball has not scored. */
+  lastFacing: -1 | 0 | 1
+  /** Seat that caught the ball, or −1. The match reads this. Solo play ignores it. */
+  caughtBy: number
   releaseSpeed: number
   dirX: number
   dirY: number
@@ -97,6 +101,10 @@ export interface QuaffleInput {
   carrierSpeed: number
   pass: boolean
   shootHeld: boolean
+  /** Seat index stored on a successful catch. */
+  catcherId?: number
+  /** Other riders who may catch this step. They are not integrated. */
+  catchers?: readonly QuaffleInput[]
 }
 
 export function createQuaffleState(): QuaffleState {
@@ -115,6 +123,8 @@ export function createQuaffleState(): QuaffleState {
     lock: 0,
     score: 0,
     goalFlash: 0,
+    lastFacing: 0,
+    caughtBy: -1,
     releaseSpeed: 0,
     dirX: 0,
     dirY: 0,
@@ -277,6 +287,7 @@ function launch(q: QuaffleState, input: QuaffleInput, kind: 'pass' | 'shot', hol
   q.vy = dir.y * speed
   q.vz = dir.z * speed
   q.lock = QUAFFLE.releaseLock
+  q.caughtBy = -1
 }
 
 function contain(q: QuaffleState): void {
@@ -331,10 +342,12 @@ function integrate(q: QuaffleState, dt: number): void {
   contain(q)
 }
 
-function award(q: QuaffleState): void {
+function award(q: QuaffleState, facing: -1 | 1): void {
   q.score += QUAFFLE.goalPoints
+  q.lastFacing = facing
   q.goalFlash = 1.35
   q.carried = false
+  q.caughtBy = -1
   q.charge = 0
   q.passFlight = false
   q.lob = -1
@@ -370,6 +383,7 @@ function tryCatch(q: QuaffleState, prev: Vec, input: QuaffleInput): void {
   const noseAngle = angleBetween(input.nose, incoming)
   if (relSpeed < QUAFFLE.catchMaxRelSpeed && noseAngle <= QUAFFLE.catchNoseRad + 1e-6) {
     q.carried = true
+    q.caughtBy = input.catcherId ?? -1
     q.passFlight = false
     q.lob = -1
     q.charge = 0
@@ -424,9 +438,15 @@ export function stepQuaffle(q: QuaffleState, input: QuaffleInput): void {
 
   for (const hoop of hoopMarks()) {
     if (crossesHoop(prev, q, hoop)) {
-      award(q)
+      award(q, hoop.facing)
       return
     }
   }
   if (!q.carried) tryCatch(q, prev, input)
+  if (!q.carried && input.catchers) {
+    for (const other of input.catchers) {
+      if (q.carried) break
+      tryCatch(q, prev, other)
+    }
+  }
 }

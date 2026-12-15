@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "node --experimental-strip-types server/index.mjs",
-    "test": "node --experimental-strip-types scripts/test-flight.ts && node --experimental-strip-types scripts/test-quaffle.ts && node --experimental-strip-types scripts/test-possession.ts && node --experimental-strip-types scripts/test-bludger.ts && node --experimental-strip-types scripts/test-snitch.ts && node --experimental-strip-types scripts/test-rooms.ts",
+    "test": "node --experimental-strip-types scripts/test-flight.ts && node --experimental-strip-types scripts/test-quaffle.ts && node --experimental-strip-types scripts/test-possession.ts && node --experimental-strip-types scripts/test-bludger.ts && node --experimental-strip-types scripts/test-snitch.ts && node --experimental-strip-types scripts/test-rooms.ts && node --experimental-strip-types scripts/test-match.ts",
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {

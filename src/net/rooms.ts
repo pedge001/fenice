@@ -1,3 +1,5 @@
+import { MatchSim } from '../game/match.ts'
+import { planBySeat, planFor, type SeatJob, type TeamId } from '../game/match-plan.ts'
 import { clamp } from '../game/math.ts'
 import { createFlightState, stepFlight, type FlightCmd, type FlightState } from '../game/flight.ts'
 import {
@@ -6,6 +8,7 @@ import {
   SEAT_COUNT,
   TICK_DT,
   type InputMessage,
+  type MatchSnapshot,
   type RiderSnapshot,
   type SeatInfo,
 } from './types.ts'
@@ -27,9 +30,16 @@ export interface RoomJoin {
 
 export type JoinResult = { ok: true; room: RoomJoin } | { ok: false; reason: 'unknown' | 'full' | 'busy' }
 
+export type MatchResult =
+  | { ok: true; code: string; seats: SeatInfo[] }
+  | { ok: false; reason: 'unknown' | 'taken' | 'closed' }
+
 interface Queued {
   seq: number
   cmd: FlightCmd
+  pass: boolean
+  shoot: boolean
+  bat: boolean
 }
 
 interface Rider {
@@ -38,12 +48,29 @@ interface Rider {
   state: FlightState
   seq: number
   queue: Queued[]
+  bot: boolean
+  last: FlightCmd
 }
 
 interface Room {
   code: string
   riders: Rider[]
   tick: number
+  match: MatchSim | null
+}
+
+function restCmd(): FlightCmd {
+  return {
+    lookYaw: 0,
+    lookPitch: 0,
+    yaw: 0,
+    pitch: 0,
+    thrust: 0,
+    brake: 0,
+    strafe: 0,
+    lift: 0,
+    boost: false,
+  }
 }
 
 function finite(value: unknown): number {
@@ -107,6 +134,7 @@ export interface RoomState {
   code: string
   tick: number
   riders: RiderSnapshot[]
+  match: MatchSnapshot | null
 }
 
 /**
@@ -123,7 +151,7 @@ export class RoomHub {
     const id = playerId ?? this.mint()
     const code = this.mintCode()
     const rider = this.makeRider(id, 0)
-    this.rooms.set(code, { code, riders: [rider], tick: 0 })
+    this.rooms.set(code, { code, riders: [rider], tick: 0, match: null })
     this.byPlayer.set(id, code)
     return { ok: true, room: this.view(id, code) }
   }
@@ -143,13 +171,80 @@ export class RoomHub {
     return { ok: true, room: this.view(id, code) }
   }
 
-  /** Drops the flyer. The room stays until its last seat is empty. Seat numbers of the others stay. */
+  /**
+   * Take a side and a seat before the match starts.
+   * Ember defends south. Indigo defends north. Special is the beater, then the seeker.
+   */
+  pick(playerId: string, team: TeamId, role: SeatJob): MatchResult {
+    if (team !== 0 && team !== 1) return { ok: false, reason: 'unknown' }
+    if (role !== 'field' && role !== 'special') return { ok: false, reason: 'unknown' }
+    const located = this.roomOf(playerId)
+    if (!located) return { ok: false, reason: 'unknown' }
+    const { code, room } = located
+    if (room.match) return { ok: false, reason: 'closed' }
+    const plan = planFor(team, role)
+    if (!plan) return { ok: false, reason: 'unknown' }
+    const taken = room.riders.find((rider) => rider.seat === plan.seat && rider.id !== playerId)
+    if (taken) return { ok: false, reason: 'taken' }
+    const rider = room.riders.find((item) => item.id === playerId)
+    if (!rider) return { ok: false, reason: 'unknown' }
+    rider.seat = plan.seat
+    Object.assign(rider.state, spawnForSeat(plan.seat))
+    return { ok: true, code, seats: this.seatList(room) }
+  }
+
+  /** Fill every empty seat with one AI and start the countdown. The server owns the match. */
+  start(playerId: string): MatchResult {
+    const located = this.roomOf(playerId)
+    if (!located) return { ok: false, reason: 'unknown' }
+    const { code, room } = located
+    if (room.match) return { ok: false, reason: 'closed' }
+    for (let seat = 0; seat < SEAT_COUNT; seat++) {
+      if (!room.riders.some((rider) => rider.seat === seat)) room.riders.push(this.makeBot(seat))
+    }
+    const built = this.bindMatch(room)
+    if (!built) return { ok: false, reason: 'closed' }
+    room.match = built
+    return { ok: true, code, seats: this.seatList(room) }
+  }
+
+  /** Same room, same seats, a new countdown. */
+  rematch(playerId: string): MatchResult {
+    const located = this.roomOf(playerId)
+    if (!located) return { ok: false, reason: 'unknown' }
+    const { code, room } = located
+    if (!room.match) return { ok: false, reason: 'closed' }
+    const built = this.bindMatch(room)
+    if (!built) return { ok: false, reason: 'closed' }
+    room.match = built
+    return { ok: true, code, seats: this.seatList(room) }
+  }
+
+  matchOf(playerId: string): MatchSnapshot | null {
+    return this.roomOf(playerId)?.room.match?.view() ?? null
+  }
+
+  /** Drops the flyer. The room stays until its last human seat is empty. An empty match seat becomes one AI. */
   leave(playerId: string): { code: string; seats: SeatInfo[] } | null {
     const code = this.byPlayer.get(playerId)
     if (!code) return null
     const room = this.rooms.get(code)
     this.byPlayer.delete(playerId)
     if (!room) return null
+    if (room.match) {
+      const rider = room.riders.find((item) => item.id === playerId)
+      if (rider) {
+        rider.bot = true
+        rider.id = `ai${rider.seat}`
+        rider.queue = []
+        room.match.setBot(rider.seat, true)
+      }
+      if (!room.riders.some((item) => !item.bot)) {
+        this.rooms.delete(code)
+        return { code, seats: [] }
+      }
+      return { code, seats: this.seatList(room) }
+    }
     room.riders = room.riders.filter((rider) => rider.id !== playerId)
     if (room.riders.length === 0) {
       this.rooms.delete(code)
@@ -165,7 +260,13 @@ export class RoomHub {
     const maxQueued = rider.queue.reduce((max, item) => Math.max(max, item.seq), rider.seq)
     if (raw.seq <= maxQueued) return
     if (rider.queue.length >= 8) rider.queue.shift()
-    rider.queue.push({ seq: raw.seq, cmd: clampCommand(raw) })
+    rider.queue.push({
+      seq: raw.seq,
+      cmd: clampCommand(raw),
+      pass: raw.pass === true,
+      shoot: raw.shoot === true,
+      bat: raw.bat === true,
+    })
   }
 
   pose(playerId: string): RiderSnapshot | null {
@@ -189,16 +290,33 @@ export class RoomHub {
     const out: RoomState[] = []
     for (const room of this.rooms.values()) {
       room.tick += 1
-      for (const rider of room.riders) {
-        const next = rider.queue.shift()
-        if (!next) continue
-        stepFlight(rider.state, next.cmd, TICK_DT)
-        rider.seq = next.seq
+      if (room.match) {
+        for (const rider of room.riders) {
+          if (rider.bot) continue
+          const next = rider.queue.shift()
+          if (next) {
+            rider.last = next.cmd
+            rider.seq = next.seq
+            room.match.hold(rider.seat, next.cmd, { pass: next.pass, shoot: next.shoot, bat: next.bat })
+          } else {
+            room.match.hold(rider.seat, rider.last, {})
+          }
+        }
+        room.match.tick(TICK_DT)
+      } else {
+        for (const rider of room.riders) {
+          const next = rider.queue.shift()
+          if (!next) continue
+          stepFlight(rider.state, next.cmd, TICK_DT)
+          rider.seq = next.seq
+          rider.last = next.cmd
+        }
       }
       out.push({
         code: room.code,
         tick: room.tick,
         riders: room.riders.map(snapshot),
+        match: room.match ? room.match.view() : null,
       })
     }
     return out
@@ -217,7 +335,10 @@ export class RoomHub {
 
   private seatList(room: Room): SeatInfo[] {
     return room.riders
-      .map((rider) => ({ seat: rider.seat, id: rider.id }))
+      .map((rider) => {
+        const plan = planBySeat(rider.seat)
+        return { seat: rider.seat, id: rider.id, team: plan.team, role: plan.role, bot: rider.bot }
+      })
       .sort((a, b) => a.seat - b.seat)
   }
 
@@ -230,7 +351,32 @@ export class RoomHub {
   }
 
   private makeRider(id: string, seat: number): Rider {
-    return { id, seat, state: spawnForSeat(seat), seq: 0, queue: [] }
+    return { id, seat, state: spawnForSeat(seat), seq: 0, queue: [], bot: false, last: restCmd() }
+  }
+
+  private makeBot(seat: number): Rider {
+    const rider = this.makeRider(`ai${seat}`, seat)
+    rider.bot = true
+    return rider
+  }
+
+  private roomOf(playerId: string): { code: string; room: Room } | null {
+    const code = this.byPlayer.get(playerId)
+    if (!code) return null
+    const room = this.rooms.get(code)
+    return room ? { code, room } : null
+  }
+
+  private bindMatch(room: Room): MatchSim | null {
+    const states: FlightState[] = []
+    const bots: boolean[] = []
+    for (let seat = 0; seat < SEAT_COUNT; seat++) {
+      const rider = room.riders.find((item) => item.seat === seat)
+      if (!rider) return null
+      states.push(rider.state)
+      bots.push(rider.bot)
+    }
+    return new MatchSim(states, bots)
   }
 
   private rider(playerId: string): Rider | null {

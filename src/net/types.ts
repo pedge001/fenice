@@ -21,6 +21,32 @@ export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export interface SeatInfo {
   seat: number
   id: string
+  team: 0 | 1
+  role: 'field' | 'special'
+  bot: boolean
+}
+
+/** The match the server is willing to admit. Clients draw this. They do not score it. */
+export interface MatchSnapshot {
+  phase: 'countdown' | 'live' | 'extra' | 'over'
+  clock: number
+  countdown: number
+  scores: [number, number]
+  carrier: number
+  charge: number
+  quaffle: { x: number; y: number; z: number }
+  bludgers: Array<{ x: number; y: number; z: number }>
+  snitch: { x: number; y: number; z: number; speed: number; live: boolean; caught: boolean }
+  goal: number
+  goalTeam: -1 | 0 | 1
+  catch: number
+  catchTeam: -1 | 0 | 1
+  winner: -1 | 0 | 1
+  reason: '' | 'snitch' | 'clock' | 'extra' | 'draw'
+  roles: string[]
+  warn: number[]
+  swing: number[]
+  banner: string
 }
 
 /** Integrator state the server is willing to admit. Enough to replay `stepFlight`. */
@@ -54,20 +80,28 @@ export interface InputMessage {
   strafe: number
   lift: number
   boost: boolean
+  /** Edges and the shoot hold. Ignored until a match is running. */
+  pass?: boolean
+  shoot?: boolean
+  bat?: boolean
 }
 
 export type ClientMessage =
   | { t: 'create' }
   | { t: 'join'; code: string }
+  | { t: 'pick'; team: 0 | 1; role: 'field' | 'special' }
+  | { t: 'start' }
+  | { t: 'rematch' }
   | { t: 'leave' }
   | InputMessage
 
 export type ServerMessage =
   | { t: 'welcome'; playerId: string; code: string; seat: number; seats: SeatInfo[] }
   | { t: 'room'; code: string; seats: SeatInfo[] }
-  | { t: 'state'; tick: number; riders: RiderSnapshot[] }
+  | { t: 'seat'; seat: number; team: 0 | 1; role: 'field' | 'special' }
+  | { t: 'state'; tick: number; riders: RiderSnapshot[]; match: MatchSnapshot | null }
   | { t: 'left' }
-  | { t: 'error'; reason: 'unknown' | 'full' | 'busy' }
+  | { t: 'error'; reason: 'unknown' | 'full' | 'busy' | 'taken' | 'closed' }
 
 /** Later modes plug in beside free flight. The world stays put. */
 export type ModeId = 'flight' | 'match'
