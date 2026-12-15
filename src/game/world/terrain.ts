@@ -2,7 +2,7 @@ import {
   BufferAttribute,
   CircleGeometry,
   Color,
-  ConeGeometry,
+  BufferGeometry,
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
@@ -11,12 +11,11 @@ import {
   UniformsUtils,
   DoubleSide,
 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { ARENA } from '../arena'
 import type { Quality } from '../quality'
 import { fbm2 } from '../math'
 import { terrainHeight } from './height'
-import { SUN_DIR, simCamera, simTime } from './uniforms'
+import { SUN_DIR, simTime } from './uniforms'
 
 export function createTerrain(quality: Quality): Mesh {
   const seg = quality.terrainSeg
@@ -63,19 +62,10 @@ export function createTerrain(quality: Quality): Mesh {
 const WATER_VERT = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
-uniform float uTime;
 varying vec3 vWorld;
-varying vec3 vNormalW;
 void main() {
-  vec3 p = position;
-  float w = sin(p.x * 0.35 + uTime * 0.8) * 0.08 + sin(p.y * 0.28 - uTime * 0.6) * 0.06;
-  p.z += w;
-  vec4 world = modelMatrix * vec4(p, 1.0);
+  vec4 world = modelMatrix * vec4(position, 1.);
   vWorld = world.xyz;
-  float dx = cos(p.x * 0.35 + uTime * 0.8) * 0.35 * 0.08;
-  float dy = cos(p.y * 0.28 - uTime * 0.6) * 0.28 * 0.06;
-  vec3 n = normalize(vec3(-dx, -dy, 1.0));
-  vNormalW = normalize(mat3(modelMatrix) * n);
   vec4 mvPosition = viewMatrix * world;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -86,22 +76,20 @@ const WATER_FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
 varying vec3 vWorld;
-varying vec3 vNormalW;
 uniform vec3 uSun;
-uniform vec3 uCam;
+uniform float uTime;
 void main() {
-  vec3 N = normalize(vNormalW);
-  vec3 V = normalize(uCam - vWorld);
-  vec3 L = normalize(uSun);
-  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-  vec3 deep = vec3(0.04, 0.10, 0.26);
-  vec3 shallow = vec3(0.20, 0.42, 0.48);
-  vec3 col = mix(deep, shallow, fres);
-  vec3 H = normalize(L + V);
-  float spec = pow(max(dot(N, H), 0.0), 90.0);
-  col += spec * vec3(1.0, 0.86, 0.55) * 1.4;
-  col += vec3(0.35, 0.42, 0.7) * fres * 0.25;
-  gl_FragColor = vec4(col, 1.0);
+  vec2 p = vWorld.xz;
+  float ripple = sin(p.y*.88 + sin(p.x*.36) + uTime*1.7) * .046
+               + sin(p.y*2.25 - p.x*.22 - uTime)*.02;
+  vec3 N = normalize(vec3(.032*cos(p.x*.44+p.y+uTime),1.,ripple));
+  vec3 R = reflect(normalize(vWorld-cameraPosition),N);
+  float sun = max(dot(R,uSun),0.);
+  vec3 col = mix(vec3(.035,.022,.055),vec3(.35,.128,.09),1.-smoothstep(.01,.32,abs(R.y)));
+  col += vec3(1.,.41,.1)*(.48*pow(sun,14.) + 4.*pow(sun,280.));
+  gl_FragColor = vec4(col, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
   #include <fog_fragment>
 }
 `
@@ -111,14 +99,11 @@ export function createLake(): Mesh {
   const mat = new ShaderMaterial({
     fog: true,
     side: DoubleSide,
-    uniforms: UniformsUtils.merge([
-      UniformsLib.fog,
-      {
-        uTime: simTime,
-        uSun: { value: SUN_DIR.clone() },
-        uCam: simCamera,
-      },
-    ]),
+    uniforms: {
+      ...UniformsUtils.clone(UniformsLib.fog),
+      uTime: simTime,
+      uSun: { value: SUN_DIR.clone() },
+    },
     vertexShader: WATER_VERT,
     fragmentShader: WATER_FRAG,
   })
@@ -130,46 +115,38 @@ export function createLake(): Mesh {
   return mesh
 }
 
+/** Closed ridgelines, with warm haze accumulating between successive valleys. */
 export function createMountains(): Mesh {
-  const parts: BufferGeometryLike[] = []
-  const color = new Color('#8d89a8')
-  const far = new Color('#6a6490')
-  for (let ring = 0; ring < 2; ring++) {
-    const count = ring === 0 ? 22 : 14
-    const radius = ring === 0 ? 560 : 340
-    const tint = ring === 0 ? far : color
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + ring * 0.2
-      const z = Math.sin(a) * (radius + (i % 5) * 28)
-      if (ring === 1 && z < -180) continue
-      const x = Math.cos(a) * (radius + (i % 4) * 22)
-      const h = (ring === 0 ? 110 : 55) + (i % 6) * (ring === 0 ? 26 : 12)
-      const cone = new ConeGeometry(28 + (i % 4) * 10 + ring * 6, h, 7)
-      const y = Math.max(0, terrainHeight(x, z))
-      cone.translate(x, y + h * 0.42, z)
-      const cols = new Float32Array(cone.attributes.position.count * 3)
-      for (let v = 0; v < cone.attributes.position.count; v++) {
-        const py = cone.attributes.position.getY(v)
-        const k = Math.min(1, Math.max(0, (py - y) / h))
-        cols[v * 3] = tint.r * (0.72 + k * 0.45)
-        cols[v * 3 + 1] = tint.g * (0.72 + k * 0.45)
-        cols[v * 3 + 2] = tint.b * (0.8 + k * 0.4)
+  const positions: number[] = []
+  const colors: number[] = []
+  const indices: number[] = []
+  const count = 768
+  for (let layer = 0; layer < 3; layer++) {
+    const tint = new Color(['#854f54', '#c57762', '#ffae7d'][layer])
+    for (let i = 0; i <= count; i++) {
+      const angle = (i * Math.PI * 2) / count
+      const x = Math.cos(angle),
+        z = Math.sin(angle)
+      const radius = 220 + 115 * layer
+      const detail = fbm2(x * 36, z * 36)
+      const h = radius * (0.003 + 0.02 * layer + 0.075 * fbm2(x * 9 + layer * 18, z * 9) + 0.023 * detail)
+      const base = positions.length / 3
+      for (let row = 0; row <= 5; row++) {
+        const r = radius - (5 - row) * (10 + 10 * detail)
+        positions.push(x * r, ((h + 16) * row) / 5 - 16, z * r)
+        const col = tint.clone().multiplyScalar(0.65 + 0.25 * detail + 0.05 * row)
+        colors.push(col.r, col.g, col.b)
+        if (i && row) {
+          const k = base + row
+          indices.push(k - 7, k - 6, k, k - 7, k, k - 1)
+        }
       }
-      cone.setAttribute('color', new BufferAttribute(cols, 3))
-      parts.push(cone)
     }
   }
-  const geo = mergeGeometries(parts, false)
-  for (const p of parts) p.dispose()
-  if (!geo) throw new Error('mountains')
-  const mat = new MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 1,
-    metalness: 0,
-  })
-  const mesh = new Mesh(geo, mat)
-  mesh.name = 'mountains'
-  return mesh
+  const geo = new BufferGeometry()
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  geo.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 1 }))
 }
-
-type BufferGeometryLike = import('three').BufferGeometry

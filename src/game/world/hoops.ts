@@ -1,4 +1,4 @@
-import { Group, Mesh, type Material, type Object3D } from 'three'
+import { Group, Mesh, MeshStandardMaterial, type Material, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HOOP_LAYOUT, HOOP_MESH, hoopPostTop } from '../hoop-marks.ts'
 
@@ -14,9 +14,16 @@ function dress(root: Object3D): void {
 }
 
 function tune(mat: Material): void {
-  if (!('envMapIntensity' in mat)) return
-  const named = mat as Material & { name: string; envMapIntensity: number }
-  if (named.name === 'FireGold' || named.name === 'Ember') named.envMapIntensity = 1.35
+  if (!(mat instanceof MeshStandardMaterial)) return
+  if (mat.name === 'Sandstone') {
+    mat.color.set('#d69249')
+    mat.metalness = 0.64
+    mat.roughness = 0.32
+  } else if (mat.name === 'FireGold') {
+    mat.emissive.set('#ff981c')
+    mat.emissiveIntensity = 0.24
+    mat.envMapIntensity = 1.6
+  }
 }
 
 function take(root: Object3D, name: string): Object3D {

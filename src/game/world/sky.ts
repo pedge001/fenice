@@ -1,6 +1,5 @@
-import { BackSide, Mesh, ShaderMaterial, SphereGeometry, AdditiveBlending, Sprite, SpriteMaterial, Color } from 'three'
+import { BackSide, Mesh, ShaderMaterial, SphereGeometry } from 'three'
 import type { Quality } from '../quality'
-import { makeSoft } from './textures'
 import { SUN_DIR, simTime } from './uniforms'
 
 const VERT = /* glsl */ `
@@ -8,6 +7,7 @@ varying vec3 vDir;
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
   vDir = world.xyz;
+  world.xyz += cameraPosition;
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `
@@ -39,42 +39,35 @@ float noise(vec3 p) {
 
 void main() {
   vec3 dir = normalize(vDir);
-  float h = clamp(dir.y, -0.05, 1.0);
-  vec3 zenith = vec3(0.07, 0.12, 0.42);
-  vec3 mid = vec3(0.33, 0.50, 0.86);
-  vec3 horizon = vec3(0.97, 0.70, 0.40);
-  vec3 sky = mix(horizon, mid, smoothstep(0.0, 0.22, h));
-  sky = mix(sky, zenith, smoothstep(0.16, 0.78, h));
-  float sunDot = max(dot(dir, normalize(uSun)), 0.0);
-  vec3 sunCol = vec3(1.0, 0.92, 0.72);
-  sky += sunCol * pow(sunDot, 1400.0) * 2.2;
-  sky += vec3(1.0, 0.55, 0.22) * pow(sunDot, 8.0) * 0.32;
-  sky += vec3(0.95, 0.42, 0.18) * pow(clamp(1.0 - abs(h), 0.0, 1.0), 5.0) * 0.22;
-
-  float clouds = 0.0;
-  if (dir.y > 0.015) {
-    vec2 cuv = dir.xz / max(dir.y, 0.08);
-    vec3 p = vec3(cuv * 0.72, uTime * 0.012);
-    float a = 0.55;
-    float n = 0.0;
-    for (int i = 0; i < 5; i++) {
-      if (float(i) >= uOctaves) break;
-      n += a * noise(p);
-      p = p * 2.05 + vec3(1.7, 4.2, 0.8);
-      a *= 0.5;
-    }
-    float d = smoothstep(0.48, 0.78, n);
-    float light = smoothstep(0.42, 0.82, n + sunDot * 0.35);
-    vec3 underside = vec3(0.55, 0.32, 0.48);
-    vec3 lit = vec3(1.0, 0.84, 0.66);
-    vec3 cloud = mix(underside, lit, light);
-    cloud = mix(cloud, vec3(1.0, 0.96, 0.9), pow(sunDot, 3.0) * d * 0.85);
-    float mask = d * smoothstep(0.02, 0.18, dir.y);
-    sky = mix(sky, cloud, mask);
-    float shafts = pow(sunDot, 5.0) * (1.0 - d) * smoothstep(0.04, 0.35, dir.y);
-    sky += sunCol * shafts * 0.28;
+  float h = max(dir.y, 0.0);
+  float d = length(dir - uSun);
+  float glow = exp(-d * 2.9);
+  vec3 amber = vec3(1.0, .24, .028);
+  vec3 sky = mix(vec3(.94,.31,.17), vec3(.16,.095,.19), smoothstep(.01,.33,h));
+  sky = mix(sky,vec3(.026,.04,.125),smoothstep(.22,.64,h));
+  sky += amber * glow * 1.55;
+  // Intersect the view ray with a high cloud deck. Thin edges transmit sunset light.
+  vec2 uv = dir.xz / (.085 + h);
+  vec3 p = vec3(uv * vec2(3.6,5.2) + vec2(uTime * .008,0.), .83);
+  float n = 0.;
+  float amp = .51;
+  for (int i = 0; i < 7; i++) {
+    if (float(i) >= uOctaves + 2.) break;
+    n += amp * noise(p);
+    p = vec3(mat2(1.64,1.24,-1.24,1.64)*p.xy, p.z*2.07)+13.41;
+    amp *= .51;
   }
-  gl_FragColor = vec4(sky, 1.0);
+  float density = n + .065*smoothstep(.1,.4,h) - .17*glow;
+  float edge = 1.-smoothstep(.49,.63,density);
+  vec3 shade = mix(vec3(.16,.068,.092),vec3(.022,.022,.062),smoothstep(.08,.43,h));
+  vec3 cloud = shade + vec3(1.,.25,.077)*(edge*edge*(.13+glow*1.65)+.31*glow);
+  sky = mix(sky,cloud,smoothstep(.46,.545,density)*smoothstep(.03,.14,h));
+  sky += vec3(1.,.27,.012)*3.2*exp(-d*12.);
+  sky += vec3(1.,.57,.14)*8.*exp(-d*47.);
+  sky += vec3(14.,12.,8.)*(1.-smoothstep(.011,.015,d));
+  gl_FragColor = vec4(sky, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
 `
 
@@ -97,21 +90,5 @@ export function createSky(quality: Quality): Mesh {
   mesh.renderOrder = -2
   mesh.name = 'sky'
 
-  const glow = new Sprite(
-    new SpriteMaterial({
-      map: makeSoft(),
-      color: new Color('#fff1cf'),
-      blending: AdditiveBlending,
-      depthWrite: false,
-      transparent: true,
-      opacity: 0.95,
-      fog: false,
-    }),
-  )
-  glow.position.copy(SUN_DIR).multiplyScalar(640)
-  glow.scale.set(42, 42, 1)
-  glow.material.opacity = 0.55
-  glow.renderOrder = -1
-  mesh.add(glow)
   return mesh
 }

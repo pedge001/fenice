@@ -1,3 +1,4 @@
+import { gallery } from './gallery'
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -29,9 +30,9 @@ import { GEO, placed, span, unite } from './geom'
 import { makeBanner, makeBeamFade, makeFigure, makePennant, makePlaster, type BannerKind } from './textures'
 import { SUN_DIR, simCamera, simTime } from './uniforms'
 
-const stoneMat = new MeshStandardMaterial({ color: '#7d788c', roughness: 0.84, metalness: 0.05 })
+const stoneMat = new MeshStandardMaterial({ color: '#a77a58', roughness: 0.84, metalness: 0.05 })
 const plasterMat = new MeshStandardMaterial({
-  color: '#3c3160',
+  color: '#291722',
   map: makePlaster(),
   roughness: 0.78,
   metalness: 0.05,
@@ -98,6 +99,8 @@ void main() {
   col *= 0.42 + 0.7 * ndl;
   col += rim * vec3(0.45, 0.52, 0.9) * 0.32;
   gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
   #include <fog_fragment>
 }
 `
@@ -243,7 +246,19 @@ function addArch(stone: BufferGeometry[], gold: BufferGeometry[], ember: BufferG
   const base = 10.5
   stone.push(placed(new TorusGeometry(R, 1.15, 10, 28, Math.PI), 0, base, z))
   gold.push(placed(new TorusGeometry(R - 0.2, 0.1, 8, 24, Math.PI), 0, base, z))
+  for (const radius of [R-1.08, R+1.1]) {
+    gold.push(placed(new TorusGeometry(radius,.16,8,64,Math.PI),0,base,z))
+  }
+  for (let i = 0; i <= 40; i++) {
+    const a = i*Math.PI/40
+    const block = GEO.box.clone().scale(2.54,.92,2.4).rotateZ(a)
+    stone.push(block.translate(Math.cos(a)*R,base+Math.sin(a)*R,z))
+  }
   for (const side of [-1, 1]) {
+    for (const y of [.5,1.2,8.8,9.5,10.4]) {
+      stone.push(placed(GEO.box,side*R,y,z,0,3,.56,3.3))
+      gold.push(placed(GEO.box,side*R,y+.3,z,0,3.1,.11,3.4))
+    }
     stone.push(placed(GEO.box, side * R, base / 2, z, 0, 2.15, base, 2.5))
     gold.push(placed(GEO.box, side * R, base + 0.15, z, 0, 2.45, 0.2, 2.8))
     ember.push(placed(GEO.cone, side * (R - 0.2), base + 0.85, z, 0, 0.26, 0.85, 0.26))
@@ -291,8 +306,8 @@ export function createStadium(quality: Quality): Group {
   for (let tier = 0; tier < quality.tiers; tier++) {
     const rx0 = ARENA.wallRx + STAND.inset + tier * tread
     const rz0 = ARENA.wallRz + 1.6 + tier * tread
-    const rx1 = rx0 + tread * 0.9
-    const rz1 = rz0 + tread * 0.9
+    const rx1 = rx0 + tread
+    const rz1 = rz0 + tread
     const y0 = ARENA.wallH + tier * rise
     const y1 = y0 + rise
     for (let s = 0; s < seg; s++) {
@@ -309,10 +324,10 @@ export function createStadium(quality: Quality): Group {
       quad(bowl, [p0.x, y0, p0.z], [p1.x, y0, p1.z], [p1.x, y1, p1.z], [p0.x, y1, p0.z], -inward.x, 0, -inward.z)
       quad(bowl, [p0.x, y1, p0.z], [p1.x, y1, p1.z], [o1.x, y1, o1.z], [o0.x, y1, o0.z], 0, 1, 0)
       const arc = ((Math.PI * 2) / seg) * ((rx0 + rz0) * 0.5)
-      const n = Math.max(1, Math.round(arc / quality.seatSpacing))
+      const n = Math.max(1, Math.round(arc * 1.35 / quality.seatSpacing))
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n
-        const a = a0 + (a1 - a0) * t
+        const a = a0 + (a1 - a0) * (t + (hash2(k+s*31,tier)-.5)*.45/n)
         const seatR = ellipsePoint((rx0 + rx1) * 0.5, (rz0 + rz1) * 0.5, a)
         const out = ellipseOutward(rx0, rz0, a)
         seats.push({
@@ -371,6 +386,7 @@ export function createStadium(quality: Quality): Group {
   if (wallMesh) root.add(wallMesh)
   if (railMesh) root.add(railMesh)
 
+  gallery(stone, gold, ember, quality.tiers)
   const towerSpots: { x: number; z: number }[] = []
   for (const a of [Math.PI / 4, (3 * Math.PI) / 4, -Math.PI / 4, (-3 * Math.PI) / 4]) {
     const p = ellipsePoint(74, 100, a)
@@ -440,10 +456,12 @@ function addCrowd(root: Group, seats: Seat[]): void {
     seatsMesh.setColorAt(i, SEAT_COLOR[s.kind])
     const bucket = figures[s.kind]
     const m = new Matrix4()
-    dummy.position.set(s.x - s.ox * 0.05, s.y + 0.62, s.z - s.oz * 0.05)
-    dummy.lookAt(s.x + s.ox, s.y + 0.7, s.z + s.oz)
-    dummy.scale.set(1, 1, 1)
+    dummy.position.set(s.x - s.ox * 0.05, s.y + 0.61 + hash2(i,84)*.21, s.z - s.oz * 0.05)
+    dummy.lookAt(s.x - s.ox, s.y + 0.7, s.z - s.oz)
+    const size = .84 + hash2(i,33)*.45
+    dummy.scale.set(size, size, 1)
     dummy.updateMatrix()
+    bucket.mesh.setColorAt(bucket.index, new Color().setScalar(.22 + hash2(i,71)*.92))
     m.copy(dummy.matrix)
     bucket.mesh.setMatrixAt(bucket.index, m)
     bucket.index += 1
@@ -465,7 +483,7 @@ function makeFigures(kind: BannerKind, seats: Seat[]): { mesh: InstancedMesh; in
     alphaTest: 0.35,
     side: DoubleSide,
   })
-  const mesh = new InstancedMesh(new PlaneGeometry(0.62, 1.15), mat, count)
+  const mesh = new InstancedMesh(new PlaneGeometry(.87, 1.55), mat, count)
   mesh.receiveShadow = true
   mesh.count = count
   return { mesh, index: 0 }
@@ -476,7 +494,7 @@ function addBeams(root: Group, towers: { x: number; z: number }[]): void {
     map: makeBeamFade(),
     color: '#ffe2b0',
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.034,
     blending: AdditiveBlending,
     depthWrite: false,
     side: DoubleSide,

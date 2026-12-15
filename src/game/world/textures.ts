@@ -1,3 +1,4 @@
+import { hash2 } from '../math'
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'three'
 
 function canvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
@@ -59,10 +60,7 @@ export function makeWoodMaps(): { map: Texture; normal: Texture } {
   const img = ctx.createImageData(w, h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const n =
-        Math.sin(x * 0.35 + Math.sin(y * 0.08) * 2.2) * 0.5 +
-        0.5 +
-        Math.sin(y * 0.45 + x * 0.02) * 0.08
+      const n = Math.sin(x * 0.35 + Math.sin(y * 0.08) * 2.2) * 0.5 + 0.5 + Math.sin(y * 0.45 + x * 0.02) * 0.08
       const pore = Math.sin(y * 1.7 + x * 0.4) > 0.92 ? 0.15 : 0
       const g = Math.max(0, Math.min(1, 0.45 + n * 0.4 - pore))
       const i = (y * w + x) * 4
@@ -165,33 +163,29 @@ export function makePennant(): Texture {
 export function makeFigure(robe: string, scarf: string): Texture {
   const { canvas: c, ctx } = canvas(128, 256)
   ctx.clearRect(0, 0, 128, 256)
-  ctx.fillStyle = robe
+  const fabric = ctx.createRadialGradient(45, 80, 4, 68, 130, 114)
+  fabric.addColorStop(0, robe)
+  fabric.addColorStop(0.64, '#352331')
+  fabric.addColorStop(1, '#160f1b')
+  ctx.fillStyle = fabric
   ctx.beginPath()
-  ctx.moveTo(34, 248)
-  ctx.lineTo(22, 150)
-  ctx.lineTo(16, 118)
-  ctx.quadraticCurveTo(20, 86, 64, 78)
-  ctx.quadraticCurveTo(108, 86, 112, 118)
-  ctx.lineTo(106, 150)
-  ctx.lineTo(94, 248)
-  ctx.closePath()
+  ctx.roundRect(10, 77, 108, 180, 42)
   ctx.fill()
   ctx.fillStyle = scarf
-  ctx.fillRect(30, 108, 68, 18)
-  ctx.fillStyle = robe
   ctx.beginPath()
-  ctx.arc(64, 58, 26, Math.PI, 0)
-  ctx.lineTo(90, 78)
-  ctx.quadraticCurveTo(64, 96, 38, 78)
-  ctx.closePath()
+  ctx.ellipse(64, 88, 36, 12, 0.08, 0, 2 * Math.PI)
   ctx.fill()
-  ctx.fillStyle = 'rgba(12, 8, 20, 0.72)'
+  ctx.fillStyle = '#261523'
   ctx.beginPath()
-  ctx.ellipse(64, 66, 14, 12, 0, 0, Math.PI * 2)
+  ctx.ellipse(64, 53, 29, 36, 0, 0, 2 * Math.PI)
   ctx.fill()
-  ctx.strokeStyle = '#f0c56e'
-  ctx.lineWidth = 3
-  ctx.strokeRect(28, 200, 72, 10)
+  const skin = ctx.createLinearGradient(45, 30, 76, 80)
+  skin.addColorStop(0, '#f6ba88')
+  skin.addColorStop(1, '#692e2a')
+  ctx.fillStyle = skin
+  ctx.beginPath()
+  ctx.ellipse(62, 61, 21, 23, 0, 0, Math.PI * 2)
+  ctx.fill()
   const t = texOf(c)
   t.premultiplyAlpha = false
   return t
@@ -236,4 +230,15 @@ export function makePlaster(): Texture {
   t.wrapT = RepeatWrapping
   t.repeat.set(3, 1)
   return t
+}
+
+export function makeGrain(): Texture {
+  const { canvas: c, ctx } = canvas(256, 256)
+  const image = ctx.createImageData(256, 256)
+  for (let i = 0; i < 65536; i++) {
+    const value = 255 * hash2(i % 256, i >> 8)
+    image.data.set([value, value, value, 255], i * 4)
+  }
+  ctx.putImageData(image, 0, 0)
+  return texOf(c, false)
 }

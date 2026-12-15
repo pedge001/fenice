@@ -50,12 +50,14 @@ import { createPipeline, type Pipeline } from './render/pipeline'
 import { detectTier, profileFor, shotMode, type Tier } from './quality'
 import { createBat, batPose } from './world/bat'
 import { createBludgerMesh } from './world/bludger-mesh'
+import { Rider } from './world/rider'
 import { createBroom } from './world/broom'
 import { createHoops } from './world/hoops'
 import { createQuaffleMesh } from './world/quaffle-mesh'
 import { createPitch, pitchScaleUniform } from './world/pitch'
 import { getWorldScale, onWorldScale, viewNow } from './scale'
 import { createSky } from './world/sky'
+import { createSparks } from './world/sparks'
 import { createStadium } from './world/stadium'
 import { createLake, createMountains, createTerrain } from './world/terrain'
 import { createTrees } from './world/trees'
@@ -159,7 +161,9 @@ export class Game {
   private onlineAcc = 0
   private onlineBoost = false
   private selfId = ''
-  private readonly remotes = new Map<string, RemoteSample[]>()
+  private readonly riders = [new Rider(), new Rider()]
+  private readonly remoteRiders: Rider[] = []
+  private readonly remotes = new Map<string, (RemoteSample & { seat: number })[]>()
   private readonly remoteRigs: Object3D[] = []
   private onNetInput: ((cmd: FlightCmd, seq: number, action: ActionCmd) => void) | null = null
   private netMatch: MatchSnapshot | null = null
@@ -211,9 +215,9 @@ export class Game {
     this.camera = new PerspectiveCamera(FLIGHT.fov, 1, 0.06, view.cameraFar)
     this.camera.position.set(BROOM_AXIS.camera.x, BROOM_AXIS.camera.y, BROOM_AXIS.camera.z)
     this.camera.rotation.set(BROOM_AXIS.cameraPitch, 0, 0)
-    this.scene.fog = new Fog(0xf2c6a4, view.fogNear, view.fogFar)
-    this.scene.add(new HemisphereLight(0xc9d6ff, 0x7a5436, 0.78))
-    this.sun = new DirectionalLight(0xffe2b6, 2.7)
+    this.scene.fog = new Fog(0xe99d85, view.fogNear, view.fogFar)
+    this.scene.add(new HemisphereLight(0xd7d8ff, 0x9e7977, 0.86))
+    this.sun = new DirectionalLight(0xffbd7e, 3.9)
     this.sun.castShadow = quality.shadows
     this.sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
     this.sun.shadow.camera.near = 12
@@ -228,7 +232,7 @@ export class Game {
     this.scene.add(this.sun)
     this.scene.add(this.sunTarget)
     this.sun.target = this.sunTarget
-    const rim = new DirectionalLight(0x7380d4, 0.62)
+    const rim = new DirectionalLight(0x929dec, 0.54)
     rim.position.copy(SUN_DIR).multiplyScalar(-90)
     this.scene.add(rim)
 
@@ -254,22 +258,26 @@ export class Game {
     if (trees) this.world.add(trees)
     this.world.add(createPitch())
     this.world.add(createStadium(quality))
+    if (!this.reduced) this.world.add(createSparks(quality.embers * 24))
     this.scene.add(this.world)
     onWorldScale((next, prev) => this.retuneWorld(next, prev))
 
-    this.rig.add(createBroom(quality))
+    const broom = createBroom(quality)
+    this.rig.add(broom, this.riders[0])
     this.rig.add(this.camera)
     this.scene.add(this.rig)
-    const mateBroom = createBroom(quality)
+    const mateBroom = broom.clone()
     mateBroom.name = 'teammate'
     this.mateRig.name = 'teammate-rig'
-    this.mateRig.add(mateBroom)
+    this.mateRig.add(mateBroom, this.riders[1])
     this.scene.add(this.mateRig)
     for (let i = 0; i < SEAT_COUNT - 1; i++) {
       const remote = new Object3D()
       remote.name = 'room-rider'
       remote.visible = false
-      remote.add(createBroom(quality))
+      const rider = new Rider()
+      remote.add(broom.clone(), rider)
+      this.remoteRiders.push(rider)
       this.scene.add(remote)
       this.remoteRigs.push(remote)
     }
@@ -382,7 +390,8 @@ export class Game {
         this.onlinePose = predictor.state
         continue
       }
-      const sample: RemoteSample = {
+      const sample = {
+        seat: rider.seat,
         t: now,
         x: rider.x,
         y: rider.y,
@@ -670,6 +679,7 @@ export class Game {
       const rig = this.remoteRigs[slot]
       slot += 1
       if (!rig || !pose) continue
+      this.remoteRiders[slot - 1].setSide(samples[samples.length - 1].seat >= 2)
       rig.visible = true
       this.poseObject(rig, pose)
       used.add(rig)
@@ -863,6 +873,8 @@ export class Game {
   private placeCamera(index: number): void {
     const state = this.onlinePose ?? this.flyers[index]
     const rig = this.onlinePose ? this.rig : this.rigFor(index)
+    this.riders[0].visible = rig !== this.rig
+    this.riders[1].visible = rig !== this.mateRig
     rig.attach(this.camera)
     const amp = FLIGHT.sway * (0.65 + Math.min(1, Math.abs(state.speed) / 40))
     const bob = this.reduced ? 0 : Math.sin(this.elapsed * 1.7) * amp
@@ -953,6 +965,7 @@ export class Game {
   }
 
   private poseBat(): void {
+    this.bat.visible = this.swing.time >= 0
     const pose = batPose(this.swing.time)
     const rig = this.onlinePose ? this.rig : this.rigFor(this.seats.seat)
     rig.add(this.bat)

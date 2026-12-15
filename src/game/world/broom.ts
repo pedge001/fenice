@@ -1,9 +1,9 @@
 import {
   BufferGeometry,
   CapsuleGeometry,
-  ConeGeometry,
+  CatmullRomCurve3,
+  TubeGeometry,
   CylinderGeometry,
-  Euler,
   Group,
   Matrix4,
   Mesh,
@@ -13,31 +13,57 @@ import {
   TorusGeometry,
   Vector3,
 } from 'three'
-import { BROOM_AXIS, SHAFT_ROTATION_X } from '../broom-axis'
+import { BROOM_AXIS } from '../broom-axis'
 import type { Quality } from '../quality'
-import { unite } from './geom'
-import { makeLeather, makeWoodMaps } from './textures'
+import { placed, unite } from './geom'
+import { makeGrain, makeLeather, makeWoodMaps } from './textures'
 
-function glove(side: number): BufferGeometry {
-  const parts: BufferGeometry[] = []
-  const q = new Quaternion()
-  const add = (g: BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
-    q.setFromEuler(new Euler(rx, ry, rz))
-    g.applyMatrix4(new Matrix4().compose(new Vector3(x, y, z), q, new Vector3(1, 1, 1)))
-    parts.push(g)
-  }
-  add(new CapsuleGeometry(0.026, 0.055, 2, 6), 0, 0.028, 0.01, 0, 0, Math.PI / 2)
-  add(new SphereGeometry(0.03, 8, 6), 0, 0.04, -0.012)
+/** Model the wrist and curled fingers in the same space as the handle. */
+function gauntlet(side: number, hide: MeshStandardMaterial, brass: MeshStandardMaterial): Group {
+  const hand = new Group()
+  const leather: BufferGeometry[] = []
+  const trim: BufferGeometry[] = []
+  const palm = new SphereGeometry(1, 24, 16)
+  leather.push(placed(palm, side * 0.032, 0.016, 0, 0, 0.061, 0.061, 0.084))
   for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * 0.015
-    add(new CapsuleGeometry(0.009, 0.032, 1, 5), x, 0.034, -0.04, 1.15, 0, side * 0.04)
-    add(new CapsuleGeometry(0.008, 0.02, 1, 4), x, 0.006, -0.062, 2.15, 0, side * 0.05)
+    const z = (i - 1.5) * 0.035
+    const y = 0.047 - 0.005 * Math.abs(i - 1)
+    const size = 0.022 - i * 0.001
+    leather.push(new CapsuleGeometry(size, 0.067, 5, 12).rotateZ(1.52).translate(side * 0.005, y, z))
+    leather.push(new CapsuleGeometry(size, 0.052, 5, 12).rotateZ(-side * 0.17).translate(-side * 0.039, 0.012, z))
+    leather.push(
+      new CapsuleGeometry(size * 0.91, 0.026, 4, 12).rotateZ(1.24 * side).translate(-side * 0.026, -0.025, z),
+    )
   }
-  add(new CapsuleGeometry(0.011, 0.028, 1, 5), side * 0.038, 0.012, 0.02, 0.35, 0, -side * 1.05)
-  add(new CylinderGeometry(0.028, 0.032, 0.04, 8), 0, 0.012, 0.05, Math.PI / 2, 0, 0)
-  const merged = unite(parts)
-  if (!merged) throw new Error('glove')
-  return merged
+  leather.push(
+    new CapsuleGeometry(0.029, 0.081, 6, 16)
+      .rotateX(1.31)
+      .rotateY(-side * 0.95)
+      .translate(side * 0.009, 0.004, 0.067),
+  )
+  // Rolled cuff, piping and a row of rivets on the bracer.
+  const axis = new Vector3(side * 0.54, -0.31, 0.79).normalize()
+  const rot = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), axis)
+  const origin = new Vector3(side * 0.049, 0.01, 0.025)
+  const sleeve = (g: BufferGeometry, d: number) =>
+    g.applyQuaternion(rot).translate(origin.x + axis.x * d, origin.y + axis.y * d, origin.z + axis.z * d)
+  leather.push(sleeve(new CylinderGeometry(0.103, 0.055, 0.45, 28), 0.225))
+  for (const d of [0.081, 0.19]) {
+    const r = 0.066 + d * 0.105
+    leather.push(sleeve(new CylinderGeometry(r + 0.003, r, 0.048, 32), d))
+    for (const edge of [-0.021, 0.021]) {
+      trim.push(sleeve(new TorusGeometry(r + 0.002, 0.002, 6, 32).rotateX(Math.PI / 2), d + edge))
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5
+      trim.push(
+        sleeve(new SphereGeometry(0.004, 8, 6).translate(Math.cos(a) * (r + 0.002), 0, Math.sin(a) * (r + 0.002)), d),
+      )
+    }
+  }
+  hand.add(new Mesh(unite(leather)!, hide), new Mesh(unite(trim)!, brass))
+  palm.dispose()
+  return hand
 }
 
 /** First-person broom. Thin tip and grips sit on −Z (ahead). Bristles sit on +Z (behind the camera). */
@@ -48,7 +74,7 @@ export function createBroom(quality: Quality): Group {
   const wood = new MeshStandardMaterial({
     map: woodMaps.map,
     normalMap: woodMaps.normal,
-    roughness: 0.62,
+    roughness: 0.34,
     metalness: 0.02,
     color: '#c48a55',
   })
@@ -70,45 +96,53 @@ export function createBroom(quality: Quality): Group {
     metalness: 0.0,
   })
   const gloveMat = new MeshStandardMaterial({
-    color: '#6a3018',
-    roughness: 0.55,
+    color: '#51312b',
+    bumpMap: makeGrain(),
+    bumpScale: 0.002,
+    roughness: 0.46,
     metalness: 0.06,
     emissive: '#3a1408',
     emissiveIntensity: 0.18,
   })
 
-  const tip = BROOM_AXIS.tip
+  const shaftY = BROOM_AXIS.tip.y
   const bristle = BROOM_AXIS.bristle
-  const grip = BROOM_AXIS.grip
-  const shaftY = tip.y
-  const thickZ = bristle.z - 0.16
-  const shaftLen = thickZ - tip.z
-  const shaft = new Mesh(new CylinderGeometry(0.02, 0.046, shaftLen, 14), wood)
-  shaft.rotation.x = SHAFT_ROTATION_X
-  shaft.position.set(0, shaftY, (tip.z + thickZ) / 2)
-  shaft.castShadow = true
-  group.add(shaft)
+  const front = new Vector3(0.045, shaftY - 0.04, -0.91)
+  const hold = new Vector3(-0.123, shaftY, -0.51)
+  const back = new Vector3(0, shaftY, bristle.z)
+  const path = new CatmullRomCurve3([front, hold, new Vector3(-0.15, shaftY, -0.18), back])
+  const shaft = new TubeGeometry(path, 48, 0.035, 20)
+  // Run the wood grain along the curved shaft.
+  const uv = shaft.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i))
+  group.add(new Mesh(shaft, wood))
 
-  const nose = new Mesh(new ConeGeometry(0.026, 0.18, 10), gold)
-  nose.rotation.x = SHAFT_ROTATION_X
-  nose.position.set(tip.x, tip.y, tip.z + 0.08)
-  nose.castShadow = true
-  group.add(nose)
-
-  for (const z of [grip.z + 0.22, grip.z, grip.z - 0.28, thickZ - 0.06]) {
-    const band = new Mesh(new TorusGeometry(z > 0.2 ? 0.055 : 0.04, 0.008, 8, 16), gold)
-    band.position.set(0, shaftY, z)
-    group.add(band)
+  const pommel = new Group()
+  pommel.position.copy(front)
+  pommel.scale.setScalar(1.22)
+  pommel.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), path.getTangent(0).negate())
+  const mounts: BufferGeometry[] = []
+  const inset = new Mesh(new CylinderGeometry(0.052, 0.047, 0.158, 40), leather)
+  pommel.add(inset)
+  mounts.push(new SphereGeometry(0.054, 32, 16).scale(1, 0.72, 1).translate(0, 0.075, 0))
+  for (const y of [-0.084, -0.067, 0.051, 0.071]) {
+    mounts.push(new TorusGeometry(y < 0 ? 0.048 : 0.053, 0.006, 10, 40).rotateX(Math.PI / 2).translate(0, y, 0))
   }
-
-  for (const z of [grip.z, grip.z - 0.3]) {
-    const wrap = new Mesh(new CylinderGeometry(0.034, 0.034, 0.16, 12), leather)
-    wrap.rotation.x = SHAFT_ROTATION_X
-    wrap.position.set(0, shaftY, z)
-    wrap.castShadow = true
-    group.add(wrap)
+  for (let i = 0; i < 12; i++) {
+    const angle = (i * Math.PI) / 6
+    for (const sign of [-1, 1]) {
+      const leaf = new TorusGeometry(0.047, 0.0028, 6, 16, Math.PI)
+      leaf
+        .scale(1, 0.28, 1)
+        .rotateZ((sign * Math.PI) / 2)
+        .translate(0, -0.007, 0.052)
+        .rotateY(angle)
+      mounts.push(leaf)
+    }
+    mounts.push(new SphereGeometry(0.005, 8, 6).translate(0, -0.007, 0.054).rotateY(angle))
   }
-
+  pommel.add(new Mesh(unite(mounts)!, gold))
+  group.add(pommel)
   const bristles: BufferGeometry[] = []
   for (let i = 0; i < quality.bristles; i++) {
     const a = (i / quality.bristles) * Math.PI * 2
@@ -132,25 +166,15 @@ export function createBroom(quality: Quality): Group {
   tie.position.set(0, shaftY, bristle.z - 0.08)
   group.add(tie)
 
-  const right = new Mesh(glove(1), gloveMat)
-  right.position.set(0.02, shaftY + 0.045, grip.z)
-  right.rotation.set(0.25, 0.08, -0.35)
-  right.scale.setScalar(1.7)
-  right.castShadow = true
-  group.add(right)
-
-  const left = new Mesh(glove(-1), gloveMat)
-  left.position.set(-0.015, shaftY + 0.04, grip.z - 0.3)
-  left.rotation.set(0.3, -0.06, 0.28)
-  left.scale.setScalar(1.45)
-  left.castShadow = true
-  group.add(left)
-
-  for (const hand of [right, left]) {
-    const cuff = new Mesh(new TorusGeometry(0.04, 0.007, 6, 12), gold)
-    cuff.rotation.x = Math.PI / 2
-    cuff.position.set(0, 0.01, 0.055)
-    hand.add(cuff)
-  }
+  const left = gauntlet(-1, gloveMat, gold)
+  left.position.copy(hold)
+  left.rotation.y = -0.22
+  const right = gauntlet(1, gloveMat, gold)
+  right.position.set(0.17, -0.116, -0.465)
+  right.rotation.set(0.18, 0.34, -0.7)
+  group.add(left, right)
+  group.traverse((obj) => {
+    if (obj instanceof Mesh) obj.castShadow = true
+  })
   return group
 }

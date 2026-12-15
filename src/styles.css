@@ -34,7 +34,7 @@ html, body {
   inset: 0;
   pointer-events: none;
   z-index: 1;
-  background: radial-gradient(ellipse at center, transparent 48%, rgba(10, 6, 20, 0.55) 100%);
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(10, 6, 20, 0.34) 100%);
 }
 
 #hud, #controls, #reset-veil, #loading { position: fixed; z-index: 3; }
@@ -785,6 +785,9 @@ body.touch-ui #quaffle {
 }
 
 #room-chip {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(14px + env(safe-area-inset-left));
   pointer-events: auto;
   display: none;
 }
@@ -798,4 +801,47 @@ body.touch-ui #quaffle {
 
 @media (prefers-reduced-motion: reduce) {
   #loading { transition: none; }
+}
+
+/* Keep the pitch visible alongside the pre-match room menu. */
+.room-open:not([data-room]) :is(#controls, #hud, #quaffle) { visibility: hidden; }
+.room-open:not([data-room]) #wordmark {
+  visibility: visible;
+  font-size: clamp(23px, 4.4vw, 60px);
+  text-shadow: 0 2px 12px #211021;
+}
+#room:not(.is-collapsed) {
+  background: linear-gradient(90deg, transparent 38%, #100c1b66);
+}
+.room-card {
+  border-radius: 5px;
+  padding: clamp(18px, 3vw, 32px);
+  background: linear-gradient(145deg, #291a24f5, #100f1df7);
+  box-shadow: inset 0 0 0 5px #170f18, inset 0 0 0 6px #dca75e4d, 0 20px 64px #14091677;
+}
+.room-kicker::before, .room-kicker::after { content: ' ◆ '; }
+#room-create, #room-start {
+  background: linear-gradient(#ffda91, #d59649);
+  color: #311922;
+  border-radius: 4px;
+  letter-spacing: .18em;
+}
+#room-code-input, #room-join { border-radius: 4px; }
+#room button:enabled:hover { filter: brightness(1.18); }
+#hud { text-shadow: 0 1px 4px #100712, 0 1px 10px #100712; }
+#role { color: #ffd19c; }
+#room-chip { min-height: 36px; font-size: 11px; }
+@media (min-width: 900px) {
+  #room:not(.is-collapsed) { justify-items: end; padding-right: 5vw; }
+  .room-open:not([data-room]) #wordmark {
+    position: absolute;
+    left: 6vw;
+    bottom: 8vh;
+    border-bottom: 1px solid #f5c57099;
+  }
+  .room-card { width: min(38vw, 420px); }
+}
+@media (max-height: 550px) {
+  .room-open:not([data-room]) #wordmark { visibility: hidden; }
+  .room-card { padding: 14px 20px; }
 }
