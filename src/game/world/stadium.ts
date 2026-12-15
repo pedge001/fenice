@@ -18,6 +18,7 @@ import {
   PointsMaterial,
   ShaderMaterial,
   Texture,
+  SphereGeometry,
   TorusGeometry,
   UniformsLib,
   UniformsUtils,
@@ -211,57 +212,49 @@ function sectionKind(angle: number, salt: number): BannerKind {
   return kind
 }
 
-function addTower(stone: BufferGeometry[], gold: BufferGeometry[], ember: BufferGeometry[], x: number, z: number): void {
-  const rot = Math.atan2(-x, -z)
-  const cs = Math.cos(rot)
-  const sn = Math.sin(rot)
-  const local = (lx: number, ly: number, lz: number): [number, number, number] => [
-    x + lx * cs - lz * sn,
-    ly,
-    z + lx * sn + lz * cs,
-  ]
-  const S = 1.25
-  const levels = [0, 4.2, 8.4, 12.6, 16.8, 21]
-  for (const [cx, cz] of [
-    [-S, -S],
-    [S, -S],
-    [S, S],
-    [-S, S],
-  ] as const) {
-    const p = local(cx, 0, cz)
-    stone.push(placed(GEO.box, p[0], 11, p[2], rot, 0.48, 22, 0.48))
+/** Octagonal masonry belfry with a ribbed copper cupola. */
+function addTower(
+  stone: BufferGeometry[],
+  gold: BufferGeometry[],
+  ember: BufferGeometry[],
+  copper: BufferGeometry[],
+  x: number,
+  z: number,
+  height: number,
+) {
+  const base = height - 9
+  const drum = (parts: BufferGeometry[], y: number, r: number, h: number) => {
+    parts.push(new CylinderGeometry(r, r, h, 8).translate(x, y, z))
   }
-  for (const y of levels) {
-    const p = local(0, y, 0)
-    stone.push(placed(GEO.box, p[0], p[1], p[2], rot, 3.15, 0.16, 3.15))
-    gold.push(placed(GEO.box, p[0], p[1] + 0.12, p[2], rot, 3.35, 0.05, 3.35))
+  drum(stone, base / 2, 2.65, base)
+  for (const y of [0.9, base * 0.5, base - 1, base, base + 4.1]) {
+    drum(stone, y, 3.07, 0.44)
+    drum(gold, y + 0.24, 3.13, 0.09)
   }
-  for (let i = 0; i < levels.length - 1; i++) {
-    const y0 = levels[i]!
-    const y1 = levels[i + 1]!
-    const faces: [number, number, number, number][] = [
-      [-S, S, S, S],
-      [-S, -S, S, -S],
-      [S, -S, S, S],
-      [-S, -S, -S, S],
-    ]
-    for (const [x0, z0, x1, z1] of faces) {
-      const a = local(x0, y0, z0)
-      const b = local(x1, y1, z1)
-      const c = local(x1, y0, z1)
-      const d = local(x0, y1, z0)
-      stone.push(span(GEO.box, a[0], a[1], a[2], b[0], b[1], b[2], 0.22))
-      stone.push(span(GEO.box, c[0], c[1], c[2], d[0], d[1], d[2], 0.22))
+  const arc = new TorusGeometry(1, 0.124, 5, 12, Math.PI)
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4
+    const cx = x + Math.sin(a) * 2.59,
+      cz = z + Math.cos(a) * 2.59
+    stone.push(placed(GEO.cyl, cx, (base + 4) / 2, cz, 0, 0.52, base + 4, 0.52))
+    const b = a + Math.PI / 8
+    const at = (r: number) => [x + r * Math.sin(b), z + r * Math.cos(b)]
+    const [ax, az] = at(2.39)
+    stone.push(placed(arc, ax, base + 3, az, b, 1, 1, 2))
+    const [wx, wz] = at(2.47)
+    for (const y of [base * 0.34, base * 0.69]) {
+      copper.push(placed(GEO.box, wx, y, wz, b, 0.84, 2, 0.12))
+      ember.push(placed(GEO.box, wx + Math.sin(b) * 0.075, y, wz + Math.cos(b) * 0.075, b, 0.26, 1.59, 0.06))
     }
+    gold.push(span(GEO.cyl, cx, base + 4.5, cz, x + Math.sin(a) * 1.85, base + 6.5, z + Math.cos(a) * 1.85, 0.128))
   }
-  const tip = local(0, 31, 0)
-  stone.push(placed(GEO.cone, tip[0], 26.2, tip[2], 0, 2.2, 9.4, 2.2))
-  gold.push(placed(GEO.cone, tip[0], 31.3, tip[2], 0, 0.42, 1.4, 0.42))
-  ember.push(placed(GEO.cone, tip[0], 32.2, tip[2], 0, 0.2, 0.75, 0.2))
-  for (const wy of [6.5, 12.5, 18]) {
-    const w = local(0, wy, S + 0.08)
-    ember.push(placed(GEO.box, w[0], w[1], w[2], rot, 0.26, 0.72, 0.08))
-  }
+  arc.dispose()
+  drum(ember, base + 2, 0.48, 2.65)
+  copper.push(new SphereGeometry(2.81, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, base + 4.35, z))
+  drum(gold, height - 2, 0.84, 0.38)
+  copper.push(placed(GEO.cone, x, height - 0.6, z, 0, 1.64, 2.6, 1.64))
+  gold.push(placed(GEO.cyl, x, height + 0.94, z, 0, 0.115, 2, 0.115))
+  ember.push(placed(GEO.cone, x, height + 1.98, z, 0, 0.33, 0.68, 0.33))
 }
 
 function addArch(stone: BufferGeometry[], gold: BufferGeometry[], ember: BufferGeometry[], z: number): void {
@@ -269,18 +262,33 @@ function addArch(stone: BufferGeometry[], gold: BufferGeometry[], ember: BufferG
   const base = 10.5
   stone.push(placed(new TorusGeometry(R, 1.15, 10, 28, Math.PI), 0, base, z))
   gold.push(placed(new TorusGeometry(R - 0.2, 0.1, 8, 24, Math.PI), 0, base, z))
-  for (const radius of [R-1.08, R+1.1]) {
-    gold.push(placed(new TorusGeometry(radius,.16,8,64,Math.PI),0,base,z))
+  for (const radius of [R - 1.08, R + 1.1]) {
+    gold.push(placed(new TorusGeometry(radius, 0.16, 8, 64, Math.PI), 0, base, z))
   }
   for (let i = 0; i <= 40; i++) {
-    const a = i*Math.PI/40
-    const block = GEO.box.clone().scale(2.54,.92,2.4).rotateZ(a)
-    stone.push(block.translate(Math.cos(a)*R,base+Math.sin(a)*R,z))
+    const a = (i * Math.PI) / 40
+    const block = GEO.box.clone().scale(2.54, 0.92, 2.4).rotateZ(a)
+    stone.push(block.translate(Math.cos(a) * R, base + Math.sin(a) * R, z))
+  }
+  // Raised sunburst centered on the keystone, visible from both approaches.
+  for (const face of [-1, 1]) {
+    const y = base + R
+    const front = z + face * 1.34
+    gold.push(placed(new TorusGeometry(1.38, 0.15, 8, 32), 0, y, front))
+    gold.push(new SphereGeometry(0.92, 16, 12).scale(1, 1, 0.41).translate(0, y, front))
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8
+      const ray = GEO.cone
+        .clone()
+        .scale(0.33, i % 2 === 0 ? 1.05 : 0.64, 0.32)
+        .rotateZ(a)
+      gold.push(ray.translate(-Math.sin(a) * 1.85, y + Math.cos(a) * 1.85, front))
+    }
   }
   for (const side of [-1, 1]) {
-    for (const y of [.5,1.2,8.8,9.5,10.4]) {
-      stone.push(placed(GEO.box,side*R,y,z,0,3,.56,3.3))
-      gold.push(placed(GEO.box,side*R,y+.3,z,0,3.1,.11,3.4))
+    for (const y of [0.5, 1.2, 8.8, 9.5, 10.4]) {
+      stone.push(placed(GEO.box, side * R, y, z, 0, 3, 0.56, 3.3))
+      gold.push(placed(GEO.box, side * R, y + 0.3, z, 0, 3.1, 0.11, 3.4))
     }
     stone.push(placed(GEO.box, side * R, base / 2, z, 0, 2.15, base, 2.5))
     gold.push(placed(GEO.box, side * R, base + 0.15, z, 0, 2.45, 0.2, 2.8))
@@ -289,7 +297,18 @@ function addArch(stone: BufferGeometry[], gold: BufferGeometry[], ember: BufferG
   ember.push(placed(GEO.cone, 0, base + R + 0.35, z, 0, 0.38, 1.2, 0.38))
 }
 
-function hangBanner(parent: Group, x: number, y: number, z: number, ox: number, oz: number, kind: BannerKind, phase: number, w: number, h: number): void {
+function hangBanner(
+  parent: Group,
+  x: number,
+  y: number,
+  z: number,
+  ox: number,
+  oz: number,
+  kind: BannerKind,
+  phase: number,
+  w: number,
+  h: number,
+): void {
   const geo = new PlaneGeometry(w, h, 8, 6)
   const map = banners[kind]
   if (!map) return
@@ -347,10 +366,10 @@ export function createStadium(quality: Quality): Group {
       quad(bowl, [p0.x, y0, p0.z], [p1.x, y0, p1.z], [p1.x, y1, p1.z], [p0.x, y1, p0.z], -inward.x, 0, -inward.z)
       quad(bowl, [p0.x, y1, p0.z], [p1.x, y1, p1.z], [o1.x, y1, o1.z], [o0.x, y1, o0.z], 0, 1, 0)
       const arc = ((Math.PI * 2) / seg) * ((rx0 + rz0) * 0.5)
-      const n = Math.max(1, Math.round(arc * 1.35 / quality.seatSpacing))
+      const n = Math.max(1, Math.round((arc * 1.35) / quality.seatSpacing))
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n
-        const a = a0 + (a1 - a0) * (t + (hash2(k+s*31,tier)-.5)*.45/n)
+        const a = a0 + (a1 - a0) * (t + ((hash2(k + s * 31, tier) - 0.5) * 0.45) / n)
         const seatR = ellipsePoint((rx0 + rx1) * 0.5, (rz0 + rz1) * 0.5, a)
         const out = ellipseOutward(rx0, rz0, a)
         seats.push({
@@ -413,11 +432,23 @@ export function createStadium(quality: Quality): Group {
   if (railMesh) root.add(railMesh)
 
   gallery(stone, gold, ember, quality.tiers)
+  const copper: BufferGeometry[] = []
   const towerSpots: { x: number; z: number }[] = []
   for (const a of [Math.PI / 4, (3 * Math.PI) / 4, -Math.PI / 4, (-3 * Math.PI) / 4]) {
     const p = ellipsePoint(74, 100, a)
     towerSpots.push(p)
-    addTower(stone, gold, ember, p.x, p.z)
+    addTower(stone, gold, ember, copper, p.x, p.z, 31)
+  }
+  for (const z of [-ARENA.archZ, ARENA.archZ]) {
+    for (const sign of [-1, 1]) {
+      addTower(stone, gold, ember, copper, 17.25 * sign, z, 22.6)
+      // Step down from each gate tower to the colonnade.
+      for (let i = 0; i < 4; i++) {
+        const h = 14.4 - i * 0.85
+        stone.push(placed(GEO.box, sign * (20.5 + i * 1.2), h / 2, z, 0, 1.25, h, 3.8))
+        gold.push(placed(GEO.box, sign * (20.5 + i * 1.2), h, z, 0, 1.25, 0.14, 4))
+      }
+    }
   }
   addArch(stone, gold, ember, -ARENA.archZ)
   addArch(stone, gold, ember, ARENA.archZ)
@@ -430,6 +461,7 @@ export function createStadium(quality: Quality): Group {
     mesh.receiveShadow = true
     root.add(mesh)
   }
+  addMerged(copper, new MeshStandardMaterial({ color: '#355054', metalness: 0.56, roughness: 0.49 }), true)
   addMerged(stone, stoneMat, true)
   addMerged(gold, goldMat, true)
   // Share a single batch of soft halos across the braziers.
@@ -469,13 +501,27 @@ export function createStadium(quality: Quality): Group {
   towerSpots.forEach((p, i) => {
     const geo = new PlaneGeometry(0.7, 1.5, 4, 4)
     const mesh = new Mesh(geo, clothMaterial(pennant, i, 0.7, 1.5))
-    mesh.position.set(p.x, 24.5, p.z)
-    mesh.lookAt(0, 24.5, 0)
+    mesh.position.set(p.x, 32.1, p.z)
+    mesh.lookAt(0, 32.1, 0)
     root.add(mesh)
   })
 
-  hangBanner(root, -15.2, 8.2, -ARENA.archZ + 1.2, 0, -1, 'ember', 0.4, 2.2, 5.6)
-  hangBanner(root, 15.2, 8.2, -ARENA.archZ + 1.2, 0, -1, 'indigo', 1.1, 2.2, 5.6)
+  for (const side of [-1, 1]) {
+    for (const sign of [-1, 1]) {
+      hangBanner(
+        root,
+        sign * 17.25,
+        10.4,
+        side * (ARENA.archZ - 3.2),
+        0,
+        side,
+        sign === side ? 'ember' : 'indigo',
+        sign,
+        2.85,
+        8.3,
+      )
+    }
+  }
   if (quality.beams) addBeams(root, towerSpots)
   return root
 }

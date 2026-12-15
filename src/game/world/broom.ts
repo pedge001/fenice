@@ -1,8 +1,6 @@
 import {
   BufferGeometry,
   CapsuleGeometry,
-  CatmullRomCurve3,
-  TubeGeometry,
   CylinderGeometry,
   Group,
   Matrix4,
@@ -13,10 +11,12 @@ import {
   TorusGeometry,
   Vector3,
 } from 'three'
-import { BROOM_AXIS } from '../broom-axis'
+import { BROOM_AXIS, SHAFT_ROTATION_X } from '../broom-axis'
 import type { Quality } from '../quality'
 import { placed, unite } from './geom'
 import { makeHide, makeBracer, makeLeather, makeWoodMaps } from './textures'
+
+export const FIRST_PERSON_OFFSET = -0.135
 
 /** Model the wrist and curled fingers in the same space as the handle. */
 function gauntlet(
@@ -135,20 +135,21 @@ export function createBroom(quality: Quality): Group {
 
   const shaftY = BROOM_AXIS.tip.y
   const bristle = BROOM_AXIS.bristle
-  const front = new Vector3(0.045, shaftY - 0.04, -0.91)
-  const hold = new Vector3(-0.123, shaftY, -0.51)
-  const back = new Vector3(0, shaftY, bristle.z)
-  const path = new CatmullRomCurve3([front, hold, new Vector3(-0.15, shaftY, -0.18), back])
-  const shaft = new TubeGeometry(path, 48, 0.035, 20)
-  // Run the wood grain along the curved shaft.
-  const uv = shaft.getAttribute('uv')
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i))
-  group.add(new Mesh(shaft, wood))
+  // One rigid axis for the wood, ferrules, grip and binding. The cap extends
+  // from the end of the wood to the flight rig's authored tip.
+  const capScale = 1.32
+  const capZ = BROOM_AXIS.tip.z + capScale * (0.075 + 0.054 * 0.72)
+  const shaft = new Mesh(new CylinderGeometry(0.034, 0.037, bristle.z - capZ, 32), wood)
+  shaft.name = 'shaft'
+  shaft.rotation.x = SHAFT_ROTATION_X
+  shaft.position.set(0, shaftY, (capZ + bristle.z) / 2)
+  group.add(shaft)
 
   const pommel = new Group()
-  pommel.position.copy(front)
-  pommel.scale.setScalar(1.32)
-  pommel.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), path.getTangent(0).negate())
+  pommel.name = 'pommel'
+  pommel.position.set(0, shaftY, capZ)
+  pommel.scale.setScalar(capScale)
+  pommel.rotation.x = SHAFT_ROTATION_X
   const mounts: BufferGeometry[] = []
   const inset = new Mesh(new CylinderGeometry(0.052, 0.047, 0.158, 40), leather)
   pommel.add(inset)
@@ -200,16 +201,16 @@ export function createBroom(quality: Quality): Group {
     mesh.castShadow = true
     group.add(mesh)
   }
-  const tie = new Mesh(new TorusGeometry(0.07, 0.014, 6, 14), gold)
+  const tie = new Mesh(new TorusGeometry(0.049, 0.011, 6, 14), gold)
   tie.position.set(0, shaftY, bristle.z - 0.08)
   group.add(tie)
 
   const left = gauntlet(-1, gloveMat, sleeveMat, gold)
-  left.position.copy(hold)
-  left.rotation.y = -0.22
+  left.name = 'grip'
+  left.position.copy(BROOM_AXIS.grip)
   const right = gauntlet(1, gloveMat, sleeveMat, gold)
   right.name = 'free-hand'
-  right.position.set(0.17, -0.116, -0.465)
+  right.position.set(0.17 - FIRST_PERSON_OFFSET, -0.116, -0.465)
   right.rotation.set(0.18, 0.34, -0.7)
   const sleeves = new Group()
   sleeves.name = 'first-person'

@@ -127,12 +127,13 @@ export function createMountains(): Mesh {
       const angle = (i * Math.PI * 2) / count
       const x = Math.cos(angle),
         z = Math.sin(angle)
-      const radius = 220 + 115 * layer
+      // Leave room for the far shore and rooftops before the first foothills.
+      const radius = 345 + 102 * layer
       const detail = fbm2(x * 36, z * 36)
-      const h = radius * (0.003 + 0.02 * layer + 0.075 * fbm2(x * 9 + layer * 18, z * 9) + 0.023 * detail)
+      const h = radius * (0.003 + 0.032 * layer + 0.098 * fbm2(x * 9 + layer * 18, z * 9) + 0.032 * detail)
       const base = positions.length / 3
       for (let row = 0; row <= 5; row++) {
-        const r = radius - (5 - row) * (10 + 10 * detail)
+        const r = radius - (5 - row) * (11 + 7 * detail + 4 * fbm2(x * 15 + row, z * 15))
         positions.push(x * r, ((h + 16) * row) / 5 - 16, z * r)
         const col = tint.clone().multiplyScalar(0.65 + 0.25 * detail + 0.05 * row)
         colors.push(col.r, col.g, col.b)

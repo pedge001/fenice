@@ -51,7 +51,7 @@ import { detectTier, profileFor, shotMode, type Tier } from './quality'
 import { createBat, batPose } from './world/bat'
 import { createBludgerMesh } from './world/bludger-mesh'
 import { Rider } from './world/rider'
-import { createBroom } from './world/broom'
+import { createBroom, FIRST_PERSON_OFFSET } from './world/broom'
 import { createHoops } from './world/hoops'
 import { createQuaffleMesh } from './world/quaffle-mesh'
 import { createPitch, pitchScaleUniform } from './world/pitch'
@@ -61,6 +61,7 @@ import { createSparks } from './world/sparks'
 import { createStadium } from './world/stadium'
 import { createLake, createMountains, createTerrain } from './world/terrain'
 import { createTrees } from './world/trees'
+import { createTown } from './world/town'
 import { SUN_DIR, simCamera, simTime } from './world/uniforms'
 import { Trails } from './fx/trails'
 import { clamp, damp } from './math'
@@ -161,6 +162,7 @@ export class Game {
   private onlineAcc = 0
   private onlineBoost = false
   private selfId = ''
+  private readonly mounts: Object3D[]
   private readonly sleeves: Object3D[]
   private readonly gloves: Object3D[]
   private readonly riders = [new Rider(), new Rider()]
@@ -256,6 +258,7 @@ export class Game {
     this.world.add(createTerrain(quality))
     this.world.add(createLake())
     this.world.add(createMountains())
+    this.world.add(createTown(quality))
     const trees = createTrees(quality)
     if (trees) this.world.add(trees)
     this.world.add(createPitch())
@@ -270,8 +273,9 @@ export class Game {
     this.scene.add(this.rig)
     const mateBroom = broom.clone()
     mateBroom.name = 'teammate'
-    this.sleeves = [broom, mateBroom].map((model) => model.getObjectByName('first-person')!)
-    this.gloves = [broom, mateBroom].map((model) => model.getObjectByName('free-hand')!)
+    this.mounts = [broom, mateBroom]
+    this.sleeves = this.mounts.map((model) => model.getObjectByName('first-person')!)
+    this.gloves = this.mounts.map((model) => model.getObjectByName('free-hand')!)
     this.mateRig.name = 'teammate-rig'
     this.mateRig.add(mateBroom, this.riders[1])
     this.scene.add(this.mateRig)
@@ -1101,6 +1105,9 @@ export class Game {
       const pilot = this.onlinePose ?? this.flyers[i]
       if (rider.visible && !this.reduced && !this.onlinePose)
         rider.animate(this.elapsed + i, dt, pilot.speed, pilot.roll)
+      // Offset the entire first-person model together, keeping the center sightline clear.
+      const offset = rider.visible ? 0 : FIRST_PERSON_OFFSET
+      this.mounts[i].position.x = offset
       this.sleeves[i].visible = !rider.visible
       if (rider.visible) continue
       const hand = this.gloves[i]
@@ -1110,7 +1117,7 @@ export class Game {
       const lift = carrying ? 1 : 0
       const sway = this.reduced ? 0 : Math.sin(this.elapsed * 2.5 + i) * 0.009
       const lean = this.reduced ? 0 : pilot.roll
-      hand.position.x = damp(hand.position.x, 0.17 + 0.056 * lift - 0.048 * lean, 12, dt)
+      hand.position.x = damp(hand.position.x, 0.17 - offset + 0.056 * lift - 0.048 * lean, 12, dt)
       hand.position.y = damp(hand.position.y, -0.116 - 0.085 * lift + sway - (boosting ? 0.038 : 0), 13, dt)
       hand.rotation.z = damp(hand.rotation.z, -0.7 + 0.56 * lift + 0.35 * lean + 3 * sway, 10, dt)
       hand.rotation.x = damp(hand.rotation.x, 0.18 - 0.34 * lift + 4 * sway, 10, dt)
