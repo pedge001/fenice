@@ -1,4 +1,4 @@
-import { botCommand } from './ai.ts'
+import { AI_LEVEL, botCommand, type AiLevel } from './ai.ts'
 import { ARENA } from './arena.ts'
 import {
   DEFENSE,
@@ -125,16 +125,20 @@ export class MatchSim {
   private readonly impacts = [0, 0, 0, 0]
   private readonly contact = [0, 0, 0, 0]
   private aiWait = 0
+  private readonly aiCool = [0, 0, 0, 0]
   private passTo = -1
   /** Seat that released the live shot, or −1. */
   shotFrom = -1
   /** Where that shot left the hand. */
   shotOrigin: Vec = { x: 0, y: 0, z: 0 }
   private readonly guard: Guard[] = [blankGuard(), blankGuard(), blankGuard(), blankGuard()]
+  /** Practice level for every empty seat. The room sets this before the countdown. */
+  readonly level: AiLevel
 
-  constructor(states: FlightState[], bots: boolean[]) {
+  constructor(states: FlightState[], bots: boolean[], level: AiLevel = 'normal') {
     this.states = states
     this.bots = bots.slice()
+    this.level = level
     this.respawn(true)
     this.quaffle.x = QUAFFLE.restart.x
     this.quaffle.y = QUAFFLE.restart.y
@@ -276,21 +280,38 @@ export class MatchSim {
   private think(dt: number): void {
     this.aiWait += dt
     if (this.aiWait < AI_STEP) return
+    const step = this.aiWait
     this.aiWait = 0
+    const react = AI_LEVEL[this.level].react
     for (let seat = 0; seat < this.states.length; seat++) {
       if (!this.bots[seat]) continue
       const slot = this.held[seat]
+      if (slot.shootLeft > 0) {
+        slot.shootLeft = Math.max(0, slot.shootLeft - step)
+        slot.shoot = slot.shootLeft > 0
+        slot.cmd.yaw = 0
+        slot.cmd.pitch = 0
+        slot.cmd.lookYaw = 0
+        slot.cmd.lookPitch = 0
+        slot.cmd.boost = false
+        slot.cmd.strafe = 0
+        continue
+      }
+      this.aiCool[seat] -= step
+      if (this.aiCool[seat] > 0) continue
+      const quaffle = this.quaffle
       const act = botCommand({
         seat,
         team: planBySeat(seat).team,
         role: planBySeat(seat).role,
+        level: this.level,
         self: this.states[seat],
         riders: this.states,
-        carrier: this.quaffle.carried ? this.carrier : -1,
-        quaffle: this.quaffle,
+        carrier: quaffle.carried ? this.carrier : -1,
+        quaffle,
         bludgers: this.bludgers,
         snitch: this.snitch.live ? this.snitch : null,
-        shootLeft: slot.shootLeft,
+        shootLeft: 0,
       })
       slot.cmd = act.cmd
       slot.pass = act.pass
@@ -301,6 +322,7 @@ export class MatchSim {
       slot.shootLeft = act.shootLeft
       slot.hold = null
       slot.aim = null
+      this.aiCool[seat] = react
     }
   }
 

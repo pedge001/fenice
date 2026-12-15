@@ -985,6 +985,19 @@ body.touch-ui #quaffle {
 
 #room-pick { margin-top: 12px; }
 
+#room-level { margin-top: 14px; }
+
+#room-level .room-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  color: var(--gold-2);
+  opacity: 0.8;
+}
+
+.pick-row button:disabled { opacity: 0.55; }
+
 .pick-row {
   display: flex;
   gap: 8px;

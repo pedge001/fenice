@@ -1,4 +1,5 @@
 import { boostPadSnapshots, createBoostPads, stepBoostPads, type BoostPad } from '../game/boost-pads.ts'
+import { AI_DEFAULT, isAiLevel } from '../game/ai.ts'
 import { MatchSim } from '../game/match.ts'
 import { planBySeat, planFor, type SeatJob, type TeamId } from '../game/match-plan.ts'
 import { clamp } from '../game/math.ts'
@@ -9,6 +10,7 @@ import {
   SEAT_COUNT,
   TICK_DT,
   type BoostPadSnapshot,
+  type AiLevel,
   type InputMessage,
   type MatchSnapshot,
   type RiderSnapshot,
@@ -28,6 +30,7 @@ export interface RoomJoin {
   code: string
   seat: number
   seats: SeatInfo[]
+  level: AiLevel
 }
 
 export type JoinResult = { ok: true; room: RoomJoin } | { ok: false; reason: 'unknown' | 'full' | 'busy' }
@@ -66,6 +69,7 @@ interface Room {
   tick: number
   match: MatchSim | null
   pads: BoostPad[]
+  level: AiLevel
 }
 
 function restCmd(): FlightCmd {
@@ -173,7 +177,7 @@ export class RoomHub {
     const id = playerId ?? this.mint()
     const code = this.mintCode()
     const rider = this.makeRider(id, 0)
-    this.rooms.set(code, { code, riders: [rider], tick: 0, match: null, pads: createBoostPads() })
+    this.rooms.set(code, { code, riders: [rider], tick: 0, match: null, pads: createBoostPads(), level: AI_DEFAULT })
     this.byPlayer.set(id, code)
     return { ok: true, room: this.view(id, code) }
   }
@@ -213,6 +217,32 @@ export class RoomHub {
     rider.seat = plan.seat
     Object.assign(rider.state, spawnForSeat(plan.seat))
     return { ok: true, code, seats: this.seatList(room) }
+  }
+
+  /**
+   * Set the level for every empty seat. Locked while a match is in progress.
+   * The server flies the seats. A client cannot apply the level itself.
+   */
+  setLevel(playerId: string, level: AiLevel): MatchResult {
+    if (!isAiLevel(level)) return { ok: false, reason: 'unknown' }
+    const located = this.roomOf(playerId)
+    if (!located) return { ok: false, reason: 'unknown' }
+    const { code, room } = located
+    if (room.match && room.match.phase !== 'over') return { ok: false, reason: 'closed' }
+    room.level = level
+    return { ok: true, code, seats: this.seatList(room) }
+  }
+
+  /** The level empty seats will use, or null when the code is not a live room. */
+  aiLevel(code: string): AiLevel | null {
+    const normalized = normalizeCode(code) ?? (this.rooms.has(code) ? code : null)
+    if (!normalized) return null
+    return this.rooms.get(normalized)?.level ?? null
+  }
+
+  /** The level the running match was given, or null before the countdown. */
+  matchLevel(playerId: string): AiLevel | null {
+    return this.roomOf(playerId)?.room.match?.level ?? null
   }
 
   /** Fill every empty seat with one AI and start the countdown. The server owns the match. */
@@ -373,6 +403,7 @@ export class RoomHub {
       code,
       seat: rider?.seat ?? 0,
       seats: room ? this.seatList(room) : [],
+      level: room?.level ?? AI_DEFAULT,
     }
   }
 
@@ -419,7 +450,7 @@ export class RoomHub {
       states.push(rider.state)
       bots.push(rider.bot)
     }
-    return new MatchSim(states, bots)
+    return new MatchSim(states, bots, room.level)
   }
 
   private rider(playerId: string): Rider | null {

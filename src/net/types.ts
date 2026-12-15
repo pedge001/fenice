@@ -18,6 +18,9 @@ export const REMOTE_EXTRAP_S = 0.08
 /** Unambiguous characters. No 0, 1, I, or O. */
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
+/** Practice difficulty for every empty seat in a room. Normal is the default. */
+export type AiLevel = 'easy' | 'normal' | 'hard'
+
 export interface SeatInfo {
   seat: number
   id: string
@@ -111,14 +114,15 @@ export type ClientMessage =
   | { t: 'create' }
   | { t: 'join'; code: string }
   | { t: 'pick'; team: 0 | 1; role: 'field' | 'seeker' }
+  | { t: 'level'; level: AiLevel }
   | { t: 'start' }
   | { t: 'rematch' }
   | { t: 'leave' }
   | InputMessage
 
 export type ServerMessage =
-  | { t: 'welcome'; playerId: string; code: string; seat: number; seats: SeatInfo[] }
-  | { t: 'room'; code: string; seats: SeatInfo[] }
+  | { t: 'welcome'; playerId: string; code: string; seat: number; seats: SeatInfo[]; level: AiLevel }
+  | { t: 'room'; code: string; seats: SeatInfo[]; level: AiLevel }
   | { t: 'seat'; seat: number; team: 0 | 1; role: 'field' | 'seeker' }
   | { t: 'state'; tick: number; riders: RiderSnapshot[]; match: MatchSnapshot | null; pads: BoostPadSnapshot[] }
   | { t: 'left' }

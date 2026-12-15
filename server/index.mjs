@@ -80,8 +80,9 @@ export function createFeniceServer() {
 
   function sendRoom(code) {
     const seats = hub.seats(code)
-    if (!seats) return
-    const payload = JSON.stringify({ t: 'room', code, seats })
+    const level = hub.aiLevel(code)
+    if (!seats || !level) return
+    const payload = JSON.stringify({ t: 'room', code, seats, level })
     for (const [conn, id] of sockets) {
       if (hub.codeOf(id) === code) conn.send(payload)
     }
@@ -134,6 +135,16 @@ export function createFeniceServer() {
         }
         const mine = result.seats.find((seat) => seat.id === playerId)
         if (mine) conn.send(JSON.stringify({ t: 'seat', seat: mine.seat, team: mine.team, role: mine.role }))
+        sendRoom(result.code)
+        return
+      }
+
+      if (msg.t === 'level') {
+        const result = hub.setLevel(playerId, msg.level)
+        if (!result.ok) {
+          conn.send(JSON.stringify({ t: 'error', reason: result.reason }))
+          return
+        }
         sendRoom(result.code)
         return
       }
