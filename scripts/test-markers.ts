@@ -1,4 +1,4 @@
-import { BALL_BOX, BALL_GAP, CUE_BOX, offscreenBallCues, passTarget, placeScreenCue, type BallSpot } from '../src/game/markers.ts'
+import { goalBearing, BALL_BOX, BALL_GAP, CUE_BOX, offscreenBallCues, passTarget, placeScreenCue, type BallSpot } from '../src/game/markers.ts'
 import { teammateSeat } from '../src/game/match-plan.ts'
 
 let failed = 0
@@ -11,6 +11,9 @@ function check(name: string, ok: boolean, detail = ''): void {
   console.error(`FAIL ${name} ${detail}`)
 }
 
+check('Ember attacks north', goalBearing({ x: 0, z: 0, yaw: 0 }, -1, 266) === 'Rings ahead')
+check('Indigo attacks south', goalBearing({ x: 0, z: 0, yaw: Math.PI }, 1, 266) === 'Rings ahead')
+check('overshooting prompts re-entry', goalBearing({ x: 0, z: -280, yaw: 0 }, -1, 266).startsWith('Re-enter'))
 const desktop = CUE_BOX.desktop
 const phone = CUE_BOX.phone
 
@@ -73,17 +76,17 @@ const mixed = offscreenBallCues(
   BALL_GAP.desktop,
   null,
 )
-check('only the off-screen ball is chipped', mixed.length === 1 && mixed[0].id === 'snitch' && mixed[0].label === 'Snitch' && !Number.isNaN(mixed[0].angle), `n=${mixed.length} label=${mixed[0]?.label}`)
+check('only the off-screen ball is chipped', mixed.length === 1 && mixed[0].id === 'snitch' && mixed[0].label === 'Spark' && !Number.isNaN(mixed[0].angle), `n=${mixed.length} label=${mixed[0]?.label}`)
 
 const quaffle = offscreenBallCues([spot('quaffle', 'quaffle', 3, 0, true)], ballDesktop, BALL_GAP.desktop, null)
 check(
   'an off-screen quaffle sits on the right edge',
-  quaffle.length === 1 && quaffle[0].label === 'Quaffle' && Math.abs(quaffle[0].x - ballDesktop.maxX) < 1e-6 && Math.abs(quaffle[0].angle - Math.PI / 2) < 1e-6,
+  quaffle.length === 1 && quaffle[0].label === 'Ball' && Math.abs(quaffle[0].x - ballDesktop.maxX) < 1e-6 && Math.abs(quaffle[0].angle - Math.PI / 2) < 1e-6,
   `x=${quaffle[0]?.x} angle=${quaffle[0]?.angle}`,
 )
 
 const snitchBehind = offscreenBallCues([spot('snitch', 'snitch', 0, 0, false)], ballDesktop, BALL_GAP.desktop, null)
-check('a snitch behind the camera still gets a chip', snitchBehind.length === 1 && snitchBehind[0].label === 'Snitch' && snitchBehind[0].y <= ballDesktop.maxY)
+check('a snitch behind the camera still gets a chip', snitchBehind.length === 1 && snitchBehind[0].label === 'Spark' && snitchBehind[0].y <= ballDesktop.maxY)
 
 const lowPhone = offscreenBallCues([spot('quaffle', 'quaffle', 0, -0.2, true)], ballPhone, BALL_GAP.phone, null)
 check('a quaffle low on a phone screen is not given a second mark', lowPhone.length === 0)
@@ -96,7 +99,7 @@ check(
   aside.length === 1 && (asideGapY >= BALL_GAP.desktop.y - 1e-6 || Math.abs((aside[0]?.x ?? 0) - reserved.x) >= BALL_GAP.desktop.x - 1e-6),
   `x=${aside[0]?.x} y=${aside[0]?.y}`,
 )
-check('stepping aside keeps the quaffle aim', aside[0]?.label === 'Quaffle' && Math.abs((aside[0]?.angle ?? 0) - Math.PI / 2) < 1e-6)
+check('stepping aside keeps the quaffle aim', aside[0]?.label === 'Ball' && Math.abs((aside[0]?.angle ?? 0) - Math.PI / 2) < 1e-6)
 
 const irons = offscreenBallCues(
   [spot('iron-0', 'iron', 3, 0, true), spot('iron-1', 'iron', 3, 0, true)],

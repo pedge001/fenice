@@ -24,7 +24,7 @@ export class BallFocus {
   }
 
   private toggle() {
-    if (document.body.matches('.racing, .room-open')) return
+    if (document.body.matches('.racing, .room-open') || document.querySelector('dialog[open]')) return
     this.enabled = !this.enabled
     this.button.setAttribute('aria-pressed', String(this.enabled))
   }

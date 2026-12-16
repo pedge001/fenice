@@ -4,29 +4,34 @@ First-person broom flight with five riders per side. Choose **Single player** fo
 
 ## Run locally
 
-Node 22 or newer. The room server loads the flight step from TypeScript.
+Use Node 24 LTS for development and production. The room server loads the flight step from TypeScript.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
 Open the URL Vite prints (port 5173). `npm run dev` is the client only.
 
-The Railway-shaped server serves the built client and a health check:
+## Check a release
+
+From a clean checkout with Node 24, run these commands in order.
 
 ```bash
+npm ci
+npm test
 npm run build
+npm run check:release
 npm start
 ```
 
-`npm start` listens on `process.env.PORT` or 3000. `GET /health` returns `{ "ok": true, "service": "fenice" }`. The same process accepts a WebSocket at `/ws`.
+The tests cover flight, tactics, match rules, drills, room ownership and race replays. The release check uses the built files and a temporary local server. It verifies both cached models, starts a four-client match and checks AI substitution after a disconnect.
 
-```bash
-npm test
-```
+Open http://localhost:3000 or use the port set by `PORT`. The server serves the game, `/health`, and the room WebSocket at `/ws`. Use one running instance for in-memory rooms. Forward WebSocket upgrades and serve over HTTPS for public play. Set `FENICE_BOARD_FILE` to a writable path on a persistent volume to retain race times across deployments.
 
-checks the flight model, the boost meter (it drains only while boost is held, refills slowly while it is not, does nothing at empty until the meter passes a small floor), the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and a late catch ends regulation), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 5-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), empty-seat AI (a field seat passes and shoots, a seeker chases, easy misses more shots than hard, and an empty seat is filled by that seat's role), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
+- **Single player** works offline after the production service worker finishes installing on HTTPS or localhost. Press P or choose Pause to read the controls, resume or exit. Switching tabs pauses solo matches.
+- **Create room** lets you copy an invite link. A guest opens it and selects Join. The host starts the match once everyone has joined. Online matches keep running when a player opens the menu.
+- **Passing** works with human and AI teammates. Face the intended receiver, check the highlighted target, then press E or tap Pass. After a catch you keep control of your own rider in matches.
 
 ## Fly
 
@@ -48,7 +53,7 @@ The crosshair points along the broom’s heading. Hold **S** or **Brake** to slo
 | Shoot | Shoot button, hold then release | Hold F, or hold the left mouse button while looking. Charge grows from 0.12 s to 0.45 s |
 | Pass | Aim at a teammate and tap Pass | E or right click. You keep your seat throughout the match. |
 | Bat | Bat button | Q, or the Bat button. The swing is 0.20 s |
-| Seeker | Seeker button. Stay with the snitch and match its speed | V, or the Seeker button. Solo catches end practice. Match catches earn 20 early and 30 in the final minute or extra time |
+| Seeker | Seeker button. Stay with the Spark and match its speed | V, or the Seeker button. Solo catches end practice. Match catches earn 20 early and 30 in the final minute or extra time |
 
 Team markers identify riders in flight. The diamond shows your selected teammate. Turn toward a different teammate to change the target. An AI receiver brakes to meet the pass. Opponents can still intercept it.
 
@@ -67,7 +72,7 @@ One Node process. Create a room on this machine, then join it from another windo
 3. Pick Ember or Indigo, Field or Seeker, and an AI difficulty. Wait for your friends to join before selecting **Start match**. The server fills every remaining position with an AI rider.
 4. Another window can **Join** with that code before the match starts and take a free seat.
 
-The server decides who holds the four seats and where each flyer is. Your broom predicts with the same flight step and keeps that pose when the server agrees. If the gap is large, the view rewinds to the server pose and replays the commands the server has not acknowledged. Other flyers are drawn from the server poses. The teammate marker and the pass highlight read those poses and the server's carrier. The client does not decide who holds the quaffle. Off screen, a chip names each ball the server placed outside the view: Quaffle, Snitch, and each iron ball. A ball already on screen is left to the scene. The match — clock, score, quaffle, iron balls, and the snitch — is the server's. A client cannot declare a position or a score.
+The server decides who holds the four seats and where each flyer is. Your broom predicts with the same flight step and keeps that pose when the server agrees. If the gap is large, the view rewinds to the server pose and replays the commands the server has not acknowledged. Other flyers are drawn from the server poses. The teammate marker and the pass highlight read those poses and the server's carrier. The client does not decide who holds the ball. Off screen, a chip names each ball the server placed outside the view: Ball, Spark, and each iron ball. A ball already on screen is left to the scene. The match — clock, score, ball, iron balls, and the Spark — is the server's. A client cannot declare a position or a score.
 
 ## Stack
 
@@ -77,7 +82,7 @@ The server decides who holds the four seats and where each flyer is. Your broom 
 - `vite-plugin-pwa` writes the manifest and a service worker that precaches the shell
 - Cinzel (SIL Open Font License) for the wordmark
 
-Geometry, cloth, crowd cards, particles, and wind are generated in the client. There are no downloaded models or audio files.
+The client generates the cloth, crowd cards, particles and wind. The ball, hoops and sunset panorama ship with the game.
 
 `src/game/flight.ts` is the flight model, separate from the renderer. The room server steps that same function. `src/net/types.ts` is the message shape. New modes can sit beside free flight without replacing the stadium.
 
@@ -92,25 +97,25 @@ One Node service. Do not set a custom install that skips dev-time packages: the 
 | Health check path | `/health` |
 | Environment | `PORT` is set by Railway. No other variables and no secrets. |
 
-`railway.toml` records the same build, start, and health check. Node 20+ (`engines` in `package.json`). The domain and DNS stay with you. This repo does not deploy itself.
+`railway.toml` records the same build, start, and health check. The domain and DNS stay with you. This repo does not deploy itself.
 
-## Quaffle
+## Ball
 
-The ball starts loose over midfield. Press G or tap Ball to track it independently of steering. The readout shows distance, height difference and turn angle. A facing rider can gather a slow loose ball at cruise within 1.65 m. Slow down for harder catches. Intended receivers can collect passes within 1.8 m. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and the assist range (266 m at the default 6.65× scale), the aim eases 40% of the way to the center. A pass leads your teammate. Aiming close to the diamond adjusts the target by up to 0.55 m. Their spawn sits ahead of you by a gap that grows with the stadium, and the pass aims at that spot. It leaves faster and, after the lob distance (266 m at 6.65×), lobs. Only the free-flight sandbox switches riders after a completed pass. A shot, or a pass that misses, leaves you on the broom you have. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is worth 10 points. In regulation play the conceding field rider immediately receives the ball. Everyone keeps flying and the clock continues. For the first second the handoff cannot score another carried goal at the same end. Releasing the ball ends that protection. In extra time the goal ends the match. Solo free flight returns the ball to midfield. World scale in `?tune=1` moves the assist range, the lob, and the teammate gap with the stadium.
+The ball starts loose over midfield. Press G or tap Ball to track it independently of steering. The readout shows distance, height difference and turn angle. A facing rider can gather a slow loose ball at cruise within 1.65 m. Slow down for harder catches. Intended receivers can collect passes within 1.8 m. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and the assist range (266 m at the default 6.65× scale), the aim eases 40% of the way to the center. A pass leads your teammate. Aiming close to the diamond adjusts the target by up to 0.55 m. In free flight the receiving rider starts ahead of you by a gap that grows with the stadium. It leaves faster and, after the lob distance (266 m at 6.65×), lobs. Only the free-flight sandbox switches riders after a completed pass. A shot, or a pass that misses, leaves you on the broom you have. Flying a carried ball through a ring counts the same as a shot. Each end has three rings. A goal is worth 10 points. In regulation play the conceding field rider immediately receives the ball. Everyone keeps flying and the clock continues. For the first second the handoff cannot score another carried goal at the same end. Releasing the ball ends that protection. In extra time the goal ends the match. Solo free flight returns the ball to midfield. World scale in `?tune=1` moves the assist range, the lob, and the teammate gap with the stadium.
 
-The hoop posts and the quaffle are glTF meshes with CC0 PBR maps. See `ASSETS.md`.
+The hoop posts and the ball are glTF meshes with CC0 PBR maps. See `ASSETS.md`.
 
 ## Iron balls
 
-Two ember-iron balls orbit the pitch, opposite ways, at 10 m/s. Q or Bat swings. From 0.06 s to 0.16 s of that swing, a ball inside 1.5 m and inside a 70° arc in front of the nose is sent at 38 m/s along the aim. If that aim is within 12° of the other flyer and they are close enough, the ball turns toward them for 2.2 s and their view flashes Incoming. A ball whose path meets a flyer adds 16 m/s along its travel, dulls the stick for a moment, and drops a carried quaffle without handing it to the batter. The balls do not score. Orbit size follows the stadium scale. The balls themselves stay rider-sized.
+Two ember-iron balls orbit the pitch, opposite ways, at 10 m/s. Q or Bat swings. From 0.06 s to 0.16 s of that swing, a ball inside 1.5 m and inside a 70° arc in front of the nose is sent at 38 m/s along the aim. If that aim is within 12° of the other flyer and they are close enough, the ball turns toward them for 2.2 s and their view flashes Incoming. A ball whose path meets a flyer adds 16 m/s along its travel, dulls the stick for a moment, and drops a carried ball without handing it to the batter. The balls do not score. Orbit size follows the stadium scale. The balls themselves stay rider-sized.
 
 ## Seeker
 
-The snitch is a small ember. It flies the pitch, between 6 and 28 meters up at 1×, and that band grows with the stadium. It jinks, and when a broom is within 6 m the next heading turns away. V, or the Seeker button, takes that seat in a solo flight. In a match, one seat on each side is the seeker for the whole match. Only the seeker can catch it. Stay within 0.65 m for a tenth of a second, with your speed within 8 m/s of the number under the score. A solo catch ends the flight. In matches each catch adds 20 early and 30 in the final minute or extra time. The field seat still plays the quaffle, and it cannot catch the snitch. The ember is loose at kickoff.
+The Spark is a small ember. It flies the pitch, between 6 and 28 meters up at 1×, and that band grows with the stadium. It jinks, and when a broom is within 6 m the next heading turns away. V, or the Seeker button, takes that seat in free flight. In a match, one seat on each side is the seeker for the whole match. Only the seeker can catch it. Stay within 0.65 m for a tenth of a second, with your speed within 8 m/s of the number under the score. A free-flight catch ends practice. In matches each catch adds 20 early and 30 in the final minute or extra time. The field seat still plays the ball, and it cannot catch the Spark. The ember is loose at kickoff.
 
 ## Match
 
-Each side has three attackers (Field, Seeker and Wing), a Defender who screens the approach, and a Goalie who covers all three rings. The Seeker joins attacks and can also catch the ember. Field and Seeker are the two human seats on each side. The clock is 5:00. A goal is 10. An iron ball still knocks a rider at 16 m/s and can drop the quaffle. An early catch awards 20 and the ember returns after 60 seconds or at 1:00 remaining, whichever comes first. In the final minute, a catch earns 30 and ends regulation. The higher score wins and an equalizer starts extra time. When the clock hits zero, the higher score wins. A tie plays 45 seconds; the next goal or catch takes it. If that also ties, the match is a draw.
+Each side has three attackers (Field, Seeker and Wing), a Defender who screens the approach, and a Goalie who covers all three rings. The Seeker joins attacks and can also catch the ember. Field and Seeker are the two human seats on each side. The clock is 5:00. A goal is 10. An iron ball still knocks a rider at 16 m/s and can drop the ball. An early catch awards 20 and the ember returns after 60 seconds or at 1:00 remaining, whichever comes first. In the final minute, a catch earns 30 and ends regulation. The higher score wins and an equalizer starts extra time. When the clock hits zero, the higher score wins. A tie plays 45 seconds; the next goal or catch takes it. If that also ties, the match is a draw.
 
 Single player starts you as Ember Field. Select Easy, Normal or Hard before kickoff. In a room you can choose either team and either human seat. If a player leaves during a match, an AI rider takes over until the room empties.
 
@@ -136,7 +141,7 @@ Run `npm run balance` to compare 20 seeded matches per difficulty. The clock exc
 
 ## Licenses
 
-See `licenses/` and `ASSETS.md`. Three.js, Vite, TypeScript, and vite-plugin-pwa are MIT or Apache-2.0 as shipped in their packages. Cinzel is SIL OFL 1.1. The quaffle and hoop meshes are original. Their surface maps and the sunset panorama are Poly Haven CC0. The rest of the scene is generated in the client.
+See `licenses/` and `ASSETS.md`. Three.js, Vite, TypeScript, and vite-plugin-pwa are MIT or Apache-2.0 as shipped in their packages. Cinzel is SIL OFL 1.1. The ball and hoop meshes are original. Their surface maps and the sunset panorama are Poly Haven CC0. The rest of the scene is generated in the client.
 
 ## Time trials
 

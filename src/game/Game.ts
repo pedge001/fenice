@@ -68,6 +68,7 @@ import { createBat, batPose } from './world/bat'
 import { createBludgerMesh } from './world/bludger-mesh'
 import { Rider } from './world/rider'
 import { createBroom, FIRST_PERSON_OFFSET } from './world/broom'
+import { ARENA } from './arena'
 import { createHoops } from './world/hoops'
 import { createQuaffleMesh } from './world/quaffle-mesh'
 import { createPitch, pitchScaleUniform, riderGround } from './world/pitch'
@@ -88,6 +89,7 @@ import {
   BALL_GAP,
   CUE_BOX,
   MATE_MARK_LIFT,
+  goalBearing,
   offscreenBallCues,
   passTarget,
   placeScreenCue,
@@ -414,6 +416,13 @@ export class Game {
     this.onNetInput = send
   }
 
+  private paused = false
+  pauseSolo(value: boolean) {
+    if (!this.solo) return
+    this.paused = value
+    this.input.resetInput()
+  }
+
   solo: MatchSim | null = null
   startSolo(level: AiLevel, seat = 0) {
     this.enterOnline(String(seat), seat)
@@ -440,7 +449,7 @@ export class Game {
     this.applyNetState({ riders, match: sim.view() })
   }
 
-  /** True while this client is inside a match the server is running. */
+  /** Both solo and network matches use the same match HUD. */
   inMatch(): boolean {
     return this.netMatch !== null
   }
@@ -450,6 +459,7 @@ export class Game {
     this.input.steering.cancel()
     this.feel.reset()
     this.wake.clear()
+    this.paused = false
     this.solo = null
     this.practice = null
     this.selfId = playerId
@@ -478,6 +488,7 @@ export class Game {
     this.input.steering.cancel()
     this.feel.reset()
     this.wake.clear()
+    this.paused = false
     this.solo = null
     this.practice = null
     this.predictor = null
@@ -732,6 +743,7 @@ export class Game {
   private tick(now: number): void {
     const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0.016)
     this.last = now
+    if (this.paused) return
     this.elapsed += dt
     simTime.value = 14 + this.elapsed
     stadiumTime.value = this.reduced ? 14 : simTime.value
@@ -747,6 +759,15 @@ export class Game {
       this.poseRigs()
       this.placeCamera(0)
       this.present(dt, this.trials.boosting)
+      return
+    }
+    // Hold a stable view from the stands while visitors choose a mode.
+    if (!this.predictor && !this.shot && document.body.classList.contains('room-open')) {
+      const scale = getWorldScale()
+      Object.assign(this.flyers[0], { x: 0, y: 20 * scale, z: 9 * scale, yaw: -.09, pitch: -.1, speed: 0 })
+      this.poseRigs()
+      this.placeCamera(0)
+      this.present(dt, false)
       return
     }
     if (this.shotHold) {
@@ -1630,7 +1651,9 @@ export class Game {
         owner < 0
           ? 'Free ball'
           : owner === me
-            ? 'You have the ball'
+            ? (net && !this.practice
+                ? 'Your ball · ' + goalBearing(state, team === 0 ? -1 : 1, ARENA.hoopZ * getWorldScale())
+                : 'You have the ball')
             : planBySeat(owner).team === planBySeat(me).team
               ? (net ? net.roles[owner] + ' has the ball' : 'Teammate has ball')
               : (planBySeat(owner).team === 0 ? 'Ember' : 'Indigo') + ' · ' + net?.roles[owner],

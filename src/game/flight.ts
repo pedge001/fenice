@@ -50,10 +50,10 @@ export interface FlightTune {
 }
 
 export const FLIGHT_DEFAULTS: FlightTune = {
-  /** 5× pitch is 480 m. 33.75 m/s crosses it in the same 14.2 s as 27 m/s did at 4×. */
+  /** Cruise crosses the 638.4 m pitch in 18.9 seconds. */
   cruise: 33.75,
   maxSpeed: 43,
-  /** 82.5 m/s crosses the 5× pitch in the same 5.8 s as 66 m/s did at 4×. */
+  /** Full boost speed crosses the pitch in 7.7 seconds. */
   boostMax: 82.5,
   reverseMax: 6,
   accel: 42,

@@ -17,6 +17,8 @@ const types = {
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
@@ -54,7 +56,13 @@ export function createFeniceServer() {
       return
     }
 
-    let pathname = decodeURIComponent(url.pathname)
+    let pathname
+    try {
+      pathname = decodeURIComponent(url.pathname)
+    } catch {
+      res.writeHead(400).end('Invalid path')
+      return
+    }
     if (pathname.endsWith('/')) pathname += 'index.html'
     const file = normalize(join(root, pathname))
     if (!file.startsWith(root + sep) && file !== root) {
@@ -63,12 +71,16 @@ export function createFeniceServer() {
     }
 
     if (existsSync(file) && statSync(file).isFile()) {
-      const hashed = file.includes(`${sep}assets${sep}`)
+      const hashed = /-[A-Za-z0-9_-]{8}\.(?:js|css|woff2?)$/.test(file)
       const cache = extname(file) === '.html' || !hashed ? 'no-cache' : 'public, max-age=31536000, immutable'
       send(res, file, cache)
       return
     }
 
+    if (pathname.startsWith('/assets/')) {
+      res.writeHead(404).end('Missing asset')
+      return
+    }
     const index = join(root, 'index.html')
     if (existsSync(index)) {
       send(res, index, 'no-cache')

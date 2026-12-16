@@ -1643,3 +1643,77 @@ body[data-room] #solo-options { display: none; }
   filter: drop-shadow(0 1px 2px #13091a);
 }
 .rider-tag.carrier { background: #13091acf; border: 1px solid; border-radius: 10px; padding: 2px 6px; }
+
+/* Match menu and the in-flight reference */
+#room-status, #room-level .room-note, #play-guide p, #control-list, #load-status {
+  font: 400 14px/1.5 system-ui, sans-serif;
+  letter-spacing: .01em;
+}
+#room-status { color: #f7e9cf; }
+#room-title { font-size: clamp(22px, 2vw, 30px); }
+#room button, #play-guide button, #retry-load, #academy summary, #solo-level { cursor: pointer; }
+#room button:disabled { cursor: wait; opacity: .55; }
+#room button, #solo-level, #room-code-input { border-radius: 6px; }
+#room .room-card { max-height: calc(100dvh - 38px); overscroll-behavior: contain; }
+#show-guide, #invite, #play-guide button, #retry-load {
+  background: #301b22;
+  border: 1px solid #ecbb6f80;
+  border-radius: 6px;
+  padding: 10px 15px;
+  color: #ffe5b3;
+  font: 600 13px Cinzel, serif;
+}
+#show-guide { background: none; border: 0; text-decoration: underline; text-underline-offset: 4px; margin-bottom: 8px; }
+#academy { display: grid; grid-template-columns: 1fr 1fr; align-items: baseline; gap: 8px; }
+#academy summary { font-size: 12px; padding: 10px 0; }
+#academy details[open] { grid-column: 1/-1; }
+#academy:has(details[open]) #trials-open { grid-column: 1/-1; }
+#room-create { min-height: 42px; }
+.room-join-row { flex-direction: row; }
+#room-join { width: auto; }
+#room label { letter-spacing: .1em; }
+#play-guide {
+  width: min(510px,94vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 22px;
+  background: linear-gradient(135deg, #301e29, #130f1c);
+  color: #fceacf;
+  border: 1px solid #f5bd74aa;
+  border-radius: 12px;
+  touch-action: pan-y;
+}
+#play-guide::backdrop { background: #090613bd; }
+#play-guide h2 { margin: 0; color: var(--gold); }
+#control-list { display: grid; grid-template-columns: 1fr 2.5fr; gap: 10px; }
+#control-list dt { color: var(--gold); font-weight: bold; }
+#control-list dd { margin: 0; }
+#play-guide form { display: flex; gap: 12px; }
+#play-guide #guide-back { background: var(--gold); color: #251222; }
+:focus-visible { outline: 3px solid #ffdc96; outline-offset: 2px; }
+.room-open #quaffle, .room-open #controls { pointer-events: none; visibility: hidden; }
+.room-open #hint { display: none; }
+@media (max-width: 899px) {
+  .room-open:not([data-room]) #wordmark { visibility: hidden; }
+}
+@media (max-height: 540px) and (min-width: 630px) {
+  #room:not(.is-collapsed) { justify-items: end; }
+  #room .room-card { width: 355px; padding: 14px 18px; }
+}
+#academy #trials-open {
+  width: 100%;
+  margin: 0;
+  border-radius: 6px;
+  background: #281922 !important;
+  color: #ffe2a2 !important;
+}
+#academy summary { font-size: 13px; }
+.room-actions:not(:has(button:not([hidden]))) { display: none; }
+#match-end { touch-action: pan-y; }
+#room .room-card { scrollbar-color: #a77b48 #1c141a; scrollbar-width: thin; }
+@media (max-width: 480px) {
+  #room-chip, #sound { padding-inline: 8px; letter-spacing: .04em; font-size: 10px; }
+  .match-on #wordmark { font-size: 14px; }
+  .match-on #match-bar { margin-top: 16px; }
+  .match-on #role { letter-spacing: .09em; }
+}

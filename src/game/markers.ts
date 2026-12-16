@@ -36,8 +36,8 @@ export type BallKind = 'quaffle' | 'snitch' | 'iron'
 
 /** Short names already used in the match. Two iron balls share the name and stay separate chips. */
 export const BALL_LABEL: Record<BallKind, string> = {
-  quaffle: 'Quaffle',
-  snitch: 'Snitch',
+  quaffle: 'Ball',
+  snitch: 'Spark',
   iron: 'Iron',
 }
 
@@ -224,4 +224,15 @@ export function offscreenBallCues(
     cues.push(cue)
   }
   return cues
+}
+
+/** Point a carrier toward the scoring end. Past the posts, guide them
+ * back onto the pitch before inviting another forward shot. */
+export function goalBearing(state: { x: number; z: number; yaw: number }, facing: -1 | 1, end: number) {
+  const behind = facing * state.z >= end
+  const dz = facing * (behind ? end - 42 : end) - state.z
+  const angle = Math.atan2(-state.x, -dz) - state.yaw
+  const turn = Math.round(Math.atan2(Math.sin(angle), Math.cos(angle)) * 180 / Math.PI)
+  const cue = Math.abs(turn) < 8 ? 'ahead' : (turn < 0 ? '← ' : '→ ') + Math.abs(turn) + '°'
+  return (behind ? 'Re-enter' : 'Rings') + ' ' + cue
 }

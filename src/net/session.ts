@@ -89,19 +89,26 @@ export class RoomSession {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const next = new WebSocket(`${proto}//${location.host}/ws`)
     this.ws = next
+    const timer = window.setTimeout(() => {
+      if (next.readyState === WebSocket.CONNECTING) next.close()
+    }, 10000)
     next.addEventListener('open', () => {
+      clearTimeout(timer)
+      if (this.ws !== next) return
       const pending = this.queue
       this.queue = []
       for (const msg of pending) next.send(JSON.stringify(msg))
     })
     next.addEventListener('message', (ev) => {
-      this.take(String(ev.data))
+      if (this.ws === next) this.take(String(ev.data))
     })
     next.addEventListener('close', () => {
-      const wasIn = this.inRoom
+      clearTimeout(timer)
+      if (this.ws !== next) return
+      this.ws = null
       this.inRoom = false
       this.queue = []
-      if (wasIn) this.handlers.onClose()
+      this.handlers.onClose()
     })
   }
 

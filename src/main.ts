@@ -165,21 +165,33 @@ const guide = document.querySelector<HTMLElement>('#guide')!
 const dots = Array.from({ length: 16 }, () => guide.appendChild(document.createElement('i')))
 const results = document.querySelector<HTMLTableElement>('#results')!
 const drillNames = Object.keys(drills) as Drill[]
-const game = new Game(
-  canvas,
-  stick,
-  stickThumb,
-  thrust,
-  brake,
-  boost,
-  pass,
-  shoot,
-  bat,
-  seeker,
-  tackle,
-  defend,
-  paintFrame,
-)
+function loadingError(message: string) {
+  status!.textContent = message
+  const retry = document.querySelector<HTMLButtonElement>('#retry-load')!
+  retry.hidden = false
+  retry.onclick = () => location.reload()
+}
+let game: Game
+try {
+  game = new Game(
+    canvas,
+    stick,
+    stickThumb,
+    thrust,
+    brake,
+    boost,
+    pass,
+    shoot,
+    bat,
+    seeker,
+    tackle,
+    defend,
+    paintFrame,
+  )
+} catch (error) {
+  loadingError('The arena needs WebGL 2. Enable graphics acceleration or try a different browser.')
+  throw error
+}
 
 function paintFrame(info: FrameInfo) {
   if (speedNum) speedNum.textContent = String(Math.round(info.speed))
@@ -238,12 +250,12 @@ function paintFrame(info: FrameInfo) {
             : info.respawn > 0
               ? 'Return ' + formatClock(info.respawn)
               : ''
-      const mote = live.snitchLive ? `Snitch ${Math.round(live.snitchSpeed)}` : ''
+      const mote = live.snitchLive ? `Spark ${Math.round(live.snitchSpeed)}` : ''
       role.textContent = [side, live.roleLabel, live.banner || extra, mote].filter(Boolean).join(' · ')
     } else if (info.matchOver) role.textContent = info.role === 'seeker' ? 'Seeker' : ''
     else if (info.snitchLive && info.role === 'seeker')
-      role.textContent = `Seeker · Snitch ${Math.round(info.snitchSpeed)}`
-    else if (info.snitchLive) role.textContent = `Snitch ${Math.round(info.snitchSpeed)}`
+      role.textContent = `Seeker · Spark ${Math.round(info.snitchSpeed)}`
+    else if (info.snitchLive) role.textContent = `Spark ${Math.round(info.snitchSpeed)}`
     else role.textContent = info.role === 'seeker' ? 'Seeker' : ''
   }
   if (goal) {
@@ -258,7 +270,7 @@ function paintFrame(info: FrameInfo) {
         ? (live.catchTeam === 1 ? 'Indigo' : 'Ember') + ' +' + live.catchPoints
         : 'Caught'
       : scoring
-        ? side + ' +10' + (live && live.phase !== 'over' ? (live.goalTeam === 0 ? ' · Indigo ball' : ' · Ember ball') : '')
+        ? side + ' +10'
         : banner
     const fade = caught ? info.catch : info.goal > 0 ? info.goal : banner ? 1 : 0
     goal.style.opacity = fade > 0 ? String(Math.min(1, fade)) : '0'
@@ -289,7 +301,7 @@ function paintFrame(info: FrameInfo) {
       endWhy.textContent = 'Level after extra time'
     } else if (live.reason === 'snitch') {
       endTitle.textContent = `${name} wins`
-      endWhy.textContent = 'Snitch caught'
+      endWhy.textContent = 'Spark caught'
     } else if (live.reason === 'extra') {
       endTitle.textContent = `${name} wins`
       endWhy.textContent = 'Scored in extra time'
@@ -363,8 +375,10 @@ function paintFrame(info: FrameInfo) {
 }
 
 document.querySelector('#again')?.addEventListener('click', () => {
-  if (game.solo) game.startSolo(game.solo.level)
-  else if (game.inMatch()) session.rematch()
+  if (game.solo) {
+    game.startSolo(game.solo.level)
+    setCollapsed(true)
+  } else if (game.inMatch()) session.rematch()
   else game.rematch()
 })
 
@@ -375,7 +389,7 @@ sound?.addEventListener('click', () => {
   sound.textContent = on ? 'Sound' : 'Muted'
 })
 
-window.setTimeout(() => hint?.classList.add('is-gone'), 6500)
+hint?.classList.add('is-gone')
 
 const reasonText: Record<string, string> = {
   unknown: 'No room with that code.',
@@ -383,6 +397,22 @@ const reasonText: Record<string, string> = {
   busy: 'Leave this room first.',
   taken: 'That seat is taken.',
   closed: 'The match has already started.',
+}
+
+const invite = document.querySelector<HTMLButtonElement>('#invite')!
+const soloPlay = document.querySelector<HTMLButtonElement>('#solo-play')!
+const joinButton = document.querySelector<HTMLButtonElement>('#room-join')!
+const academy = document.querySelector<HTMLElement>('#academy')!
+const fromInvite = params.get('room')?.toUpperCase()
+if (fromInvite && /^[A-Z0-9]{4}$/.test(fromInvite) && roomCodeInput && roomStatus) {
+  roomCodeInput.value = fromInvite
+  roomStatus.textContent = 'You have an invite to ' + fromInvite + '. Select Join to take a seat.'
+}
+
+function pendingRoom(pending: boolean) {
+  if (roomCreate) roomCreate.disabled = pending
+  joinButton.disabled = soloPlay.disabled = pending
+  academy.inert = pending
 }
 
 let selfId = ''
@@ -437,12 +467,16 @@ function paintPick(): void {
 }
 
 function setCollapsed(collapsed: boolean): void {
+  if (collapsed && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  if (!collapsed && document.pointerLockElement) document.exitPointerLock()
   roomCard?.classList.toggle('is-collapsed', collapsed)
   document.body.classList.toggle('room-open', !collapsed)
   if (roomChip) roomChip.hidden = !collapsed
 }
 
 function showLobby(message: string): void {
+  pendingRoom(false)
+  invite.hidden = true
   selfId = ''
   roomCode = ''
   matchStarted = false
@@ -500,6 +534,9 @@ function renderSeats(seats: SeatInfo[]): void {
 }
 
 function showRoom(code: string, seat: number, seats: SeatInfo[]): void {
+  pendingRoom(false)
+  invite.hidden = false
+  invite.textContent = 'Copy invite link'
   roomCode = code
   document.body.dataset.room = code
   selfSeat = seat
@@ -524,7 +561,7 @@ function showRoom(code: string, seat: number, seats: SeatInfo[]): void {
   if (roomLevel) roomLevel.hidden = false
   paintLevel()
   if (roomStart) roomStart.hidden = matchStarted
-  if (roomFly) roomFly.hidden = matchStarted
+  if (roomFly) { roomFly.hidden = false; roomFly.textContent = 'Look' }
   if (roomLeave) roomLeave.hidden = false
   if (roomChip) roomChip.textContent = code
   renderSeats(seats)
@@ -549,7 +586,11 @@ const session = new RoomSession({
     paintLevel()
     const mine = msg.seats.find((seat) => seat.id === selfId)
     if (mine) selfSeat = mine.seat
-    if (msg.seats.some((seat) => seat.bot)) matchStarted = true
+    if (msg.seats.some((seat) => seat.bot) && !matchStarted) {
+      matchStarted = true
+      invite.hidden = true
+      setCollapsed(true)
+    }
     if (roomStatus && mine && !matchStarted) {
       const job = seatJob(mine.seat)
       const side = job.team === 0 ? 'Ember' : 'Indigo'
@@ -563,7 +604,7 @@ const session = new RoomSession({
     if (matchStarted) {
       if (roomPick) roomPick.hidden = true
       if (roomStart) roomStart.hidden = true
-      if (roomFly) roomFly.hidden = true
+      if (roomFly) { roomFly.hidden = false; roomFly.textContent = 'Resume' }
     }
     renderSeats(msg.seats)
   },
@@ -588,7 +629,8 @@ const session = new RoomSession({
         paintLevel()
         if (roomPick) roomPick.hidden = true
         if (roomStart) roomStart.hidden = true
-        if (roomFly) roomFly.hidden = true
+        if (roomFly) { roomFly.hidden = false; roomFly.textContent = 'Resume' }
+        if (locked) setCollapsed(true)
         if (roomLevel) roomLevel.hidden = false
       }
     }
@@ -598,6 +640,7 @@ const session = new RoomSession({
     showLobby('Five riders per side. Play against AI or invite up to three friends, two players per team.')
   },
   onError: (reason) => {
+    pendingRoom(false)
     if (reason === 'taken') {
       const job = seatJob(selfSeat)
       pickTeam = job.team
@@ -612,33 +655,47 @@ const session = new RoomSession({
     if (roomStatus) roomStatus.textContent = reasonText[reason] ?? 'The room could not be opened.'
   },
   onClose: () => {
-    showLobby('The connection dropped. Create or join again.')
+    if (selfId || soloPlay.disabled) showLobby('Room unavailable. Try again or play a single-player match.')
   },
 })
 
 game.bindNet((cmd, seq, action) => session.sendInput(cmd, seq, action))
 
-document.querySelector<HTMLButtonElement>('#solo-play')!.onclick = () => {
+invite.onclick = async () => {
+  const link = new URL(location.pathname, location.origin)
+  link.searchParams.set('room', roomCode)
+  try {
+    await navigator.clipboard.writeText(link.href)
+    invite.textContent = 'Invite link copied'
+  } catch {
+    invite.textContent = 'Share code ' + roomCode
+  }
+}
+
+soloPlay.onclick = () => {
   if (selfId || roomCode) return
   const level = document.querySelector<HTMLSelectElement>('#solo-level')!.value
   game.startSolo(takeLevel(level))
-  if (roomChip) roomChip.textContent = 'Exit match'
+  if (roomChip) roomChip.textContent = 'Pause'
   setCollapsed(true)
 }
 
 roomCreate?.addEventListener('click', () => {
   if (roomStatus) roomStatus.textContent = 'Opening a room…'
+  pendingRoom(true)
   session.create()
 })
 
 roomForm?.addEventListener('submit', (event) => {
   event.preventDefault()
   const code = roomCodeInput?.value ?? ''
-  if (!code.trim()) {
+  if (joinButton.disabled) return
+  if (code.trim().length !== 4) {
     if (roomStatus) roomStatus.textContent = 'Enter a four-character code.'
     return
   }
   if (roomStatus) roomStatus.textContent = 'Joining…'
+  pendingRoom(true)
   session.join(code)
 })
 
@@ -725,14 +782,55 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') retry()
   if (e.code === 'Escape') exitDrill()
 })
-roomChip?.addEventListener('click', () => {
-  if (game.practice) return exitDrill()
-  if (game.solo) {
+const guideDialog = document.querySelector<HTMLDialogElement>('#play-guide')!
+const backButton = document.querySelector<HTMLButtonElement>('#guide-back')!
+const quitButton = document.querySelector<HTMLButtonElement>('#quit-solo')!
+const controls = document.querySelector('#control-list')!
+for (const [action, desktop, touch] of [
+  ['Steer', 'Click and move the mouse, or use the arrows. A and D slide.', 'Drag the sky. Use the pad to slide and change height.'],
+  ['Fly', 'W for thrust, Shift to boost, Space to climb, C to dive.', 'Hold Thrust or Boost to accelerate.'],
+  ['Stop and turn', 'Hold S to hover. Z turns you around.', 'Hold Brake to hover. Tap 180° to turn.'],
+  ['Find the ball', 'G toggles ball view. Your flight direction stays the same.', 'Tap Ball to follow it without steering.'],
+  ['Pass and shoot', 'E passes. Hold F or left click, then release at the gold mark.', 'Tap Pass or hold Shoot and release at the gold mark.'],
+  ['Defend', 'T tackles up close. Hold R near your rings. Q bats an incoming iron.', 'Tap Tackle up close, hold Defend near your rings, or Bat an incoming iron.'],
+]) {
+  const term = document.createElement('dt')
+  const text = document.createElement('dd')
+  term.textContent = action
+  text.textContent = touchUi ? touch : desktop
+  controls.append(term, text)
+}
+function openGuide() {
+  if (guideDialog.open) return
+  if (document.pointerLockElement) document.exitPointerLock()
+  game.pauseSolo(true)
+  backButton.textContent = game.solo ? 'Resume' : 'Back'
+  quitButton.hidden = !game.solo
+  guideDialog.returnValue = ''
+  guideDialog.showModal()
+}
+document.querySelector('#show-guide')!.addEventListener('click', openGuide)
+guideDialog.addEventListener('close', () => {
+  game.pauseSolo(false)
+  if (guideDialog.returnValue === 'quit' && game.solo) {
     game.leaveOnline()
     game.rematch()
     if (roomChip) roomChip.textContent = 'Room'
+    setCollapsed(false)
   }
+})
+roomChip?.addEventListener('click', () => {
+  if (game.practice) return exitDrill()
+  if (game.solo) return openGuide()
   setCollapsed(false)
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && game.solo && game.solo.phase !== 'over') openGuide()
+})
+window.addEventListener('keydown', e => {
+  if (!game.solo || e.repeat || guideDialog.open || (e.code !== 'Escape' && e.code !== 'KeyP')) return
+  e.preventDefault()
+  openGuide()
 })
 
 async function boot(): Promise<void> {
@@ -750,5 +848,5 @@ async function boot(): Promise<void> {
 
 boot().catch((err: unknown) => {
   console.error(err)
-  status.textContent = 'Could not start flight'
+  loadingError('Could not load the arena. Check your connection and retry.')
 })

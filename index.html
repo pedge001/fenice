@@ -7,14 +7,17 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="description" content="Fenice — first-person broom flight." />
+    <meta name="description" content="A five-a-side flying sport. Take a broom into the sunset arena solo or play with up to three friends." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <title>Fenice</title>
+    <meta property="og:title" content="Fenice · Aerial sport" />
+    <meta property="og:description" content="Fly with your squad, pass through traffic and score through the golden rings. Play solo or with friends." />
+    <meta property="og:type" content="website" />
+    <title>Fenice · Aerial sport</title>
     <style>
       html, body { margin: 0; height: 100%; background: #100a1c; color: #f3e2b8; }
       #loading {
-        position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+        position: fixed; inset: 0; z-index: 40; display: grid; place-items: center;
         background:
           radial-gradient(ellipse at 50% 80%, rgba(255, 106, 44, 0.28), transparent 46%),
           radial-gradient(ellipse at 50% 0%, #2a1a58, #100a1c 70%);
@@ -147,26 +150,28 @@
       <div class="room-card">
         <p class="room-kicker">Fenice</p>
         <h2 id="room-title">Play a match</h2>
-        <p id="room-status">Five riders per side. Play against AI or invite up to three friends, two players per team.</p>
+        <p id="room-status" role="status">Five riders per side. Play against AI or invite up to three friends, two players per team.</p>
+        <button id="invite" hidden>Copy invite link</button>
         <div id="solo-options">
           <button id="solo-play" type="button">Single player</button>
           <select id="solo-level" aria-label="Single player AI difficulty">
             <option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option>
           </select>
         </div>
+        <button id="show-guide">How to play</button>
         <button id="room-create" type="button">Create room</button>
         <form id="room-join-form">
           <label for="room-code-input">Join with a code</label>
           <div class="room-join-row">
-            <input id="room-code-input" name="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Code" />
+            <input id="room-code-input" spellcheck="false" name="code" maxlength="4" autocomplete="off" autocapitalize="characters" enterkeyhint="go" placeholder="Code" />
             <button id="room-join" type="submit">Join</button>
           </div>
         </form>
         <div id="academy">
-          <button id="trials-open" type="button">Time trials · Race a ghost</button>
-          <p class="room-kicker">Training arena</p>
-          <div id="drills"></div>
-          <p class="room-note">Solo drills · No clock · Unlimited retries</p>
+          <button id="trials-open" type="button">Time trials</button>
+          <details><summary>Practice drills</summary>
+            <div id="drills"></div>
+          </details>
         </div>
         <div id="room-pick" hidden>
           <p class="room-kicker">Side and seat</p>
@@ -197,6 +202,13 @@
       </div>
       <button id="room-chip" type="button" hidden>Room</button>
     </section>
+    <dialog id="play-guide" aria-labelledby="guide-title">
+      <h2 id="guide-title">How to play</h2>
+      <p>Fly into the ball at midfield. Carry or shoot it through a ring at the far end for <b>10 points</b>. The higher score after five minutes wins.</p>
+      <dl id="control-list"></dl>
+      <p>Orange marks Ember, blue marks Indigo. Aim at a teammate to select a pass. Only Seekers can catch the golden Spark. It scores 20 points early or 30 in the final minute, when a catch ends regulation.</p>
+      <form method="dialog"><button id="guide-back" autofocus>Back</button><button id="quit-solo" hidden value="quit">Exit match</button></form>
+    </dialog>
     <div id="loading" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">
       <div class="load-inner">
         <svg class="crest" viewBox="0 0 80 110" aria-hidden="true">
@@ -207,7 +219,8 @@
         <h1>FENICE</h1>
         <p class="tag">First flight</p>
         <div class="track"><div id="load-bar"></div></div>
-        <p id="load-status">Binding the broom</p>
+        <p id="load-status">Loading the arena</p>
+        <button id="retry-load" hidden>Retry</button>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

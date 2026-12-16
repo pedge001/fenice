@@ -388,6 +388,7 @@ const foes = started.ok ? started.seats.filter((seat) => seat.bot && mine && sea
 check('one player gets four AI teammates', mates.length === 4 && mates[0].role === 'seeker', `mates=${mates.length} role=${mates[0]?.role}`)
 check('the other side is filled too', foes.length === 5, `foes=${foes.length}`)
 
+check('an active match cannot be reset by a rematch request', !hub.rematch(host.room.playerId).ok)
 const again = hub.start(host.room.playerId)
 check('a match cannot be started twice', !again.ok && again.reason === 'closed')
 

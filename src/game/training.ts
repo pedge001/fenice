@@ -12,7 +12,7 @@ export const drills = {
   Pass: 'Face the lead diamond and tap Pass or E.',
   Tackle: 'Close to 2 m behind the carrier. Tap Tackle or T.',
   Defend: 'Hold Defend or R just before the shot reaches the ring.',
-  Seek: 'Follow the ember. Match its speed and touch it.',
+  Seek: 'Follow the Spark. Match its speed and touch it.',
 }
 export type Drill = keyof typeof drills
 

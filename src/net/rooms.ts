@@ -262,7 +262,7 @@ export class RoomHub {
     const located = this.roomOf(playerId)
     if (!located) return { ok: false, reason: 'unknown' }
     const { code, room } = located
-    if (!room.match) return { ok: false, reason: 'closed' }
+    if (room.match?.phase !== 'over') return { ok: false, reason: 'closed' }
     const built = this.bindMatch(room)
     if (!built) return { ok: false, reason: 'closed' }
     room.match = built

@@ -108,7 +108,7 @@ export class Input {
     this.canvas.addEventListener('click', () => {
       if (document.body.classList.contains('room-open')) return
       if (matchMedia('(pointer: fine)').matches && document.pointerLockElement !== this.canvas) {
-        void this.canvas.requestPointerLock()
+        this.canvas.requestPointerLock?.()?.catch(() => { /* Drag still works without pointer lock. */ })
       }
     })
   }
@@ -305,7 +305,8 @@ export class Input {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+    if (document.body.classList.contains('room-open') || document.querySelector('dialog[open]')) return
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC'].includes(e.code)) e.preventDefault()
     if (e.code === 'KeyE') {
       this.passKey = true
@@ -340,7 +341,7 @@ export class Input {
     }
   }
 
-  private resetInput = (): void => {
+  resetInput = (): void => {
     this.steering.cancel()
     this.keys.clear()
     this.lookId = this.stickId = null
