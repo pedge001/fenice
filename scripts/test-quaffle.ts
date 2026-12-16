@@ -12,6 +12,7 @@ import {
   shotCharge,
   shotDirection,
   shotExitSpeed,
+  shotVelocity,
   stepQuaffle,
   type QuaffleInput,
   type QuaffleState,
@@ -171,6 +172,15 @@ function normalizeX(x: number): number {
 
 check('pass speed adds the carrier', passExitSpeed(20) === 32 + 7 && passExitSpeed(-4) === 32)
 check('pass lead is 0.28 s of velocity', Math.abs(passLead({ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }).x - 2.8) < 1e-9)
+
+for (const range of [12, 70, 140, 195]) {
+  const hoop = hoopMarks().find(h => h.x === 0 && h.facing === -1)!
+  const from = { x: 0, y: hoop.y, z: hoop.z + range }
+  const velocity = shotVelocity(from, { x: 0, y: 0, z: -1 }, QUAFFLE.shotFullHold)!
+  const t = range / -velocity.z
+  const miss = velocity.y * t - QUAFFLE.shotDrop * t * (t + 1 / 30) / 2
+  check('charged shot compensates for drop at ' + range + ' m', Math.abs(miss) < 0.25, String(miss))
+}
 
 const shot = createQuaffleState()
 shot.carried = true

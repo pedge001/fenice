@@ -256,7 +256,7 @@ function paintFrame(info: FrameInfo) {
         ? (live.catchTeam === 1 ? 'Indigo' : 'Ember') + ' +30'
         : 'Caught'
       : scoring
-        ? side + ' +10'
+        ? side + ' +10' + (live && live.phase !== 'over' ? (live.goalTeam === 0 ? ' · Indigo ball' : ' · Ember ball') : '')
         : banner
     const fade = caught ? info.catch : info.goal > 0 ? info.goal : banner ? 1 : 0
     goal.style.opacity = fade > 0 ? String(Math.min(1, fade)) : '0'
@@ -336,6 +336,10 @@ function paintFrame(info: FrameInfo) {
   if (chargeMeter && chargeFill) {
     const on = info.charge > 0.01
     const sweet = QUAFFLE.shotFullHold / QUAFFLE.shotOverHold
+    const hold = info.charge * QUAFFLE.shotOverHold
+    chargeMeter.dataset.shot = hold < QUAFFLE.shotMinHold ? 'Hold' :
+      hold < QUAFFLE.shotFullHold - 0.065 ? 'Quick' :
+      hold <= QUAFFLE.shotFullHold + 0.035 ? 'Release' : 'Overcharged'
     chargeMeter.classList.toggle('is-on', on)
     chargeMeter.classList.toggle('is-hot', info.charge > sweet + 0.001)
     chargeFill.style.transform = `scaleX(${info.charge})`

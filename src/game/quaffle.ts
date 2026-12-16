@@ -1,3 +1,4 @@
+import { TICK_DT } from '../net/types.ts'
 import { ARENA } from './arena.ts'
 import { FLIGHT, stepFlight, type FlightCmd, type FlightState } from './flight.ts'
 import { hoopMarks, type HoopMark } from './hoop-marks.ts'
@@ -234,24 +235,26 @@ export function shotMeter(hold: number): number {
   return clamp(hold / QUAFFLE.shotOverHold, 0, 1)
 }
 
-/**
- * If a hoop center is within 6° and the assist range, move the aim 40% of the way to that center.
- * Several hoops: the smallest angle wins.
- */
-export function shotDirection(aim: Vec, origin: Vec, hoops: readonly HoopMark[] = hoopMarks()): Vec {
-  const dir = normalize(aim)
-  let best: Vec | null = null
+/** Only assist the scoring side of a hoop. Keep the closest angular match. */
+function aimedHoop(dir: Vec, origin: Vec, hoops: readonly HoopMark[]): HoopMark | null {
+  let best: HoopMark | null = null
   let bestAng = QUAFFLE.assistRad
   for (const hoop of hoops) {
-    const to = { x: hoop.x - origin.x, y: hoop.y - origin.y, z: hoop.z - origin.z }
-    const dist = length(to)
-    if (dist < 0.5 || dist > QUAFFLE.assistRange) continue
-    const ang = angleBetween(dir, to)
-    if (ang > bestAng) continue
-    bestAng = ang
-    best = normalize(to)
+    const to = sub(hoop, origin)
+    if (to.z * hoop.facing <= 0 || length(to) > QUAFFLE.assistRange || length(to) < 0.5) continue
+    const angle = angleBetween(dir, to)
+    if (angle > bestAng) continue
+    best = hoop
+    bestAng = angle
   }
-  if (!best) return dir
+  return best
+}
+
+export function shotDirection(aim: Vec, origin: Vec, hoops: readonly HoopMark[] = hoopMarks()): Vec {
+  const dir = normalize(aim)
+  const target = aimedHoop(dir, origin, hoops)
+  if (!target) return dir
+  const best = normalize(sub(target, origin))
   const blend = QUAFFLE.assistBlend
   return normalize({
     x: dir.x * (1 - blend) + best.x * blend,
@@ -333,7 +336,25 @@ function deflect(dir: Vec, radians: number, rand: () => number): Vec {
 export function shotVelocity(origin: Vec, aim: Vec, hold: number, rand?: () => number): Vec | null {
   const charge = shotCharge(hold)
   if (charge == null) return null
-  let dir = pitched(shotDirection(aim, origin), QUAFFLE.shotLoft * charge)
+  const target = aimedHoop(normalize(aim), origin, hoopMarks())
+  const line = target ? shotDirection(aim, origin, [target]) : normalize(aim)
+  let loft = QUAFFLE.shotLoft * charge
+  if (target) {
+    // Solve the lower ballistic arc at this release position. Quick shots get
+    // limited lift, while a well timed hold can reach the far hoop.
+    const delta = sub(target, origin)
+    const range = Math.hypot(delta.x, delta.z)
+    const speed = shotExitSpeed(charge)
+    const g = QUAFFLE.shotDrop
+    const v2 = speed * speed
+    const disc = v2 * v2 - g * (g * range * range + 2 * delta.y * v2)
+    if (disc > 0 && range > 0.01) {
+      const elevation = Math.atan2(v2 - Math.sqrt(disc), g * range)
+      const correction = elevation - Math.atan2(delta.y, range) + g * TICK_DT / (2 * speed)
+      loft = clamp(correction, 0, 0.045 + 0.32 * charge)
+    }
+  }
+  let dir = pitched(line, loft)
   const error = shotAimError(hold)
   if (rand && error > 1e-8) dir = deflect(dir, error, rand)
   return scale(dir, shotExitSpeed(charge))

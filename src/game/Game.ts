@@ -1360,7 +1360,7 @@ export class Game {
       const v = shotVelocity(start, this.aim, charge * QUAFFLE.shotOverHold)
       if (v)
         for (let i = 1; i <= 16; i++) {
-          const t = i * 0.2
+          const t = i * (0.09 + i * 0.015)
           const y = start.y + v.y * t - 0.5 * QUAFFLE.shotDrop * t * (t + TICK_DT)
           if (y < 0) break
           project(start.x + v.x * t, y, start.z + v.z * t)

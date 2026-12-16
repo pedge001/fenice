@@ -1581,3 +1581,17 @@ body:has(#trials[open]) #room {
 @media (max-width: 640px) {
   .touch-ui #ball-range { bottom: 42%; font-size: 11px; }
 }
+
+#charge-meter::before {
+  content: attr(data-shot);
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  font: 600 12px system-ui;
+  text-shadow: 0 1px 4px #13091e;
+  color: #fff1c9;
+}
+#charge-meter[data-shot="Release"] #charge-fill { background: #ffe191; box-shadow: 0 0 10px #ffcd5d; }
+#charge-meter[data-shot="Overcharged"]::before { color: #ff956f; }
+#goal.scoring { font-size: clamp(14px, 2vw, 30px); }

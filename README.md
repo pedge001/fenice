@@ -118,7 +118,7 @@ Start one from a room. Pick Ember or Indigo, Field or Seeker, and an AI level, t
 
 From the room menu, choose Shoot, Pass, Tackle, Defend or Seek. Each drill starts with a countdown and uses local match physics. Retry with B, advance with N or exit with Escape. Touch players can use the lesson buttons. In free flight, Tackle and Defend are hidden.
 
-- Shoot with F or the left mouse button. The dotted arc shows the central flight path. Release at the gold notch (0.45 seconds). Orange indicates overcharge and random spread. The server measures time in possession and permits one tick of release rounding.
+- Shoot with F or the left mouse button. The dotted arc shows the central flight path. Quick shots stay flatter. Release at the gold notch (0.45 seconds) for maximum range. Aiming within the assist cone compensates for gravity according to charge and distance. Orange indicates overcharge and random spread. The server measures time in possession and permits one tick of release rounding.
 - E passes to the moving teammate. The diamond shows the predicted meeting point. Read the possession line and watch for directional tackle and iron warnings.
 - Tap T to tackle from close range. Hold R near your own rings to narrow the scoring area. X dismisses a goal replay.
 - After 15 seconds without possession, a three-second warning precedes a neutral restart at midfield. Completed passes to the scorer earn assists. Saves include opposing shots turned aside in the lane and edge goals denied by guarding. Catches count seeker captures.
