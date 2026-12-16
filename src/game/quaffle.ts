@@ -11,6 +11,8 @@ export const QUAFFLE = {
   carry: { x: 0.18, y: -0.05, z: -0.62 },
   carrySpeedDrop: 2,
   catchRadius: 1.15,
+  receiveRadius: 1.8,
+  gatherRadius: 1.65,
   catchMaxRelSpeed: 22,
   catchNoseRad: (70 * Math.PI) / 180,
   rebound: 0.45,
@@ -453,14 +455,21 @@ function tryCatch(q: QuaffleState, prev: Vec, input: QuaffleInput): void {
   if (q.lock > 0) return
   const next = { x: q.x, y: q.y, z: q.z }
   const approach = closestOnSegment(prev, next, input.rider)
-  if (approach.dist > QUAFFLE.catchRadius) return
+  if (approach.dist > QUAFFLE.gatherRadius) return
   const vel = { x: q.vx, y: q.vy, z: q.vz }
   const relSpeed = length(sub(vel, input.riderVel))
   let incoming = sub(input.riderVel, vel)
   if (length(incoming) < 0.05) incoming = input.nose
   incoming = normalize(incoming)
   const noseAngle = angleBetween(input.nose, incoming)
-  if (relSpeed < QUAFFLE.catchMaxRelSpeed && noseAngle <= QUAFFLE.catchNoseRad + 1e-6) {
+  // Give a facing rider a small reach on a slow loose ball. Never pull a
+  // shot out of the air or let the extra reach cause a rebound.
+  const toward = dot(sub(prev, input.rider), input.nose)
+  const gather = !q.shotFlight && !q.passFlight && length(vel) < 10 && toward >= -0.1 &&
+    noseAngle < Math.PI / 4 && relSpeed < FLIGHT.cruise + 4
+  const contact = approach.dist <= QUAFFLE.catchRadius
+  if (!contact && !gather) return
+  if (gather || (relSpeed < QUAFFLE.catchMaxRelSpeed && noseAngle <= QUAFFLE.catchNoseRad + 1e-6)) {
     q.carried = true
     q.caughtBy = input.catcherId ?? -1
     q.passFlight = false

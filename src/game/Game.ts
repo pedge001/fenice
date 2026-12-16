@@ -1,3 +1,4 @@
+import { BallFocus } from './ball-focus'
 import { AdaptiveQuality } from './render/adaptive'
 import { meadow } from './world/downwash'
 import { Trials } from './trials'
@@ -168,6 +169,7 @@ export class Game {
   private readonly world = new Group()
   private readonly camera: PerspectiveCamera
   private readonly grass: ReturnType<typeof meadow> | null
+  private readonly focus = new BallFocus()
   readonly trials: Trials
   private readonly input: Input
   private readonly flyers: [FlightState, FlightState] = [createFlightState(), createFlightState()]
@@ -1162,6 +1164,9 @@ export class Game {
       this.camera.fov = this.fov
       this.camera.updateProjectionMatrix()
     }
+    this.focus.update(this.camera, state, this.quaffle,
+      this.trials.active || this.isCarrier() || (!!this.onlinePose && !net) || this.snitch.over ||
+      document.body.classList.contains('room-open'), dt, this.reduced)
     simCamera.value.copy(this.camera.position)
     this.camera.getWorldPosition(simCamera.value)
     const fwd = flightForward(state)

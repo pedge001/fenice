@@ -627,7 +627,7 @@ export class MatchSim {
 
     if (q.score === before && !q.carried && this.passTo >= 0) {
       const target = this.states[this.passTo]
-      if (target && segmentHitsRider(prev, q, target)) {
+      if (target && segmentHitsRider(prev, q, target, QUAFFLE.receiveRadius)) {
         q.carried = true
         q.caughtBy = this.passTo
         q.passFlight = false

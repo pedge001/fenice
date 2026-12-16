@@ -298,6 +298,14 @@ stepQuaffle(
 )
 check('flying into a loose quaffle catches it', caught.carried, `lock=${caught.lock} z=${caught.z}`)
 
+for (const [speed, shouldCatch] of [[FLIGHT.cruise, true], [FLIGHT.boostMax, false]] as const) {
+  const loose = Object.assign(createQuaffleState(), { x: 1.35, y: 8, z: -0.55 })
+  stepQuaffle(loose, idleInput({
+    rider: { x: 0, y: 8, z: 0 }, riderVel: { x: 0, y: 0, z: -speed }, nose: { x: 0, y: 0, z: -1 },
+  }))
+  check('loose-ball reach at ' + speed, loose.carried === shouldCatch)
+}
+
 const heavy = createQuaffleState()
 heavy.x = 0
 heavy.y = 8

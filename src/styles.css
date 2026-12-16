@@ -647,7 +647,7 @@ body.touch-ui #controls { display: flex; }
   pointer-events: none;
 }
 
-#turn-around {
+#focus-ball, #turn-around {
   position: absolute;
   left: calc(12px + env(safe-area-inset-left));
   bottom: calc(clamp(84px, 26vw, 120px) + 46px + env(safe-area-inset-bottom));
@@ -656,7 +656,7 @@ body.touch-ui #controls { display: flex; }
   touch-action: none;
 }
 #thrust, #brake, #boost { width: 86px; height: 86px; }
-#turn-around, #thrust, #brake, #boost {
+#focus-ball, #turn-around, #thrust, #brake, #boost {
   border-radius: 50%;
   border: 1px solid rgba(240, 197, 110, 0.7);
   background: rgba(42, 16, 12, 0.55);
@@ -1561,4 +1561,23 @@ body:has(#trials[open]) #room {
   #race-hud small {
     font-size: 11px;
   }
+}
+
+#focus-ball { left: calc(76px + env(safe-area-inset-left)); }
+#focus-ball[aria-pressed=true] { background: #ffdc91; color: #34161b; }
+.racing #focus-ball { display: none; }
+#ball-range {
+  position: absolute;
+  bottom: 9%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  background: #180e22bf;
+  border-radius: 16px;
+  font: 600 13px system-ui;
+  white-space: nowrap;
+}
+.touch-ui #ball-range { bottom: 23%; font-size: 12px; }
+@media (max-width: 640px) {
+  .touch-ui #ball-range { bottom: 42%; font-size: 11px; }
 }

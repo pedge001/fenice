@@ -35,6 +35,7 @@
       </p>
       <p id="speed"><span id="speed-num">26</span><span class="unit">m/s</span></p>
       <p id="role" aria-live="polite"></p>
+      <div hidden id="ball-range"></div>
       <div id="ownership"></div>
       <div id="guide" aria-hidden="true"></div>
       <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -54,7 +55,7 @@
         <div id="charge-sweet" title="Sweet spot"></div>
       </div>
       <button id="sound" type="button" aria-pressed="true" aria-label="Game sound on">Sound</button>
-      <p id="hint">Click to look · W thrust · Z turn around · Hold S to brake and hover · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · T tackles · Hold R to defend · V seeker</p>
+      <p id="hint">Click to look · W thrust · Z turn around · G ball cam · Hold S to brake and hover · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · T tackles · Hold R to defend · V seeker</p>
       <p id="goal" aria-live="polite"></p>
       <p id="incoming" aria-live="polite">Incoming</p>
       <p id="stall" aria-live="polite">Stall</p>
@@ -85,6 +86,7 @@
       </button>
     </div>
     <div id="controls">
+      <button id="focus-ball" type="button" aria-pressed="false" aria-label="Toggle ball camera">Ball</button>
       <button id="turn-around" type="button" aria-label="Turn around">180°</button>
       <div class="pad">
         <div id="stick" aria-label="Lift and slide">

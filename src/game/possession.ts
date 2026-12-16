@@ -301,7 +301,7 @@ export function stepPossession(follow: SeatFollow, q: QuaffleState, input: Posse
 
   if (!q.carried && follow.passTo >= 0) {
     const target = input.flyers[follow.passTo]
-    if (segmentHitsRider(prev, q, target.pos)) {
+    if (segmentHitsRider(prev, q, target.pos, QUAFFLE.receiveRadius)) {
       receiveQuaffle(q)
       swapped = takePossession(follow, follow.passTo) || swapped
     } else {
