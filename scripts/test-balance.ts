@@ -13,7 +13,7 @@ function check(name: string, ok: boolean) {
   if (!ok) throw Error(name)
   console.log('ok  ' + name)
 }
-const aim = { x: 0, y: Math.sin(-0.22), z: -Math.cos(0.22) }
+const aim = { x: 0, y: 0, z: -1 }
 for (const name of Object.keys(drills) as Drill[]) {
   const t = new Training(name)
   for (let n = 0; n < 61 && t.sim.phase === 'countdown'; n++) t.step(idleCommand(), {})

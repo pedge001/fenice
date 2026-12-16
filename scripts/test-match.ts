@@ -1,5 +1,6 @@
 import { hoopMarks } from '../src/game/hoop-marks.ts'
-import { FLIGHT } from '../src/game/flight.ts'
+import { FLIGHT, stepFlight } from '../src/game/flight.ts'
+import { riderPoint } from '../src/game/possession.ts'
 import { MATCH, matchSpawn, SEAT_PLAN } from '../src/game/match-plan.ts'
 import { MatchSim } from '../src/game/match.ts'
 import { BLUDGER } from '../src/game/bludger.ts'
@@ -86,6 +87,51 @@ clock.phase = 'live'
 for (let i = 0; i < 30; i++) clock.tick(TICK_DT)
 check('the clock counts down', clock.clock < 480 && clock.clock > 478, `clock=${clock.clock}`)
 
+for (const facing of [-1, 1]) {
+  const sim = fresh()
+  sim.phase = 'live'
+  const hoop = hoopMarks().find((h) => h.facing === facing && h.x === 0)!
+  const receiver = facing === -1 ? 2 : 0
+  const cmd = { ...idle, strafe: 0.4, yaw: 0.2, boost: true }
+  const expected = sim.states.map((state, i) => {
+    Object.assign(state, { x: i * 10, y: 48 + i, z: -30 + i * 18, yaw: i * 0.4, speed: 36, boost: 0.66 })
+    sim.hold(i, cmd)
+    const pose = { ...state }
+    stepFlight(pose, cmd, TICK_DT)
+    return pose
+  })
+  Object.assign(sim.quaffle, { x: hoop.x, y: hoop.y, z: hoop.z - facing * 0.5, vz: facing * 40 })
+  sim.tick(TICK_DT)
+  const view = sim.view()
+  const at = riderPoint(expected[receiver], QUAFFLE.carry)
+  check('goal preserves four uninterrupted flight paths ' + facing, JSON.stringify(sim.states) === JSON.stringify(expected))
+  check('conceding field seat has the ball in hand ' + facing,
+    view.carrier === receiver && sim.quaffle.caughtBy === receiver && view.charge === 0 &&
+    Math.hypot(at.x - view.quaffle.x, at.y - view.quaffle.y, at.z - view.quaffle.z) < 1e-6)
+  sim.hold(receiver, idle, { pass: true })
+  sim.tick(TICK_DT)
+  check('play and clock continue on the next tick ' + facing,
+    sim.clock < view.clock && sim.quaffle.releases === 1 && sim.quaffle.releaseKind === 'pass' && sim.quaffle.score === 10)
+}
+
+const parked = fresh()
+parked.phase = 'live'
+parked.carrier = 0
+Object.assign(parked.quaffle, { carried: true, caughtBy: 0 })
+parked.hold(0, { ...idle, thrust: 1, brake: 1, boost: true })
+for (let i = 0; i < 30; i++) parked.tick(TICK_DT)
+const stopped = { ...parked.states[0] }
+parked.hold(0, { ...idle, brake: 1, yaw: 1, pitch: 0.4 })
+for (let i = 0; i < 24; i++) parked.tick(TICK_DT)
+const pivot = parked.states[0]
+check('brake overrides thrust and boost and allows aiming while stationary',
+  stopped.speed === 0 && stopped.boost === 1 && pivot.yaw > 1 && pivot.pitch > 0 &&
+  pivot.x === stopped.x && pivot.y === stopped.y && pivot.z === stopped.z && parked.carrier === 0)
+parked.hold(0, { ...idle, brake: 1, lift: 1, strafe: 1 }, { pass: true })
+for (let i = 0; i < 12; i++) parked.tick(TICK_DT)
+check('hover allows passing, strafing and climbing', pivot.y > stopped.y + 3 && pivot.slip > 10 &&
+  pivot.speed === 0 && parked.quaffle.releaseKind === 'pass' && parked.quaffle.releases === 1)
+
 const goal = fresh()
 goal.phase = 'live'
 const north = hoopMarks().find((hoop) => hoop.facing === -1 && hoop.x === 0)
@@ -102,7 +148,7 @@ goal.tick(TICK_DT)
 check('a north hoop is 10 for Ember', goal.scores[0] === 10 && goal.scores[1] === 0, `scores=${goal.scores.join(',')}`)
 check('a goal does not end the match', goal.phase === 'live')
 check(
-  'replay keeps the crossing after the center restart',
+  'replay keeps the crossing after the handoff',
   goal.view().crossing?.z === north.z && goal.view().quaffle.z !== north.z,
 )
 
@@ -310,6 +356,14 @@ const board = hub.matchOf(host.room.playerId)
 check('a client cannot set the score', board !== null && board.scores[0] === 0 && board.scores[1] === 0, `scores=${board?.scores.join(',')}`)
 check('a client cannot set its position', pose !== null && pose.x !== 9999, `x=${pose?.x}`)
 check('cruise is still 33.75 after the match steps', FLIGHT.cruise === 33.75)
+
+hub.pushInput(host.room.playerId, { t: 'input', seq: 2, ...idle, lookYaw: 0.18, lookPitch: 0.07, lift: 1 })
+hub.tick()
+const turnedOnce = hub.pose(host.room.playerId)!
+hub.tick()
+const held = hub.pose(host.room.playerId)!
+check('late packet holds lift without repeating a pointer turn',
+  held.yaw === turnedOnce.yaw && held.pitch === turnedOnce.pitch && held.vy > turnedOnce.vy)
 
 let moved = hub.tick()
 for (let i = 0; i < 90; i++) moved = hub.tick()

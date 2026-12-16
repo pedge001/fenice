@@ -67,12 +67,12 @@ export const FLIGHT_DEFAULTS: FlightTune = {
   yawRate: 2.35,
   pitchRate: 1.9,
   pitchLimit: 1.08,
-  bankGain: 0.42,
-  bankMax: 0.92,
-  bankResponse: 8.5,
-  strafeBank: 0.38,
-  lookSens: 0.0034,
-  touchScale: 1.45,
+  bankGain: 0.24,
+  bankMax: 0.56,
+  bankResponse: 12,
+  strafeBank: 0.19,
+  lookSens: 0.00265,
+  touchScale: 2.1,
   invertY: false,
   fov: 74,
   fovBoost: 13,
@@ -84,10 +84,10 @@ export const FLIGHT_DEFAULTS: FlightTune = {
   diveGain: 4.5,
   strafeMax: 16,
   liftMax: 15,
-  liftResponse: 5.5,
-  driftSlip: 0.11,
-  align: 7.5,
-  driftAlign: 2.4,
+  liftResponse: 12,
+  driftSlip: 0.075,
+  align: 13,
+  driftAlign: 6,
   groundFriction: 1.15,
   resetSeconds: 1.25,
   cushion: 0.9,
@@ -145,6 +145,8 @@ export interface FlightState {
   slip: number
   boost: number
   stall: number
+  /** Powered lift while braking, retained until the broom has airspeed again. */
+  hoverAssist: boolean
   reset: number
   scrape: number
   vy: number
@@ -179,6 +181,7 @@ export function createFlightState(): FlightState {
     slip: 0,
     boost: 1,
     stall: 0,
+    hoverAssist: false,
     reset: 0,
     scrape: 0,
     vy: 0,
@@ -248,7 +251,7 @@ export function boostEngaged(cmd: { boost: boolean; brake: number }, meter: numb
   return cmd.boost && cmd.brake <= 0.05 && meter > FLIGHT.boostFloor
 }
 
-/** Integrate one flight step. Mutates `state`. A stall noses down and the dive rebuilds speed. It does not move you to the spawn. */
+/** Integrate one flight step. Mutates `state`. Brake holds a hover. Releasing it recovers airspeed without steering the nose. */
 export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void {
   const F = FLIGHT
   dt = clamp(dt, 0, 0.05)
@@ -257,12 +260,7 @@ export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void
   const yawDelta = cmd.lookYaw + cmd.yaw * F.yawRate * dt
   state.yaw += yawDelta
   state.pitch = clamp(state.pitch + cmd.lookPitch + cmd.pitch * F.pitchRate * dt, -F.pitchLimit, F.pitchLimit)
-  const slow = Math.abs(state.speed) < F.stallSpeed
-  if (slow && cmd.brake <= 0.05) {
-    const depth = clamp(1 - Math.abs(state.speed) / F.stallSpeed, 0, 1)
-    const dive = -0.5 * depth
-    if (state.pitch > dive) state.pitch = damp(state.pitch, dive, 1.5 + depth * 2.4, dt)
-  }
+  const braking = cmd.brake > 0.05
   const yawRate = yawDelta / Math.max(dt, 1 / 240)
   state.roll = damp(state.roll, bankForYaw(yawRate, cmd.strafe), F.bankResponse, dt)
 
@@ -272,40 +270,49 @@ export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void
 
   let desired = F.cruise
   let rate = F.drag
-  if (cmd.brake > 0.05) {
+  if (braking) {
     desired = 0
-    rate = F.brake
+    rate = F.brake * (1 + clamp((state.speed - F.maxSpeed) / 25, 0, 1))
   } else if (boosting) {
     desired = F.boostMax
     rate = F.boostAccel
   } else if (cmd.thrust > 0.05) {
     desired = F.maxSpeed
     rate = F.accel
-  } else if (slow && state.pitch > -0.18) {
-    desired = 0
-    rate = 8
-  } else if (slow) {
-    desired = F.cruise
+  } else if (state.speed < F.stallSpeed || state.speed > F.maxSpeed) {
+    // Recover from a stop or shed boost overrun before settling into the normal coast.
     rate = F.accel
   }
   state.speed = approach(state.speed, desired, rate * dt)
 
   const forward = flightForward(state)
-  if (forward.y > 0) state.speed -= forward.y * F.climbBleed * dt
-  else state.speed += -forward.y * F.diveGain * dt
+  if (!braking) {
+    const gravity = forward.y > 0 ? F.climbBleed : F.diveGain
+    state.speed -= forward.y * gravity * dt
+  }
   state.speed = clamp(state.speed, -F.reverseMax, F.boostMax)
 
+  // A fast flick should turn the rider, not kick them sideways.
+  const turn = clamp(yawRate, -F.yawRate, F.yawRate)
   const slipTarget = clamp(
-    cmd.strafe * F.strafeMax - yawRate * state.speed * F.driftSlip * (cmd.brake > 0.2 ? 2.2 : 0.35),
+    cmd.strafe * F.strafeMax - turn * state.speed * F.driftSlip * (braking ? 2.2 : 0.25),
     -F.strafeMax * 1.8,
     F.strafeMax * 1.8,
   )
-  state.slip = damp(state.slip, slipTarget, cmd.brake > 0.2 ? F.driftAlign : F.align, dt)
+  state.slip = damp(state.slip, slipTarget, braking && Math.abs(turn) > 0.1 ? F.driftAlign : F.align, dt)
 
   const air = Math.hypot(state.speed, state.slip)
-  const liftFactor = clamp(air / F.stallSpeed, 0, 1)
+  state.hoverAssist = braking || (state.hoverAssist && Math.abs(state.speed) < F.stallSpeed)
+  const powered = state.hoverAssist || cmd.thrust > 0.05 || boosting
+  const liftFactor = powered ? 1 : clamp(air / F.stallSpeed, 0, 1)
   const sink = (1 - liftFactor) * (1 - liftFactor) * F.sinkAccel
   state.vy = damp(state.vy, cmd.lift * F.liftMax - sink, F.liftResponse, dt)
+
+  if (braking && state.speed === 0) {
+    // Settle to an exact stop after a correction. Do not zero an impact or a held slide.
+    if (!cmd.strafe && Math.abs(state.slip) < 0.05) state.slip = 0
+    if (!cmd.lift && Math.abs(state.vy) < 0.05) state.vy = 0
+  }
 
   const right = flightRight(state)
   const hx = forward.x * state.speed + right.x * state.slip
@@ -352,5 +359,5 @@ export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void
     state.z /= e
   }
 
-  state.stall = clamp(1 - air / F.stallSpeed, 0, 1)
+  state.stall = 1 - liftFactor
 }

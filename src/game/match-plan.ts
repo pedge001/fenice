@@ -9,7 +9,6 @@ export const MATCH = {
   seconds: 8 * 60,
   countdown: 3,
   extra: 45,
-  freeze: 1.1,
   banner: 3,
 } as const
 

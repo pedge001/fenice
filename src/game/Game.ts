@@ -28,14 +28,13 @@ import {
   createFlightState,
   flightForward,
   rigAngles,
-  stepFlight,
   type FlightCmd,
   type FlightState,
 } from './flight'
-import { createPredictor, predictStep, reconcile, sampleRemote, stateFromSnapshot, type Predictor, type RemoteSample } from '../net/predict'
+import { createPredictor, predictStep, previewFlight, reconcile, sampleRemote, stateFromSnapshot, type Predictor, type RemoteSample } from '../net/predict'
 import { spawnForSeat } from '../net/rooms'
 import { SEAT_COUNT, TICK_DT, type MatchSnapshot, type RiderSnapshot } from '../net/types'
-import { applyCarrySpeed, createQuaffleState, QUAFFLE, shotMeter, type QuaffleState } from './quaffle'
+import { stepRiderFlight, createQuaffleState, QUAFFLE, shotMeter, type QuaffleState } from './quaffle'
 import {
   applyKnock,
   createBludgers,
@@ -114,6 +113,7 @@ export interface FrameInfo {
   respawn: number
   boost: number
   speed: number
+  hovering: boolean
   stall: number
   reset: number
   tier: Tier
@@ -502,7 +502,7 @@ export class Game {
     for (const rider of riders) {
       seen.add(rider.id)
       if (rider.id === this.selfId) {
-        if (phase === 'countdown' || phase === 'over' || (net?.freeze ?? 0) > 0) {
+        if (phase === 'countdown' || phase === 'over') {
           predictor.state = stateFromSnapshot(rider)
           predictor.history = []
           if (rider.seq > predictor.seq) predictor.seq = rider.seq
@@ -753,8 +753,7 @@ export class Game {
     const phase = this.netMatch?.phase
     const simulate =
       (!!this.practice || !phase || phase === 'live' || phase === 'extra') &&
-      !this.practice?.result &&
-      !(this.netMatch?.freeze && !this.practice)
+      !this.practice?.result
     if (!simulate) {
       this.input.frame()
       this.noteShot(this.input.takeActions())
@@ -767,8 +766,9 @@ export class Game {
         const cmd = this.input.frame()
         const action = this.input.takeActions()
         this.noteShot(action)
-        this.camera.getWorldDirection(this.aim)
-        action.aim = { x: this.aim.x, y: this.aim.y, z: this.aim.z }
+        // Pass assistance needs the heading after this tick's look input.
+        // Shots use the server's flight nose, now aligned with the crosshair.
+        if (action.pass) action.aim = flightForward(previewFlight(predictor.state, cmd, TICK_DT, false))
         const defense = this.input.defense()
         action.tackle = defense.tackle
         action.defend = defense.defend
@@ -783,18 +783,18 @@ export class Game {
           continue
         }
         const carrying = this.netMatch?.carrier === this.onlineSeat
-        const boostBefore = predictor.state.boost
-        if (carrying) applyCarrySpeed(predictor.state, cmd, boostBefore)
-        const seq = predictStep(predictor, cmd)
-        if (carrying) applyCarrySpeed(predictor.state, cmd, boostBefore)
+        const seq = predictStep(predictor, cmd, carrying)
         this.onlineBoost = boostEngaged(cmd, predictor.state.boost)
         this.onNetInput?.(cmd, seq, action)
       }
     }
-    this.onlinePose = predictor.state
+    const preview = simulate && !this.practice?.result && phase !== 'countdown'
+    this.onlinePose = preview
+      ? previewFlight(predictor.state, this.input.frame(false), this.onlineAcc, this.netMatch?.carrier === this.onlineSeat)
+      : predictor.state
     this.copyMatchVisuals()
     this.decayShake(dt)
-    this.poseObject(this.rig, predictor.state)
+    this.poseObject(this.rig, this.onlinePose)
     this.poseRemotes(dt)
     this.placeCamera(0)
     if (this.netMatch) {
@@ -901,10 +901,7 @@ export class Game {
     for (let i = 0; i < 2; i++) {
       const flyerCmd = i === seatBefore ? scaleStick(cmd, this.guards[i].stick) : idleCommand()
       const carrying = this.quaffle.carried && this.seats.carrier === i
-      const boostBefore = this.flyers[i].boost
-      if (carrying) applyCarrySpeed(this.flyers[i], flyerCmd, boostBefore)
-      stepFlight(this.flyers[i], flyerCmd, dt)
-      if (carrying) applyCarrySpeed(this.flyers[i], flyerCmd, boostBefore)
+      stepRiderFlight(this.flyers[i], flyerCmd, dt, carrying)
     }
     this.poseRigs()
     this.decayShake(dt)
@@ -1549,6 +1546,7 @@ export class Game {
       guide: !this.trials.active && owner === me ? this.guide(charge) : [],
       boost: state.boost,
       speed: air,
+      hovering: state.hoverAssist && state.speed === 0,
       stall: state.stall,
       reset: state.reset / FLIGHT.resetSeconds,
       tier: this.tier,

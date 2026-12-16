@@ -383,7 +383,7 @@ body.touch-ui .mate-pass {
 #crosshair {
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 50%;
   width: 22px;
   height: 22px;
   transform: translate(-50%, -50%);
@@ -407,7 +407,7 @@ body.touch-ui .mate-pass {
 #tackle-mark {
   position: absolute;
   left: 50%;
-  top: calc(46% + 22px);
+  top: calc(50% + 22px);
   width: 92px;
   height: 8px;
   transform: translateX(-50%);

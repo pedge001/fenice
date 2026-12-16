@@ -41,7 +41,6 @@ export interface MatchSnapshot {
   stats?: RiderStats[]
   respawn?: number
   threats?: string[]
-  freeze?: number
   phase: 'countdown' | 'live' | 'extra' | 'over'
   clock: number
   countdown: number
@@ -89,6 +88,7 @@ export interface RiderSnapshot {
   slip: number
   boost: number
   vy: number
+  hoverAssist?: boolean
   stall: number
   scrape: number
 }

@@ -84,8 +84,8 @@ const touchUi = params.has('touch') || matchMedia('(pointer: coarse)').matches |
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
-    ? 'Drag the sky to look · Lift pad · Thrust, Brake, Boost · Shoot · Pass switches to your teammate · Bat · Tackle · Hold Defend'
-    : 'Click to look · W thrust · S brake · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · T tackles · Hold R to defend · V seeker'
+    ? 'Drag the sky to look · Lift pad · Thrust · Hold Brake to hover · Boost · Shoot · Pass switches to your teammate · Bat · Tackle · Hold Defend'
+    : 'Click to look · W thrust · Hold S to brake and hover · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · T tackles · Hold R to defend · V seeker'
 }
 if (params.has('shot')) hint?.classList.add('is-gone')
 if (chargeMeter) {
@@ -343,7 +343,11 @@ function paintFrame(info: FrameInfo) {
   }
   if (boostFill) boostFill.style.transform = `scaleY(${Math.max(0.04, info.boost)})`
   if (boostMeter) boostMeter.classList.toggle('is-locked', info.boost <= FLIGHT.boostFloor)
-  if (stall) stall.style.opacity = info.stall > 0.25 ? String(info.stall) : '0'
+  if (stall) {
+    const label = info.hovering ? 'Hover' : 'Stall'
+    if (stall.textContent !== label) stall.textContent = label
+    stall.style.opacity = info.hovering ? '1' : info.stall > 0.25 ? String(info.stall) : '0'
+  }
   if (veil) veil.style.opacity = info.reset > 0 ? String(Math.min(1, info.reset * 1.4)) : '0'
   if (boost) boost.classList.toggle('is-hot', info.boosting)
   tune?.stats(info)

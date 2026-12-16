@@ -1,5 +1,5 @@
 import { createFlightState, stepFlight, type FlightCmd } from '../src/game/flight.ts'
-import { createPredictor, predictStep, reconcile, sampleRemote, type RemoteSample } from '../src/net/predict.ts'
+import { createPredictor, predictStep, previewFlight, reconcile, sampleRemote, type RemoteSample } from '../src/net/predict.ts'
 import { RoomHub, clampCommand, normalizeCode, spawnForSeat } from '../src/net/rooms.ts'
 import { CODE_ALPHABET, CODE_LENGTH, SEAT_COUNT, TICK_DT } from '../src/net/types.ts'
 import { createFeniceServer } from '../server/index.mjs'
@@ -173,6 +173,39 @@ check(
   'the kept pose still includes the unacked step',
   Math.abs(ahead.state.z - manual.z) < 1e-6 && Math.abs(ahead.state.yaw - manual.yaw) < 1e-6,
 )
+
+const pending = { ...idle, lookYaw: 0.2, lookPitch: -0.07, thrust: 1 }
+const beforePreview = JSON.stringify(ahead)
+const preview = previewFlight(ahead.state, pending, TICK_DT / 2, false)
+check('subtick steering is visible before sending', preview.yaw === ahead.state.yaw + 0.2 && preview.z < ahead.state.z)
+check('preview does not mutate commands or prediction', JSON.stringify(ahead) === beforePreview)
+const carrier = createPredictor({ ...ahead.state, speed: 43 })
+const prior = { ...ack, ...carrier.state, seq: 0 }
+predictStep(carrier, pending, true)
+const carrySpeed = carrier.state.speed
+carrier.state.x += 10
+check('reconciliation keeps the carrier speed limit', reconcile(carrier, prior) === 'rewind' && carrier.state.speed === carrySpeed)
+const fastCarrier = createPredictor({ ...ahead.state, speed: 80 })
+predictStep(fastCarrier, first, true)
+check('carrier eases out of boost while holding thrust', fastCarrier.state.speed > 78 && fastCarrier.state.speed < 80)
+for (let i = 0; i < 35; i++) predictStep(fastCarrier, first, true)
+check('carrier returns to the normal carry limit', fastCarrier.state.speed === 41)
+const hoverHub = new RoomHub()
+const hoverPilot = hoverHub.create()
+if (!hoverPilot.ok) throw Error('hover room failed')
+for (let seq = 1; seq <= 30; seq++) {
+  hoverHub.pushInput(hoverPilot.room.playerId, { ...idle, t: 'input', brake: 1, seq })
+  hoverHub.tick()
+}
+const hovering = hoverHub.pose(hoverPilot.room.playerId)!
+const corrected = createPredictor(spawnForSeat(0))
+reconcile(corrected, hovering)
+predictStep(corrected, idle)
+check('server rewind preserves hover lift through takeoff', hovering.hoverAssist === true &&
+  corrected.state.vy === 0 && corrected.state.speed > 0)
+const wrongPitch = { ...prior, pitch: 0.7 }
+const stationary = createPredictor(prior)
+check('pitch errors rewind even in a hover', reconcile(stationary, wrongPitch) === 'rewind')
 
 const remote: RemoteSample[] = [
   { t: 0, x: 0, y: 10, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 30, slip: 0, vy: 0 },

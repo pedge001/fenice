@@ -18,7 +18,7 @@ export interface ActionCmd {
   defend?: boolean
 }
 
-const STICK_R = 58
+const STICK_DEAD_ZONE = 0.09
 
 export class Input {
   private readonly keys = new Set<string>()
@@ -45,6 +45,9 @@ export class Input {
   private pendingHold = 0
   private stickId: number | null = null
   private lookId: number | null = null
+  private lookX = 0
+  private lookY = 0
+  private stickRadius = 1
   private originX = 0
   private originY = 0
   touched = false
@@ -96,7 +99,8 @@ export class Input {
     document.addEventListener('mousemove', this.onMouseLook)
     window.addEventListener('mousedown', this.onMouseDown)
     window.addEventListener('mouseup', this.onMouseUp)
-    window.addEventListener('blur', this.releaseShot)
+    window.addEventListener('pointercancel', this.onLookUp)
+    window.addEventListener('blur', this.resetInput)
     this.canvas.addEventListener('contextmenu', (event) => event.preventDefault())
     this.canvas.addEventListener('click', () => {
       if (document.body.classList.contains('room-open')) return
@@ -106,7 +110,8 @@ export class Input {
     })
   }
 
-  frame(): FlightCmd {
+  /** Preview uses the pending pointer delta without consuming the next simulation tick. */
+  frame(consume = true): FlightCmd {
     const axes = axesFromKeys(this.keys)
     const thrust = axes.thrust || this.thrustHeld ? 1 : 0
     const brake = axes.brake || this.brakeHeld ? 1 : 0
@@ -116,8 +121,7 @@ export class Input {
     const pitch = axes.pitch
     const lookYaw = this.lookYaw
     const lookPitch = this.lookPitch
-    this.lookYaw = 0
-    this.lookPitch = 0
+    if (consume) this.lookYaw = this.lookPitch = 0
     const boost = this.boostHeld || axes.boost
     return {
       lookYaw,
@@ -186,7 +190,9 @@ export class Input {
 
   private onStickDown = (e: PointerEvent): void => {
     this.mark(e)
+    if (this.stickId !== null) return
     this.stickId = e.pointerId
+    this.stickRadius = Math.max(1, (this.stick.clientWidth - this.stickThumb.offsetWidth) / 2)
     this.originX = e.clientX
     this.originY = e.clientY
     this.stick.setPointerCapture(e.pointerId)
@@ -210,12 +216,14 @@ export class Input {
     let dx = x - this.originX
     let dy = y - this.originY
     const mag = Math.hypot(dx, dy)
-    if (mag > STICK_R) {
-      dx = (dx / mag) * STICK_R
-      dy = (dy / mag) * STICK_R
+    if (mag > this.stickRadius) {
+      dx = (dx / mag) * this.stickRadius
+      dy = (dy / mag) * this.stickRadius
     }
-    this.stickX = dx / STICK_R
-    this.stickY = -dy / STICK_R
+    const travel = clamp((mag / this.stickRadius - STICK_DEAD_ZONE) / (1 - STICK_DEAD_ZONE), 0, 1)
+    const gain = travel * (0.6 + 0.4 * travel) / (Math.min(mag, this.stickRadius) || 1)
+    this.stickX = dx * gain
+    this.stickY = -dy * gain
     this.stickThumb.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`
   }
 
@@ -269,13 +277,19 @@ export class Input {
     if (e.button !== 0) return
     if (this.blocked(e.target)) return
     if (document.pointerLockElement === this.canvas) return
+    if (this.lookId !== null) return
     this.lookId = e.pointerId
+    this.lookX = e.clientX
+    this.lookY = e.clientY
+    this.canvas.setPointerCapture(e.pointerId)
     this.touched = true
   }
 
   private onLookMove = (e: PointerEvent): void => {
     if (e.pointerId !== this.lookId || document.pointerLockElement === this.canvas) return
-    this.addLook(e.movementX, e.movementY, e.pointerType)
+    this.addLook(e.clientX - this.lookX, e.clientY - this.lookY, e.pointerType)
+    this.lookX = e.clientX
+    this.lookY = e.clientY
   }
 
   private onLookUp = (e: PointerEvent): void => {
@@ -320,11 +334,18 @@ export class Input {
     }
   }
 
-  private releaseShot = (): void => {
+  private resetInput = (): void => {
+    this.keys.clear()
+    this.lookId = this.stickId = null
+    this.lookYaw = this.lookPitch = this.stickX = this.stickY = 0
+    this.stickThumb.style.transform = 'translate(-50%, -50%)'
+    this.boostHeld = this.brakeHeld = this.thrustHeld = false
+    this.passEdge = this.batEdge = this.tackleEdge = this.seekerEdge = false
+    for (const el of [this.boostEl, this.brakeEl, this.thrustEl, this.shootEl]) el.classList.remove('is-hot')
     this.shootKey = false
     this.shootPointer = false
     this.shootMouse = false
-    this.endShot()
+    this.shootDownAt = this.pendingHold = 0
     this.defendKey = false
     this.defendButton = false
     this.defendEl.classList.remove('is-hot')

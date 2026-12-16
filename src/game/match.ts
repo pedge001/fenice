@@ -21,13 +21,13 @@ import {
   type RiderGuard,
   type SwingState,
 } from './bludger.ts'
-import { flightForward, stepFlight, type FlightCmd, type FlightState } from './flight.ts'
+import { flightForward, type FlightCmd, type FlightState } from './flight.ts'
 import { clamp } from './math.ts'
 import { MATCH, matchSpawn, planBySeat, roleLabel, teammateSeat, type TeamId } from './match-plan.ts'
 import { createSeatFollow, flyerVelocity, idleCommand, passDirection, riderPoint, segmentHitsRider } from './possession.ts'
 import {
   crossesHoop,
-  applyCarrySpeed,
+  stepRiderFlight,
   createQuaffleState,
   passExitSpeed,
   QUAFFLE,
@@ -117,7 +117,6 @@ export class MatchSim {
   catchTeam: -1 | 0 | 1 = -1
   banner = ''
   bannerTime = 0
-  freeze = 0
   readonly quaffle: QuaffleState = createQuaffleState()
   readonly bludgers: [BludgerState, BludgerState] = createBludgers()
   readonly snitch: SnitchState = createSnitchState(7)
@@ -179,7 +178,7 @@ export class MatchSim {
     this.states = states
     this.bots = bots.slice()
     this.level = level
-    this.respawn(true)
+    states.forEach((state, seat) => Object.assign(state, matchSpawn(seat)))
     this.quaffle.x = QUAFFLE.restart.x
     this.quaffle.y = QUAFFLE.restart.y
     this.quaffle.z = QUAFFLE.restart.z
@@ -227,13 +226,6 @@ export class MatchSim {
       return
     }
 
-    if (this.freeze > 0) {
-      this.freeze -= dt
-      this.decayGuards(dt)
-      this.clearEdges()
-      return
-    }
-
     if (this.returnIn > 0) {
       this.returnIn = this.clock <= MATCH.finalWindow ? 0 : Math.max(0, this.returnIn - dt)
       if (!this.returnIn) Object.assign(this.snitch, createSnitchState(this.snitch.seed + 1))
@@ -255,7 +247,7 @@ export class MatchSim {
 
   private checkLoose(dt: number) {
     const q = this.quaffle
-    if (q.carried || this.freeze > 0) {
+    if (q.carried) {
       this.looseAge = 0
       return
     }
@@ -285,7 +277,6 @@ export class MatchSim {
     return {
       phase: this.phase,
       respawn: this.returnIn,
-      freeze: this.freeze,
       threats: this.states.map((_, i) => this.threat(i)),
       stats: this.phase === 'over' ? this.stats.map((s) => ({ ...s })) : undefined,
       clock: Math.max(0, this.clock),
@@ -324,33 +315,11 @@ export class MatchSim {
     }
   }
 
-  private respawn(resetBoost: boolean): void {
-    for (let seat = 0; seat < this.states.length; seat++) {
-      const state = this.states[seat]
-      const boost = state.boost
-      const next = matchSpawn(seat)
-      Object.assign(state, next)
-      if (!resetBoost) state.boost = boost
-    }
-    this.carrier = -1
-    this.passTo = -1
-  }
-
   private clearEdges(): void {
     for (const slot of this.held) {
       slot.pass = false
       slot.bat = false
       slot.tackle = false
-    }
-  }
-
-  private decayGuards(dt: number): void {
-    for (const guard of this.guards) {
-      guard.warn = Math.max(0, guard.warn - dt)
-      if (guard.stickTime > 0) {
-        guard.stickTime = Math.max(0, guard.stickTime - dt)
-        if (guard.stickTime <= 0) guard.stick = 1
-      }
     }
   }
 
@@ -432,10 +401,7 @@ export class MatchSim {
       const slot = this.held[seat]
       const cmd = scaleStick(slot.cmd, this.guards[seat]?.stick ?? 1)
       const carrying = this.quaffle.carried && this.carrier === seat
-      const boostBefore = state.boost
-      if (carrying) applyCarrySpeed(state, cmd, boostBefore)
-      stepFlight(state, cmd, dt)
-      if (carrying) applyCarrySpeed(state, cmd, boostBefore)
+      stepRiderFlight(state, cmd, dt, carrying)
       if (slot.shootLeft > 0 && !this.bots[seat]) slot.shootLeft = Math.max(0, slot.shootLeft - dt)
     }
   }
@@ -701,15 +667,18 @@ export class MatchSim {
       this.finish(team, 'extra')
       return
     }
-    this.freeze = MATCH.freeze
-    this.respawn(false)
-    q.x = QUAFFLE.restart.x
-    q.y = QUAFFLE.restart.y
-    q.z = QUAFFLE.restart.z
-    q.carried = false
-    q.vx = 0
-    q.vy = 0
-    q.vz = 0
+    // Transfer possession at the current socket. The handoff itself is never
+    // a swept ball trajectory and must not count as another hoop crossing.
+    const receiver = team === 0 ? 2 : 0
+    const rider = this.states[receiver]
+    const socket = riderPoint(rider, QUAFFLE.carry)
+    const velocity = flyerVelocity(rider)
+    this.carrier = receiver
+    Object.assign(q, socket, {
+      carried: true, caughtBy: receiver, lock: 0,
+      vx: velocity.x, vy: velocity.y, vz: velocity.z,
+    })
+    this.aiCool.fill(0)
   }
 
   private mote(dt: number): void {

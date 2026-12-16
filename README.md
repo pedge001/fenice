@@ -32,13 +32,13 @@ checks the flight model, the boost meter (it drains only while boost is held, re
 
 You start already moving over the pitch, nose toward the north arch. Releasing the controls settles you back to a cruise. The shaft tip points where you look. Bristles trail behind the camera.
 
-The broom needs airspeed. Level flight holds altitude. Climbing spends speed. Drop below stall speed and the nose eases down so the dive builds speed again; thrust still answers, and you stay where you are. Brake to a crawl and you sink. The bowl is a soft wall: flying into it bleeds the outward speed over time, and you slide along it instead of leaving the stadium. Letting go of boost eases back toward the normal cap instead of snapping. The ground is a cushion.
+The crosshair points along the broom’s heading. Hold **S** or **Brake** to slow down and hover. Brake takes priority over thrust and boost. While hovering, turn to aim, slide sideways, climb or descend, and use your normal ball controls. Release the brake to accelerate along your new heading. Level takeoffs hold altitude. Climbing spends speed and diving builds it. Braking is strongest above normal thrust speed.
 
 | | Phone | Desktop |
 | --- | --- | --- |
 | Look | Drag the view | Mouse (click the view to capture). Arrows yaw and pitch |
 | Thrust | Thrust button | W |
-| Brake / drift | Brake button. Turning while you brake slides | S. Turning while you brake slides |
+| Brake / hover | Hold Brake | Hold S |
 | Slide | Left pad, sideways | A and D |
 | Altitude | Left pad, up and down | Space climbs, Ctrl or C descends |
 | Boost | Boost button | Shift |
@@ -93,7 +93,7 @@ One Node service. Do not set a custom install that skips dev-time packages: the 
 
 ## Quaffle
 
-The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and the assist range (200 m at the default 5× scale), the aim eases 40% of the way to the center. A pass leads your teammate. Aiming close to the diamond adjusts the target by up to 0.55 m. Their spawn sits ahead of you by a gap that grows with the stadium, and the pass aims at that spot. It leaves faster and, after the lob distance (200 m at 5×), lobs. When it reaches them they hold it, and the view eases onto their broom over a fraction of a second. Your inputs follow. Passing again switches you back. A shot, or a pass that misses, leaves you on the broom you have. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is 10, then the ball returns to center for a moment. World scale in `?tune=1` moves the assist range, the lob, and the teammate gap with the stadium.
+The ball starts loose over midfield. Brake under 22 m/s and fly into it to catch. It rides in front of you, and your top speed drops by 2 m/s while you hold it. A shot leaves along the camera. If a hoop is within 6° and the assist range (200 m at the default 5× scale), the aim eases 40% of the way to the center. A pass leads your teammate. Aiming close to the diamond adjusts the target by up to 0.55 m. Their spawn sits ahead of you by a gap that grows with the stadium, and the pass aims at that spot. It leaves faster and, after the lob distance (200 m at 5×), lobs. When it reaches them they hold it, and the view eases onto their broom over a fraction of a second. Your inputs follow. Passing again switches you back. A shot, or a pass that misses, leaves you on the broom you have. Flying a carried quaffle through a ring counts the same as a shot. Each end has three rings. A goal is worth 10 points. In regulation 2v2 the conceding field rider immediately receives the ball. Everyone keeps flying and the clock continues. In extra time the goal ends the match. Solo free flight returns the ball to midfield. World scale in `?tune=1` moves the assist range, the lob, and the teammate gap with the stadium.
 
 The hoop posts and the quaffle are glTF meshes with CC0 PBR maps. See `ASSETS.md`.
 

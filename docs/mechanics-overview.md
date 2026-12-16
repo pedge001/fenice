@@ -364,11 +364,11 @@ Bots build a `FlightCmd` and run the same `stepFlight` as a human. They do not h
 
 Lobby: a 4-character join code, side, field or seeker, ready. Countdown 3 s once all four seats are ready or filled by bots.
 
-Spawns, used after a goal as well. The side defending the south hoops (attacking toward −Z) spawns at `z = +18`, `x = ±4`, `y = 8`, yaw 0. The side defending the north hoops spawns at `z = -18`, `x = ±4`, `y = 8`, yaw π. With the rig in section 2, yaw π looks and flies toward +Z, back toward center. Free-flight spawn stays the single-player one and is not used in a match.
+Opening positions apply only at match start. The side defending the south hoops (attacking toward −Z) spawns at `z = +18`, `x = ±4`, `y = 8`, yaw 0. The side defending the north hoops spawns at `z = -18`, `x = ±4`, `y = 8`, yaw π. With the rig in section 2, yaw π looks and flies toward +Z, back toward center. Free-flight spawn stays the single-player one and is not used in a match.
 
 Clock 8:00, counting down. The quaffle starts loose at `(0, 8, 0)`.
 
-Goal: +10, 1.1 s freeze. Riders ease back to their spawn lanes over that 1.1 s, boost meters unchanged, speed set to 28. The ball returns to center and stays uncatchable for 0.4 s after the freeze so the restart is not an instant second goal.
+A goal earns 10 points. In regulation the ball goes directly to the conceding field rider. Flight, boost, heading and the match clock continue uninterrupted. An extra-time goal ends the match.
 
 Snitch catch: +30, match over.
 

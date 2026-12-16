@@ -147,6 +147,7 @@ function snapshot(rider: Rider): RiderSnapshot {
     slip: s.slip,
     boost: s.boost,
     vy: s.vy,
+    hoverAssist: s.hoverAssist,
     stall: s.stall,
     scrape: s.scrape,
   }
@@ -347,7 +348,8 @@ export class RoomHub {
           if (rider.bot) continue
           const next = rider.queue.shift()
           if (next) {
-            rider.last = next.cmd
+            // Pointer motion is a delta, never a held axis on missing frames.
+            rider.last = { ...next.cmd, lookYaw: 0, lookPitch: 0 }
             rider.seq = next.seq
             rider.lastDefend = next.defend
             room.match.hold(rider.seat, next.cmd, {
@@ -370,7 +372,7 @@ export class RoomHub {
           if (!next) continue
           stepFlight(rider.state, next.cmd, TICK_DT)
           rider.seq = next.seq
-          rider.last = next.cmd
+          rider.last = { ...next.cmd, lookYaw: 0, lookPitch: 0 }
         }
       }
       out.push({

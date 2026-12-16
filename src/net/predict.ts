@@ -1,10 +1,12 @@
-import { flightForward, flightRight, stepFlight, type FlightCmd, type FlightState } from '../game/flight.ts'
+import { stepRiderFlight } from '../game/quaffle.ts'
+import { flightForward, flightRight, type FlightCmd, type FlightState } from '../game/flight.ts'
 import { clampCommand } from './rooms.ts'
 import { POS_SLACK_M, REMOTE_BUFFER_S, REMOTE_EXTRAP_S, TICK_DT, YAW_SLACK, type RiderSnapshot } from './types.ts'
 
 export interface PredictSample {
   seq: number
   cmd: FlightCmd
+  carrying: boolean
 }
 
 export interface Predictor {
@@ -43,6 +45,7 @@ export function stateFromSnapshot(snap: RiderSnapshot): FlightState {
     speed: snap.speed,
     slip: snap.slip,
     boost: snap.boost,
+    hoverAssist: snap.hoverAssist ?? false,
     stall: snap.stall,
     reset: 0,
     scrape: snap.scrape,
@@ -54,12 +57,19 @@ export function createPredictor(state: FlightState): Predictor {
   return { state: cloneState(state), seq: 0, history: [] }
 }
 
+/** Render between network ticks without sending inputs or advancing the predictor. */
+export function previewFlight(state: FlightState, cmd: FlightCmd, dt: number, carrying: boolean): FlightState {
+  const pose = cloneState(state)
+  stepRiderFlight(pose, clampCommand(cmd), dt, carrying)
+  return pose
+}
+
 /** One local step at the server tick. Returns the seq to send with this command. */
-export function predictStep(predictor: Predictor, cmd: FlightCmd): number {
+export function predictStep(predictor: Predictor, cmd: FlightCmd, carrying = false): number {
   predictor.seq += 1
   const clamped = clampCommand(cmd)
-  stepFlight(predictor.state, clamped, TICK_DT)
-  predictor.history.push({ seq: predictor.seq, cmd: clamped })
+  stepRiderFlight(predictor.state, clamped, TICK_DT, carrying)
+  predictor.history.push({ seq: predictor.seq, cmd: clamped, carrying })
   if (predictor.history.length > 90) predictor.history.shift()
   return predictor.seq
 }
@@ -76,7 +86,7 @@ function yawGap(a: number, b: number): number {
 export function reconcile(predictor: Predictor, snap: RiderSnapshot): Reconcile {
   const replayed = stateFromSnapshot(snap)
   for (const sample of predictor.history) {
-    if (sample.seq > snap.seq) stepFlight(replayed, sample.cmd, TICK_DT)
+    if (sample.seq > snap.seq) stepRiderFlight(replayed, sample.cmd, TICK_DT, sample.carrying)
   }
   const dx = predictor.state.x - replayed.x
   const dy = predictor.state.y - replayed.y
@@ -84,7 +94,8 @@ export function reconcile(predictor: Predictor, snap: RiderSnapshot): Reconcile 
   const pos = Math.hypot(dx, dy, dz)
   const yaw = yawGap(predictor.state.yaw, replayed.yaw)
   predictor.history = predictor.history.filter((sample) => sample.seq > snap.seq)
-  if (pos < POS_SLACK_M && yaw < YAW_SLACK) {
+  if (pos < POS_SLACK_M && yaw < YAW_SLACK && Math.abs(predictor.state.pitch - replayed.pitch) < YAW_SLACK) {
+    predictor.state.hoverAssist = replayed.hoverAssist
     predictor.state.boost = replayed.boost
     return 'keep'
   }

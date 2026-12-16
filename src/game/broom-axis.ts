@@ -11,7 +11,7 @@ export const BROOM_AXIS = {
   bristle: { x: 0, y: -0.08, z: 0.78 },
   grip: { x: 0, y: -0.08, z: -0.42 },
   camera: { x: 0, y: 0.36, z: 0.2 },
-  cameraPitch: -0.22,
+  cameraPitch: 0,
 } as const
 
 /** Where the cylinder's +Y axis (thin end, radiusTop) lands after `SHAFT_ROTATION_X`. */

@@ -125,7 +125,28 @@ const sink = run(1.1, (s) => {
   s.y = 16
   s.vy = 0
 }, { ...still, brake: 1 })
-check('below stall sinks', sink.y < 12, `y=${sink.y.toFixed(2)} speed=${sink.speed.toFixed(2)}`)
+check('braking holds a level hover', sink.speed === 0 && sink.stall === 0 && Math.abs(sink.y - 16) < 0.001, `y=${sink.y.toFixed(2)} speed=${sink.speed.toFixed(2)}`)
+
+check('the crosshair points along the flight axis', BROOM_AXIS.cameraPitch === 0)
+for (const hz of [30, 60, 120]) {
+  const hover = { ...createFlightState(), pitch: 0, y: 40, speed: FLIGHT.boostMax }
+  const stop = { ...still, brake: 1 }
+  for (let i = 0; i < hz; i++) stepFlight(hover, stop, 1 / hz)
+  check('braking from boost stops within a second at ' + hz, hover.speed === 0 && hover.y === 40)
+  for (let i = 0; i < hz; i++) stepFlight(hover, { ...stop, pitch: 0.2, yaw: 1 }, 1 / hz)
+  check('turn in place without sinking at ' + hz, hover.speed === 0 && hover.y === 40 && hover.pitch > 0.35)
+  const pitch = hover.pitch
+  for (let i = 0; i < hz / 2; i++) stepFlight(hover, still, 1 / hz)
+  check('release keeps the chosen heading at ' + hz, hover.pitch === pitch && hover.speed > 12)
+  const level = { ...hover, speed: 0, pitch: 0, vy: 0, hoverAssist: true }
+  for (let i = 0; i < hz; i++) stepFlight(level, still, 1 / hz)
+  check('level hover release has no dip at ' + hz, level.y === hover.y && level.speed > 15 && !level.hoverAssist)
+  const slide = { ...createFlightState(), yaw: 0, pitch: 0, y: 40 }
+  for (let i = 0; i < hz; i++) stepFlight(slide, { ...still, lift: 1, strafe: 1 }, 1 / hz)
+  const x = slide.x, y = slide.y
+  for (let i = 0; i < hz; i++) stepFlight(slide, still, 1 / hz)
+  check('release stops slide and lift within 1.3 m at ' + hz, slide.x - x < 1.3 && slide.y - y < 1.3)
+}
 
 const lifted = run(0.7, (s) => {
   s.speed = FLIGHT.cruise
@@ -200,8 +221,8 @@ const stalled = run(1.15, (s) => {
   s.vy = 0
   s.slip = 0
 })
-check('stall noses into a dive', stalled.pitch < -0.2, `pitch=${stalled.pitch.toFixed(3)}`)
-check('dive rebuilds speed', stalled.speed > 10, `speed=${stalled.speed.toFixed(2)}`)
+check('slow recovery preserves pilot pitch', stalled.pitch === 0.2, `pitch=${stalled.pitch.toFixed(3)}`)
+check('release rebuilds speed', stalled.speed > 10, `speed=${stalled.speed.toFixed(2)}`)
 const home = createFlightState()
 check(
   'stall is not a teleport',

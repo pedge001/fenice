@@ -34,7 +34,6 @@ export class Training {
     Object.assign(mate, { x: 24, y: hoop.y, z: self.z - 12, speed: 27, yaw: 0 })
     Object.assign(enemy, { x: 80, z: 0 })
     Object.assign(other, { x: -80, z: 0 })
-    if (drill === 'Shoot') self.y += 16
     if (drill === 'Seek') {
       const { minY, maxY } = snitchVolume()
       const height = (minY + maxY) / 2

@@ -1,6 +1,5 @@
 import { ARENA } from './arena.ts'
-import type { FlightCmd } from './flight.ts'
-import { FLIGHT } from './flight.ts'
+import { FLIGHT, stepFlight, type FlightCmd, type FlightState } from './flight.ts'
 import { hoopMarks, type HoopMark } from './hoop-marks.ts'
 import { clamp } from './math.ts'
 import { getWorldScale, onWorldScale } from './scale.ts'
@@ -271,9 +270,20 @@ export function applyCarrySpeed(
   state: { speed: number },
   cmd: Pick<FlightCmd, 'thrust' | 'brake' | 'boost'>,
   boostMeter: number,
+  coastLimit = 0,
 ): void {
   const cap = carrySpeedCeiling(cmd, boostMeter)
-  if (cap != null && state.speed > cap) state.speed = cap
+  if (cap != null) state.speed = Math.min(state.speed, Math.max(cap, coastLimit))
+}
+
+/** Keep solo flight, match physics and network prediction on the same carry limits. */
+export function stepRiderFlight(state: FlightState, cmd: FlightCmd, dt: number, carrying: boolean): void {
+  const meter = state.boost
+  // A carrier leaving boost can be nearly 40 m/s over the thrust limit.
+  // Decelerate toward it even in a dive, where gravity keeps adding speed.
+  const coastLimit = state.speed - FLIGHT.accel * dt
+  stepFlight(state, cmd, dt)
+  if (carrying) applyCarrySpeed(state, cmd, meter, coastLimit)
 }
 
 /** Ball center crossing the hoop plane inside `radius − quaffle radius`, in the scoring direction. */
