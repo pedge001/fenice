@@ -253,7 +253,7 @@ function paintFrame(info: FrameInfo) {
     const side = live ? (live.goalTeam === 1 ? 'Indigo' : 'Ember') : 'Goal'
     goal.textContent = caught
       ? live
-        ? (live.catchTeam === 1 ? 'Indigo' : 'Ember') + ' +30'
+        ? (live.catchTeam === 1 ? 'Indigo' : 'Ember') + ' +' + live.catchPoints
         : 'Caught'
       : scoring
         ? side + ' +10' + (live && live.phase !== 'over' ? (live.goalTeam === 0 ? ' · Indigo ball' : ' · Ember ball') : '')
@@ -263,9 +263,12 @@ function paintFrame(info: FrameInfo) {
   }
   if (tackleMark) {
     const open = info.tackle > 0.02
-    tackleMark.classList.toggle('is-on', open)
-    tackleMark.style.setProperty('--tackle', String(Math.min(1, info.tackle / DEFENSE.stealWindow)))
-    tackleMark.setAttribute('aria-hidden', open ? 'false' : 'true')
+    const recovering = info.tackleCool > 0
+    const title = tackleMark.querySelector('span')!
+    title.textContent = recovering ? 'Ready in ' + info.tackleCool.toFixed(1) + 's' : 'Tackle'
+    tackleMark.classList.toggle('is-on', open || recovering)
+    tackleMark.style.setProperty('--tackle', String(recovering ? 1 - info.tackleCool / DEFENSE.stealCooldown : Math.min(1, info.tackle / DEFENSE.stealWindow)))
+    tackleMark.setAttribute('aria-hidden', open || recovering ? 'false' : 'true')
   }
   tackle?.classList.toggle('is-live', info.tackle > 0.02)
   defend?.classList.toggle('is-live', info.defend > 0.02)

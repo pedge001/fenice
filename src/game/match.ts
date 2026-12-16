@@ -114,6 +114,7 @@ export class MatchSim {
   goalFlash = 0
   goalTeam: -1 | 0 | 1 = -1
   catchFlash = 0
+  catchPoints = 0
   catchTeam: -1 | 0 | 1 = -1
   banner = ''
   bannerTime = 0
@@ -125,6 +126,7 @@ export class MatchSim {
   private readonly held: Held[] = [blankHeld(), blankHeld(), blankHeld(), blankHeld()]
   private readonly impacts = [0, 0, 0, 0]
   private readonly contact = [0, 0, 0, 0]
+  private handoffUntil = 0
   private aiWait = 0
   private readonly aiCool = [0, 0, 0, 0]
   private passTo = -1
@@ -302,6 +304,7 @@ export class MatchSim {
       goalTeam: this.goalTeam,
       catch: this.catchFlash,
       catchTeam: this.catchTeam,
+      catchPoints: this.catchPoints,
       winner: this.winner,
       reason: this.reason,
       roles: this.states.map((_, seat) => roleLabel(planBySeat(seat).role)),
@@ -366,6 +369,8 @@ export class MatchSim {
         team: planBySeat(seat).team,
         role: planBySeat(seat).role,
         level: this.level,
+        needGoal: this.clock <= MATCH.finalWindow &&
+          this.scores[planBySeat(seat).team] + SNITCH.points < this.scores[planBySeat(seat).team === 0 ? 1 : 0],
         self: this.states[seat],
         riders: this.states,
         carrier: quaffle.carried ? this.carrier : -1,
@@ -470,7 +475,7 @@ export class MatchSim {
       if (guard.window > 0) {
         if (this.connectSteal(seat)) {
           guard.window = 0
-          guard.cool = DEFENSE.stealCooldown
+          guard.cool = DEFENSE.stealRecovery
         } else {
           guard.window = Math.max(0, guard.window - dt)
           if (guard.window === 0) guard.cool = DEFENSE.stealCooldown
@@ -598,7 +603,10 @@ export class MatchSim {
     stepQuaffle(q, {
       ...primary,
       catchers,
-      mouth: (facing) => this.mouthScale(facing),
+      // A defender may already be crossing their own goal when the handoff occurs.
+      // A release ends protection immediately, including during this step.
+      mouth: (facing) => this.elapsed < this.handoffUntil && q.carried && facing === q.lastFacing
+        ? 0 : this.mouthScale(facing),
       beforeScore: (state, from) => {
         const credit = (id: number) => {
           if (!this.saved && striker >= 0 && teamOf(id) !== teamOf(striker)) {
@@ -623,6 +631,7 @@ export class MatchSim {
       this.shotFrom = carrier
       this.shotOrigin = origin
     }
+    if (!q.carried || carrier < 0) this.handoffUntil = 0
     if (q.carried || q.score !== before) this.shotFrom = -1
 
     if (q.score === before && !q.carried && this.passTo >= 0) {
@@ -673,6 +682,7 @@ export class MatchSim {
     const rider = this.states[receiver]
     const socket = riderPoint(rider, QUAFFLE.carry)
     const velocity = flyerVelocity(rider)
+    this.handoffUntil = this.elapsed + 1
     this.carrier = receiver
     Object.assign(q, socket, {
       carried: true, caughtBy: receiver, lock: 0,
@@ -709,7 +719,8 @@ export class MatchSim {
       if (gap <= SNITCH.overlap && speedOk) this.contact[seat] += dt
       else this.contact[seat] = 0
       if (this.contact[seat] < SNITCH.hold) continue
-      this.scores[plan.team] += SNITCH.points
+      this.catchPoints = this.phase === 'extra' || this.clock <= MATCH.finalWindow ? SNITCH.points : MATCH.earlyPoints
+      this.scores[plan.team] += this.catchPoints
       this.snitch.caught = true
       this.snitch.over = true
       this.snitch.flash = 1.6

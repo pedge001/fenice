@@ -1,12 +1,13 @@
 import { createFlightState, FLIGHT, type FlightState } from './flight.ts'
 import { getWorldScale } from './scale.ts'
 
-/** Eight minutes, then a 45 second extra period if the score is level. */
+/** Five minutes, then a 45 second extra period if the score is level. */
 export const MATCH = {
-  finalWindow: 120,
+  earlyPoints: 20,
+  finalWindow: 60,
   returnDelay: 60,
   looseLimit: 18,
-  seconds: 8 * 60,
+  seconds: 5 * 60,
   countdown: 3,
   extra: 45,
   banner: 3,

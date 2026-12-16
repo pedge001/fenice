@@ -64,6 +64,7 @@ export interface BotRead {
   role: SeatJob
   level: AiLevel
   self: FlightState
+  needGoal?: boolean
   riders: readonly FlightState[]
   carrier: number
   quaffle: { shotFlight?: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number }
@@ -375,6 +376,19 @@ export function botCommand(read: BotRead): BotAct {
     return pressure(read, enemy)
   }
   if (read.role === 'seeker' && read.carrier !== read.seat && read.snitch?.live) {
+    // A final catch while down by more than its value would concede the match.
+    // Otherwise break pursuit only for a nearby emergency or a passing outlet.
+    const close = dist(self, read.snitch) < 25
+    const help = read.level !== 'easy' && !close
+    if (read.carrier === mateIndex && mate && (read.needGoal ||
+        (help && dist(self, mate) < 85 && enemies.some((e) => dist(e, mate) < 12)))) {
+      return support(read, mate, iron.near)
+    }
+    if (enemy && (read.needGoal || (help && nearOwnHoop(read.team, self) &&
+        dist(enemy, nearestHoop(enemy, planBySeat(read.carrier).team)) < 85))) {
+      return defend(read, iron.near)
+    }
+    if (read.needGoal) return chaseQuaffle(read, iron.near)
     return chaseSnitch(read, tune, iron.near)
   }
 
@@ -528,7 +542,7 @@ function chaseQuaffle(read: BotRead, iron: boolean): BotAct {
 function support(read: BotRead, mate: FlightState, iron: boolean): BotAct {
   const hoop = nearestHoop(mate, read.team)
   const right = flightRight(mate)
-  const along = 0.42
+  const along = Math.min(0.42, 55 / Math.max(1, dist(mate, hoop)))
   const spread = read.level === 'easy' ? 6 : read.level === 'hard' ? 10 : 8
   const side = spread * getWorldScale() * (mate.x > 0 ? -1 : 1)
   const spot = {
@@ -555,10 +569,12 @@ function defend(read: BotRead, iron: boolean): BotAct {
   const cover = read.level !== 'easy' && span < 110 && dist(read.self, hoop) < span + 10
   const stand = cover ? Math.max(0, span - 9) : Math.min(8 * getWorldScale(), span * 0.45)
   const t = stand / span
+  const lead = read.level === 'easy' ? 0 : (1 - t) * Math.min(0.32, span / 250)
+  const velocity = flyerVelocity(carrier)
   const spot = {
-    x: carrier.x + dx * t,
-    y: carrier.y + dy * t,
-    z: carrier.z + dz * t,
+    x: carrier.x + dx * t + velocity.x * lead,
+    y: carrier.y + dy * t + velocity.y * lead,
+    z: carrier.z + dz * t + velocity.z * lead,
   }
   const gap = dist(read.self, spot)
   const recover = Math.hypot(read.self.speed, read.self.slip) < FLIGHT.cruise - 8

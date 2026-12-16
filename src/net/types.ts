@@ -58,6 +58,7 @@ export interface MatchSnapshot {
   impacts?: number[]
   goalTeam: -1 | 0 | 1
   catch: number
+  catchPoints: number
   catchTeam: -1 | 0 | 1
   winner: -1 | 0 | 1
   reason: '' | 'snitch' | 'clock' | 'extra' | 'draw'

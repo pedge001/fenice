@@ -138,6 +138,7 @@ export interface FrameInfo {
   catch: number
   /** Seconds left on the local steal window. The server owns this in a room. */
   tackle: number
+  tackleCool: number
   /** Seconds left on the local hoop shrink. */
   defend: number
   mark: { x: number; y: number; inView: boolean; dist: number } | null
@@ -153,6 +154,7 @@ export interface FrameInfo {
     roleLabel: string
     team: 0 | 1
     goalTeam: -1 | 0 | 1
+    catchPoints: number
     catchTeam: -1 | 0 | 1
     winner: -1 | 0 | 1
     reason: string
@@ -1579,6 +1581,7 @@ export class Game {
       snitchLive: net ? net.snitch.live : this.snitch.live,
       matchOver: net ? net.phase === 'over' : this.snitch.over,
       catch: net ? net.catch : this.snitch.flash,
+      tackleCool: net?.tackleCool?.[this.onlineSeat] ?? 0,
       tackle: this.tacklePaint > 0 ? this.tacklePaint : (net?.tackle?.[this.onlineSeat] ?? 0),
       defend: net?.defend?.[this.onlineSeat] ?? 0,
       mark,
@@ -1594,6 +1597,7 @@ export class Game {
             team,
             goalTeam: net.goalTeam,
             catchTeam: net.catchTeam,
+            catchPoints: net.catchPoints,
             winner: net.winner,
             reason: net.reason,
             banner: net.banner,

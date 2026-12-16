@@ -36,7 +36,7 @@ const idle = {
 check('cruise is 33.75 m/s', FLIGHT.cruise === 33.75, `cruise=${FLIGHT.cruise}`)
 check('a goal is 10', QUAFFLE.goalPoints === 10)
 check('a snitch catch is 30', SNITCH.points === 30)
-check('the cap is 8 minutes', MATCH.seconds === 480)
+check('the cap is 5 minutes', MATCH.seconds === 300)
 check('extra time is 45 seconds', MATCH.extra === 45)
 check('iron balls still knock at 16 m/s', BLUDGER.knockback === 16)
 
@@ -85,7 +85,7 @@ check(
 const clock = fresh()
 clock.phase = 'live'
 for (let i = 0; i < 30; i++) clock.tick(TICK_DT)
-check('the clock counts down', clock.clock < 480 && clock.clock > 478, `clock=${clock.clock}`)
+check('the clock counts down', clock.clock < 300 && clock.clock > 298, `clock=${clock.clock}`)
 
 for (const facing of [-1, 1]) {
   const sim = fresh()
@@ -113,6 +113,15 @@ for (const facing of [-1, 1]) {
   check('play and clock continue on the next tick ' + facing,
     sim.clock < view.clock && sim.quaffle.releases === 1 && sim.quaffle.releaseKind === 'pass' && sim.quaffle.score === 10)
 }
+
+const handoff = fresh()
+handoff.phase = 'live'
+const defended = hoopMarks().find(h => h.x === 0 && h.facing === -1)!
+Object.assign(handoff.states[2], { x: 0, y: defended.y, z: defended.z + 6, yaw: 0 })
+Object.assign(handoff.quaffle, { x: 0, y: defended.y, z: defended.z + 0.4, vz: -40 })
+for (let step = 0; step < 10; step++) handoff.tick(TICK_DT)
+check('handoff while crossing the defended hoop cannot score twice', handoff.states[2].z < defended.z &&
+  handoff.carrier === 2 && handoff.scores[0] === 10 && handoff.quaffle.score === 10)
 
 const parked = fresh()
 parked.phase = 'live'
@@ -241,29 +250,29 @@ function catchAttempt(seat: number, elapsed: number, indigoPoints = 0): MatchSim
 
 const opening = catchAttempt(1, 4)
 check(
-  'early catch earns 30, keeps play live and rests the ember',
-  opening.phase === 'live' && opening.scores[0] === 30 && !opening.view().snitch.live && opening.stats[1].catches === 1,
+  'early catch earns 20, keeps play live and rests the ember',
+  opening.phase === 'live' && opening.scores[0] === 20 && opening.view().catchPoints === 20 && !opening.view().snitch.live && opening.stats[1].catches === 1,
 )
 for (let i = 0; i < 1810; i++) opening.tick(TICK_DT)
 check('ember returns after one minute', opening.view().snitch.live)
-const seeker = catchAttempt(1, 370)
+const seeker = catchAttempt(1, 250)
 check(
-  'a catch ends play in the final two minutes',
+  'a catch ends play in the final minute',
   seeker.phase === 'over' && seeker.reason === 'snitch' && seeker.scores[0] === 30,
   `phase=${seeker.phase} scores=${seeker.scores.join(',')} reason=${seeker.reason}`,
 )
 
-const later = catchAttempt(1, 240)
+const later = catchAttempt(1, 180)
 check(
   'a seeker can still catch after 60 seconds',
-  later.phase === 'live' && later.scores[0] === 30,
+  later.phase === 'live' && later.scores[0] === 20,
   `phase=${later.phase} scores=${later.scores.join(',')} reason=${later.reason}`,
 )
 
 const indigo = catchAttempt(3, 90)
 check(
   'the other seeker can catch for the whole match',
-  indigo.phase === 'live' && indigo.scores[1] === 30,
+  indigo.phase === 'live' && indigo.scores[1] === 20,
   `phase=${indigo.phase} scores=${indigo.scores.join(',')} reason=${indigo.reason}`,
 )
 
@@ -271,9 +280,9 @@ check(
   'postmatch contains catches for all four seats',
   seeker.view().stats?.length === 4 && seeker.view().stats?.[1].catches === 1,
 )
-const behind = catchAttempt(1, 380, 40)
+const behind = catchAttempt(1, 260, 40)
 check('a late catch still awards the higher score the win', behind.winner === 1 && behind.scores[0] === 30)
-const levelCatch = catchAttempt(1, 380, 30)
+const levelCatch = catchAttempt(1, 260, 30)
 check('a late equalizer opens overtime', levelCatch.phase === 'extra' && levelCatch.snitch.live)
 const banked = seeker.scores[0]
 seeker.quaffle.x = north.x
@@ -489,7 +498,7 @@ ws.send(JSON.stringify({ t: 'start' }))
 const state = await statePromise
 const match = state.match as { phase: string; clock: number; scores: number[]; roles: string[] }
 const riders = state.riders as unknown[]
-check('the socket match is on the same server', match.phase === 'countdown' && match.clock === 480 && match.scores[0] === 0 && match.scores[1] === 0, `phase=${match?.phase}`)
+check('the socket match is on the same server', match.phase === 'countdown' && match.clock === 300 && match.scores[0] === 0 && match.scores[1] === 0, `phase=${match?.phase}`)
 check('the socket state has four flyers', riders.length === 4)
 check('roles travel with the state', match.roles[0] === 'Field' && match.roles[1] === 'Seeker', match.roles.join(','))
 

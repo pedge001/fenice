@@ -431,6 +431,7 @@ body.touch-ui .mate-pass {
 }
 
 #tackle-mark span {
+  white-space: nowrap;
   position: absolute;
   left: 50%;
   top: 12px;

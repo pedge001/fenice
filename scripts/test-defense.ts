@@ -36,7 +36,7 @@ check('boost speed is 82.5 m/s', FLIGHT.boostMax === 82.5, `boost=${FLIGHT.boost
 check('world scale stays 5', getWorldScale() === 5, `scale=${getWorldScale()}`)
 check('a goal is 10', QUAFFLE.goalPoints === 10)
 check('a snitch catch is 30', SNITCH.points === 30)
-check('the cap is 8 minutes', MATCH.seconds === 480)
+check('the cap is 5 minutes', MATCH.seconds === 300)
 check('extra time is 45 seconds', MATCH.extra === 45)
 check('the flyer hit body is still 0.6 m', BLUDGER.body === 0.6)
 check('steal reach is a couple of meters', DEFENSE.stealReach === 2.2)
@@ -106,6 +106,8 @@ check(
   `carrier=${connected.carrier} carried=${connected.quaffle.carried} vz=${connected.quaffle.vz.toFixed(2)}`,
 )
 
+check('clean tackle recovers earlier than a miss', connected.view().tackleCool?.[2] === DEFENSE.stealRecovery &&
+  DEFENSE.stealRecovery < DEFENSE.stealCooldown)
 const missed = fresh()
 place(missed, 0, 0, 20, 0, 0, 20)
 place(missed, 2, 0, 20, 1.8, Math.PI, 20)

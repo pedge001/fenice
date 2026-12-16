@@ -32,6 +32,7 @@ export const DEFENSE = {
   stealWindow: 0.36,
   /** Seconds after a miss or a connect. A couple of seconds. */
   stealCooldown: 2.2,
+  stealRecovery: 1.4,
   /** Meters per second. The loose quaffle is nudged toward the tackler. */
   looseSpeed: 12,
   /** Meters. Pulls the loose ball clear of the carrier's chest. */

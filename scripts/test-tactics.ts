@@ -111,3 +111,13 @@ Object.assign(interrupted.quaffle, { carried: true, caughtBy: 0 })
 interrupted.carrier = 0
 for (let i = 0; i < 13; i++) interrupted.tick(TICK_DT)
 check('lost possession cancels the original release', interrupted.quaffle.releases === 0)
+
+const late = setup('normal')
+const seekerRead: BotRead = {
+  ...read, seat: 1, role: 'seeker', level: 'normal', team: 0, carrier: -1, shootLeft: 0,
+  self: late.states[1], riders: late.states, bludgers: [],
+  quaffle: { x: 0, y: 32, z: -60, vx: 0, vy: 0, vz: 0 },
+  snitch: { live: true, x: 80, y: 32, z: -60, vx: 0, vy: 0, vz: 0, speed: 28 },
+}
+check('seeker avoids a losing final catch and pursues the ball',
+  botCommand(seekerRead).cmd.yaw > 0 && botCommand({ ...seekerRead, needGoal: true }).cmd.yaw < 0)
