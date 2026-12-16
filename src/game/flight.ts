@@ -59,7 +59,7 @@ export const FLIGHT_DEFAULTS: FlightTune = {
   drag: 14,
   boostAccel: 80,
   boostDrain: 0.34,
-  /** Slow on purpose. A full refill from empty is 10 s. A pad is the fast path. */
+  /** Slow on purpose. A full refill from empty is 10 s. */
   boostRegen: 0.1,
   boostFloor: 0.16,
   yawRate: 2.35,

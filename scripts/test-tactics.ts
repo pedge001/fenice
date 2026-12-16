@@ -3,7 +3,6 @@ import { matchSpawn } from '../src/game/match-plan.ts'
 import { MatchSim } from '../src/game/match.ts'
 import { hoopMarks } from '../src/game/hoop-marks.ts'
 import { TICK_DT } from '../src/net/types.ts'
-import { stepBoostPads } from '../src/game/boost-pads.ts'
 import { Training } from '../src/game/training.ts'
 
 function check(name: string, ok: boolean) {
@@ -77,16 +76,6 @@ const holds = (['easy', 'normal', 'hard'] as const).map((level) => botCommand({ 
 check('open shot timing varies by difficulty', holds[0] > 0.12 && holds[0] < holds[1] && holds[1] < holds[2])
 self.z = north.z + 25
 check('a close finish uses less windup', botCommand(read).shootLeft < holds[2])
-const pickup = setup('hard')
-const pads = [{ x: 12, y: 32, z: -35, live: true, respawn: 0 }]
-pickup.pads = pads
-pickup.states[0].boost = 0.1
-Object.assign(pickup.quaffle, { z: -120 })
-for (let i = 0; i < 80 && pads[0].live; i++) {
-  pickup.tick(TICK_DT)
-  stepBoostPads(pads, pickup.states, TICK_DT)
-}
-check('bot collects a pad on the way to the ball', !pads[0].live && pickup.states[0].boost > 0.45)
 for (const level of ['easy', 'normal', 'hard'] as const) {
   const match = setup(level)
   Object.assign(match.states[0], { x: -7, z: 0, speed: 18, yaw: 0 })

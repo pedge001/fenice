@@ -17,6 +17,7 @@ import type { Quality } from '../quality'
 const GRADE = {
   uniforms: {
     tDiffuse: { value: null },
+    uFlow: { value: new Vector2() },
     uKick: { value: 0 },
   },
   vertexShader: /* glsl */ `
@@ -29,23 +30,24 @@ const GRADE = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform float uKick;
+    uniform vec2 uFlow;
     varying vec2 vUv;
     void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, col * vec3(0.75, 0.82, 1.16), smoothstep(0.4, 0.0, l) * 0.32);
+      col = mix(col, col * vec3(0.75, 0.82, 1.16), (1. - smoothstep(0., .4, l)) * 0.32);
       col = mix(col, col * vec3(1.08, 0.97, 0.84), smoothstep(0.5, 1.2, l) * 0.38);
-      float vig = smoothstep(0.98, 0.32, length(vUv - 0.5));
+      float vig = 1. - smoothstep(.32, .98, length(vUv - 0.5));
       col *= mix(0.8, 1.0, vig);
-      if (uKick > 0.04) {
-        vec2 d = vUv - 0.5;
-        float r = length(d) + 0.0001;
-        vec2 dir = d / r;
-        vec3 acc = col;
-        for (int i = 1; i <= 5; i++) {
-          acc += texture2D(tDiffuse, vUv - dir * float(i) * 0.007 * uKick).rgb;
+      vec2 d = vUv - .5;
+      float strength = smoothstep(.24, .64, length(d)) * uKick;
+      if (strength > .025) {
+        vec2 stepUV = (d * .011 + uFlow * .004) * strength;
+        vec3 smear = vec3(0.);
+        for (int i = 1; i <= 4; i++) {
+          smear += texture2D(tDiffuse, vUv - stepUV * float(i)).rgb;
         }
-        col = mix(col, acc / 6.0, smoothstep(0.12, 0.7, r) * uKick);
+        col = mix(col, smear * .25, strength * .56);
       }
       gl_FragColor = vec4(col, 1.0);
     }
@@ -55,8 +57,8 @@ const GRADE = {
 export interface Pipeline {
   render: () => void
   setSize: (width: number, height: number) => void
-  setKick: (kick: number) => void
-  disableHeavy: () => void
+  setKick: (kick: number, lateral: number, vertical: number) => void
+  setLevel: (level: number) => void
 }
 
 export function createPipeline(
@@ -67,15 +69,14 @@ export function createPipeline(
 ): Pipeline {
   renderer.toneMapping = ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
+  const base = renderer.getPixelRatio()
+  const ratio = (level: number) => base * [1, .88, .76, .65][level]
   if (!quality.post) {
     return {
       render: () => renderer.render(scene, camera),
       setSize: (w, h) => renderer.setSize(w, h, false),
       setKick: () => undefined,
-      disableHeavy: () => {
-        renderer.setPixelRatio(1)
-        renderer.shadowMap.enabled = false
-      },
+      setLevel: (level) => renderer.setPixelRatio(ratio(level)),
     }
   }
 
@@ -112,15 +113,18 @@ export function createPipeline(
   return {
     render: () => composer.render(),
     setSize: resize,
-    setKick: (kick: number) => {
+    setKick: (kick: number, lateral: number, vertical: number) => {
+      grade.uniforms['uFlow'].value.set(lateral, vertical)
       const uniform = grade.uniforms['uKick']
       if (uniform) uniform.value = kick
     },
-    disableHeavy: () => {
-      if (ssao) ssao.enabled = false
-      if (bloom) bloom.enabled = false
-      renderer.setPixelRatio(1)
-      composer.setPixelRatio(1)
+    setLevel: (level) => {
+      if (ssao) ssao.enabled = level === 0
+      if (bloom) bloom.enabled = level < 3
+      const size = renderer.getSize(new Vector2())
+      renderer.setPixelRatio(ratio(level))
+      composer.setPixelRatio(ratio(level))
+      resize(size.x, size.y)
     },
   }
 }

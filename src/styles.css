@@ -1400,3 +1400,158 @@ body.touch-ui #match-bar {
     height: 44px;
   }
 }
+
+/* Flight circuit */
+.racing
+  :is(
+    #room-chip,
+    #quaffle,
+    #wordmark,
+    #role,
+    #score,
+    #ownership,
+    #guide,
+    #ball-marks,
+    #mate-mark,
+    #mote-mark,
+    #hint,
+    #goal,
+    #incoming,
+    #charge-meter,
+    #tackle-mark,
+    #flight-cue
+  ) {
+  display: none !important;
+}
+#trials-open,
+#trials button,
+#race-hud button,
+#trials select,
+#trials input {
+  font:
+    600 13px Cinzel,
+    serif;
+  color: #ffe3a3;
+  background: #27192c;
+  border: 1px solid #cb9455;
+  border-radius: 18px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+#trials-open,
+#race-start {
+  margin: 0 auto 14px;
+  background: linear-gradient(#ffe2a2, #d79747) !important;
+  color: #321625 !important;
+}
+#trials {
+  margin: auto;
+  width: min(400px, 93vw);
+  max-height: 92dvh;
+  overflow: auto;
+  text-align: center;
+  padding: 24px;
+  border-radius: 20px;
+  border: 1px solid #be874d;
+  color: #ffedcd;
+  background: linear-gradient(145deg, #341d2b, #100e20);
+  box-shadow: 0 20px 80px #08061599;
+}
+#trials::backdrop {
+  background: #12081b77;
+}
+#trials #course {
+  display: block;
+  margin: 15px auto;
+  font-size: 20px;
+}
+#trials #race-back {
+  float: right;
+  font-size: 10px;
+}
+#trials p {
+  margin: 9px auto;
+}
+#trials input {
+  width: 48%;
+  font: 14px sans-serif;
+}
+#race-best,
+#race-note,
+#leaders {
+  font: 13px/1.5 system-ui;
+  color: #e5caae;
+}
+#trials h3 {
+  margin: 12px 0 4px;
+  font:
+    600 15px Cinzel,
+    serif;
+}
+#leaders {
+  text-align: left;
+  padding: 0 23px;
+}
+#leaders li {
+  padding: 5px;
+  border-bottom: 1px solid #ffc66a26;
+}
+#leaders b {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+#race-hud:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 17;
+  text-align: center;
+  background: #180f22df;
+  border: 1px solid #ffc66a70;
+  border-radius: 30px;
+  color: #ffe1a6;
+  padding: 6px;
+  font: 16px system-ui;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#race-hud small {
+  display: block;
+  font-size: 12px;
+  min-width: 150px;
+}
+.racing #room {
+  display: none !important;
+}
+
+#trials,
+.room-card {
+  touch-action: pan-y;
+}
+body:has(#trials[open]) #room {
+  visibility: hidden;
+}
+#trials button:hover,
+#race-hud button:hover {
+  filter: brightness(1.25);
+}
+#trials #race-start {
+  margin: 12px 0 0;
+}
+@media (max-width: 520px) {
+  #race-hud:not([hidden]) {
+    top: 48px;
+    gap: 4px;
+    font-size: 14px;
+  }
+  #race-hud button {
+    padding: 6px 9px;
+  }
+  #race-hud small {
+    font-size: 11px;
+  }
+}

@@ -1,4 +1,3 @@
-import { createBoostPads, stepBoostPads } from '../src/game/boost-pads.ts'
 import { MatchSim } from '../src/game/match.ts'
 import { matchSpawn, MATCH } from '../src/game/match-plan.ts'
 import { hoopMarks } from '../src/game/hoop-marks.ts'
@@ -38,7 +37,6 @@ function defenseTrial(level: AiLevel) {
 for (const level of ['easy', 'normal', 'hard'] as const) {
   let steals = 0,
     saves = 0,
-    pickups = 0,
     guards = 0,
     attempts = 0,
     shots = 0,
@@ -50,11 +48,8 @@ for (const level of ['easy', 'normal', 'hard'] as const) {
   for (let seed = 1; seed <= 20; seed++) {
     const sim = new MatchSim([0, 1, 2, 3].map(matchSpawn), [true, true, true, true], level)
     Object.assign(sim.snitch, createSnitchState(seed))
-    const pads = createBoostPads()
-    sim.pads = pads
     let before = sim.view()
     for (let i = 0; i < 600 / TICK_DT && sim.phase !== 'over'; i++) {
-      const live = pads.map((p) => p.live)
       const releases = sim.quaffle.releases
       sim.tick(TICK_DT)
       const after = sim.view()
@@ -68,8 +63,6 @@ for (const level of ['easy', 'normal', 'hard'] as const) {
         if (sim.quaffle.releaseKind === 'shot') shots++
         else passes++
       }
-      stepBoostPads(pads, sim.states, TICK_DT)
-      pickups += pads.filter((p, i) => live[i] && !p.live).length
     }
     if (sim.phase !== 'over' || sim.elapsed < MATCH.seconds - MATCH.finalWindow - 0.001)
       throw Error(level + ' seed ' + seed)
@@ -93,7 +86,6 @@ for (const level of ['easy', 'normal', 'hard'] as const) {
     steals,
     guards,
     saves,
-    pickups,
     catches,
     extra,
     seconds: [times[0], (times[9] + times[10]) / 2, times.at(-1)!].map(Math.round),

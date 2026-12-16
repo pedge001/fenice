@@ -2,7 +2,6 @@ import { QUAFFLE } from './quaffle.ts'
 import { flyerVelocity } from './possession.ts'
 import { TICK_DT } from '../net/types.ts'
 import { DEFENSE, defendedFacing, nearOwnHoop } from './defense.ts'
-import type { BoostPad } from './boost-pads.ts'
 import { BLUDGER } from './bludger.ts'
 import { FLIGHT, flightForward, flightRight, type FlightCmd, type FlightState } from './flight.ts'
 import { hoopMarks, type HoopMark } from './hoop-marks.ts'
@@ -42,8 +41,8 @@ export const AI_LEVEL: Record<AiLevel, AiTuning> = {
 }
 
 const tactics = {
-  easy: { hold: 0.27, close: 0.23, press: 7, lead: 0, guard: 0.21, horizon: 0.7, refill: 0.23, detour: 12 },
-  normal: { hold: 0.36, close: 0.29, press: 13, lead: 0.15, guard: 0.32, horizon: 1.45, refill: 0.34, detour: 20 },
+  easy: { hold: 0.27, close: 0.23, press: 7, lead: 0, guard: 0.21, horizon: 0.7 },
+  normal: { hold: 0.36, close: 0.29, press: 13, lead: 0.15, guard: 0.32, horizon: 1.45 },
   hard: {
     hold: QUAFFLE.shotFullHold,
     close: 0.34,
@@ -51,8 +50,6 @@ const tactics = {
     lead: 0.25,
     guard: 0.36,
     horizon: 2.5,
-    refill: 0.44,
-    detour: 28,
   },
 }
 
@@ -62,7 +59,6 @@ const BAT_REACH = BLUDGER.reach + 0.45
 
 export interface BotRead {
   defense?: { cool: number; window: number; guard: number; guardCool: number }
-  pads?: readonly BoostPad[]
   seat: number
   team: TeamId
   role: SeatJob
@@ -220,7 +216,7 @@ function wantBoost(
 ): boolean {
   if (opts.iron || opts.arriveSlow) return false
   const tune = AI_LEVEL[level]
-  if (meter < tune.minBoost) return false
+  if (meter <= FLIGHT.boostFloor || meter < tune.minBoost) return false
   const gap1x = gap / getWorldScale()
   if (!opts.recover && gap1x < tune.boostGap) return false
   if (level !== 'hard') return opts.recover ? gap1x >= tune.boostGap : true
@@ -332,32 +328,6 @@ function pressure(read: BotRead, enemy: FlightState): BotAct {
   }
 }
 
-function refill(read: BotRead) {
-  const { self, pads } = read
-  const style = tactics[read.level]
-  if (!pads || self.boost >= style.refill || read.carrier === read.seat) return null
-  const goal = read.role === 'seeker' && read.snitch?.live ? read.snitch : read.quaffle
-  const direct = dist(self, goal)
-  if (direct < 45) return null
-  const mate = read.riders[teammateSeat(read.seat)]
-  let best: BoostPad | null = null
-  let cost = Infinity
-  for (const p of pads) {
-    const distance = dist(self, p)
-    if (!p.live || distance > 85) continue
-    if (mate && mate.boost < style.refill && dist(mate, p) + 5 < distance) continue
-    const extra = distance + dist(p, goal) - direct
-    const turn = aimAngle(self, p)
-    if (extra > style.detour || turn > 1.8) continue
-    const score = extra + distance * 0.24 + turn * 9
-    if (score < cost) {
-      best = p
-      cost = score
-    }
-  }
-  return best
-}
-
 /** One held command. The match calls this on the level's reaction cadence. */
 export function botCommand(read: BotRead): BotAct {
   const tune = AI_LEVEL[read.level]
@@ -404,8 +374,6 @@ export function botCommand(read: BotRead): BotAct {
   ) {
     return pressure(read, enemy)
   }
-  const pad = refill(read)
-  if (pad) return act(steer(self, pad, { thrust: true, boost: false }))
   if (read.role === 'seeker' && read.carrier !== read.seat && read.snitch?.live) {
     return chaseSnitch(read, tune, iron.near)
   }

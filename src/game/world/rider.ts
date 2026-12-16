@@ -32,6 +32,8 @@ export class Rider extends Group {
     new MeshStandardMaterial({ side: DoubleSide, roughness: 0.82, map: cloth[0] }),
   )
   private readonly arms: RidingArm[] = []
+  private load = 0
+  private drift = 0
   private bank = 0
   private wind = 0
   private phase = 0
@@ -184,13 +186,16 @@ export class Rider extends Group {
     this.cape.material.map = cloth[Number(indigo)]
     this.cape.material.emissive.copy(this.fabric.emissive).multiplyScalar(0.52)
   }
-  animate(time: number, dt: number, speed: number, roll: number) {
+  animate(time: number, dt: number, speed: number, roll: number, pitch = 0, slip = 0) {
+    const brace = MathUtils.clamp((24 - speed) / 24, 0, 1)
+    this.load = MathUtils.damp(this.load, pitch * .12 + brace * .17, 6, dt)
+    this.drift = MathUtils.damp(this.drift, MathUtils.clamp(slip / 18,-1,1), 4, dt)
     this.wind = MathUtils.damp(this.wind, Math.min(1, Math.abs(speed) / 52), 5, dt)
     this.phase += dt * (3.3 + this.wind * 3.6)
     this.bank = MathUtils.damp(this.bank, roll, 7, dt)
-    this.chest.rotation.set(-0.128 * this.wind + 0.009 * Math.sin(time * 2.5), 0, this.bank * 0.19)
+    this.chest.rotation.set(this.load - 0.128 * this.wind + 0.009 * Math.sin(time * 2.5), -this.drift * .1, this.bank * 0.19)
     for (const arm of this.arms) arm.pose(this.chest)
-    this.helmet.rotation.set(0.095 * this.wind, -0.54 * this.bank, -0.57 * this.bank)
+    this.helmet.rotation.set(0.095 * this.wind - this.load * .8, -0.34 * this.bank - .2 * roll, -0.57 * this.bank)
     // Pin the shoulder edge. Successive rows trail the bank and lift with airspeed.
     const geo = this.cape.geometry
     const { position, uv } = geo.attributes
@@ -202,7 +207,7 @@ export class Rider extends Group {
       const flap = Math.sin(phase + 3 * x) * (0.025 + 0.058 * this.wind)
       position.setXYZ(
         i,
-        x * (0.41 + 0.36 * t) + t * t * (this.bank * 0.39 + 0.038 * Math.sin(phase)),
+        x * (0.41 + 0.36 * t) + t * t * (this.bank * 0.39 - this.drift * .32 + 0.038 * Math.sin(phase)),
         0.506 - t * (0.57 - 0.42 * this.wind) + (0.013 + t * 0.042) * fold + t * flap,
         -0.11 + t * (0.96 + 0.33 * this.wind) - t * t * (0.52 * x * x + 0.13 * Math.exp(-124 * x * x)),
       )

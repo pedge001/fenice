@@ -1,3 +1,4 @@
+import { createBoard } from './circuit.mjs'
 import http from 'node:http'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join, normalize, sep } from 'node:path'
@@ -37,11 +38,13 @@ function send(res, filePath, cache) {
  */
 export function createFeniceServer() {
   const hub = new RoomHub()
+  const trials = createBoard()
   /** @type {Map<object, string>} */
   const sockets = new Map()
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
+    if (url.pathname.startsWith('/api/trials/')) return trials(req, res, url.pathname.slice(12))
     if (url.pathname === '/health') {
       res.writeHead(200, {
         'content-type': 'application/json; charset=utf-8',
@@ -189,7 +192,6 @@ export function createFeniceServer() {
         tick: state.tick,
         riders: state.riders,
         match: state.match,
-        pads: state.pads,
       })
       for (const [conn, id] of sockets) {
         if (hub.codeOf(id) === state.code) conn.send(payload)

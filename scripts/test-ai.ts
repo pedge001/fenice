@@ -225,16 +225,18 @@ const low = states()
 const poor = brain('hard', 1, low, -1)
 poor.role = 'seeker'
 poor.self = low[1]
-low[1].boost = 0.1
+low[1].boost = 0.2
 low[1].yaw = 0
 low[1].pitch = 0
 const rich = brain('easy', 1, states(), -1)
-rich.self.boost = 0.1
+rich.self.boost = 0.2
 rich.self.yaw = 0
 rich.self.pitch = 0
 const spentHard = botCommand(poor)
 const spentEasy = botCommand(rich)
 check('hard keeps a low boost meter and easy spends it', spentEasy.cmd.boost && !spentHard.cmd.boost, `easy=${spentEasy.cmd.boost} hard=${spentHard.cmd.boost}`)
+rich.self.boost = FLIGHT.boostFloor
+check('easy releases the button when boost stops working', !botCommand(rich).cmd.boost)
 
 const guard = states()
 const wall = brain('normal', 0, guard, 2)

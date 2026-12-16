@@ -58,6 +58,9 @@ stoneMat.onBeforeCompile = (shader) => {
     diffuseColor.rgb*=texture2D(ashlar,stoneP.zy).rgb*w.x
                      +texture2D(ashlar,stoneP.xz).rgb*w.y
                      +texture2D(ashlar,stoneP.xy).rgb*w.z;
+    float baseDamp=1.-smoothstep(.0,.85,stoneP.y);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.51,.58,.63),baseDamp);
+    diffuseColor.rgb+=vec3(.065,.037,.011)*max(stoneN.y,0.);
   `,
     )
 }

@@ -2,7 +2,6 @@ import { snitchVolume } from './snitch.ts'
 import { MatchSim } from './match.ts'
 import { matchSpawn, MATCH } from './match-plan.ts'
 import { hoopMarks } from './hoop-marks.ts'
-import { createBoostPads, stepBoostPads } from './boost-pads.ts'
 import { idleCommand } from './possession.ts'
 import { TICK_DT } from '../net/types.ts'
 import type { FlightCmd } from './flight.ts'
@@ -20,7 +19,6 @@ export type Drill = keyof typeof drills
 /** A private, untimed copy of the match. Resetting a drill recreates every cooldown. */
 export class Training {
   readonly sim = new MatchSim([0, 1, 2, 3].map(matchSpawn), [false, false, false, false])
-  readonly pads = createBoostPads()
   readonly seat: number
   result = ''
   readonly drill: Drill
@@ -81,7 +79,6 @@ export class Training {
     s.hold(this.seat, cmd, action)
     for (let i = 0; i < 4; i++) if (i !== this.seat) s.hold(i, idleCommand())
     s.tick(TICK_DT)
-    stepBoostPads(this.pads, s.states, TICK_DT)
     const stats = s.stats[this.seat]
     if (
       this.drill === 'Pass'

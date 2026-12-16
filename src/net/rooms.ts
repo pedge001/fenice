@@ -1,4 +1,3 @@
-import { boostPadSnapshots, createBoostPads, stepBoostPads, type BoostPad } from '../game/boost-pads.ts'
 import { AI_DEFAULT, isAiLevel } from '../game/ai.ts'
 import { MatchSim } from '../game/match.ts'
 import { planBySeat, planFor, type SeatJob, type TeamId } from '../game/match-plan.ts'
@@ -9,7 +8,6 @@ import {
   CODE_LENGTH,
   SEAT_COUNT,
   TICK_DT,
-  type BoostPadSnapshot,
   type AiLevel,
   type InputMessage,
   type MatchSnapshot,
@@ -68,7 +66,6 @@ interface Room {
   riders: Rider[]
   tick: number
   match: MatchSim | null
-  pads: BoostPad[]
   level: AiLevel
 }
 
@@ -160,7 +157,6 @@ export interface RoomState {
   tick: number
   riders: RiderSnapshot[]
   match: MatchSnapshot | null
-  pads: BoostPadSnapshot[]
 }
 
 /**
@@ -177,7 +173,7 @@ export class RoomHub {
     const id = playerId ?? this.mint()
     const code = this.mintCode()
     const rider = this.makeRider(id, 0)
-    this.rooms.set(code, { code, riders: [rider], tick: 0, match: null, pads: createBoostPads(), level: AI_DEFAULT })
+    this.rooms.set(code, { code, riders: [rider], tick: 0, match: null, level: AI_DEFAULT })
     this.byPlayer.set(id, code)
     return { ok: true, room: this.view(id, code) }
   }
@@ -254,7 +250,6 @@ export class RoomHub {
     for (let seat = 0; seat < SEAT_COUNT; seat++) {
       if (!room.riders.some((rider) => rider.seat === seat)) room.riders.push(this.makeBot(seat))
     }
-    room.pads = createBoostPads()
     const built = this.bindMatch(room)
     if (!built) return { ok: false, reason: 'closed' }
     room.match = built
@@ -267,7 +262,6 @@ export class RoomHub {
     if (!located) return { ok: false, reason: 'unknown' }
     const { code, room } = located
     if (!room.match) return { ok: false, reason: 'closed' }
-    room.pads = createBoostPads()
     const built = this.bindMatch(room)
     if (!built) return { ok: false, reason: 'closed' }
     room.match = built
@@ -369,7 +363,6 @@ export class RoomHub {
             room.match.hold(rider.seat, rider.last, { repeat: true, defend: rider.lastDefend })
           }
         }
-        room.match.pads = room.pads
         room.match.tick(TICK_DT)
       } else {
         for (const rider of room.riders) {
@@ -380,17 +373,11 @@ export class RoomHub {
           rider.last = next.cmd
         }
       }
-      stepBoostPads(
-        room.pads,
-        room.riders.map((rider) => rider.state),
-        TICK_DT,
-      )
       out.push({
         code: room.code,
         tick: room.tick,
         riders: room.riders.map(snapshot),
         match: room.match ? room.match.view() : null,
-        pads: boostPadSnapshots(room.pads),
       })
     }
     return out

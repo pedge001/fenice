@@ -1,4 +1,3 @@
-import type { BoostPad } from './boost-pads.ts'
 import { hoopMarks } from './hoop-marks.ts'
 import { AI_LEVEL, botCommand, type AiLevel } from './ai.ts'
 import { ARENA } from './arena.ts'
@@ -136,7 +135,6 @@ export class MatchSim {
   private returnIn = 0
   private looseAge = 0
   private saved = false
-  pads: readonly BoostPad[] = []
   readonly stats = Array.from({ length: 4 }, () => ({ goals: 0, assists: 0, steals: 0, saves: 0, catches: 0 }))
 
   private threat(seat: number) {
@@ -394,7 +392,6 @@ export class MatchSim {
       if (this.aiCool[seat] > 1e-6) continue
       const quaffle = this.quaffle
       const act = botCommand({
-        pads: this.pads,
         defense: this.guard[seat],
         seat,
         team: planBySeat(seat).team,

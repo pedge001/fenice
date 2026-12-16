@@ -135,17 +135,9 @@ export type ServerMessage =
   | { t: 'welcome'; playerId: string; code: string; seat: number; seats: SeatInfo[]; level: AiLevel }
   | { t: 'room'; code: string; seats: SeatInfo[]; level: AiLevel }
   | { t: 'seat'; seat: number; team: 0 | 1; role: 'field' | 'seeker' }
-  | { t: 'state'; tick: number; riders: RiderSnapshot[]; match: MatchSnapshot | null; pads: BoostPadSnapshot[] }
+  | { t: 'state'; tick: number; riders: RiderSnapshot[]; match: MatchSnapshot | null }
   | { t: 'left' }
   | { t: 'error'; reason: 'unknown' | 'full' | 'busy' | 'taken' | 'closed' }
-
-/** A boost pad the server is willing to admit. The client draws it and does not refill from it. */
-export interface BoostPadSnapshot {
-  x: number
-  y: number
-  z: number
-  live: boolean
-}
 
 /** Later modes plug in beside free flight. The world stays put. */
 export type ModeId = 'flight' | 'match'

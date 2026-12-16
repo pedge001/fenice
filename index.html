@@ -97,6 +97,44 @@
         <button id="brake" type="button" aria-label="Brake">Brake</button>
       </div>
     </div>
+    <div id="race-hud" hidden>
+      <button id="race-exit">Exit</button>
+      <div>
+        <strong></strong>
+        <small></small>
+      </div>
+      <button id="race-retry">Retry</button>
+    </div>
+    <dialog id="trials">
+      <button id="race-back">Back</button>
+      <div class="room-kicker">Fenice · Time trials</div>
+      <select id="course" aria-label="Course"></select>
+      <p id="race-result"></p>
+      <p id="race-best"></p>
+      <form id="publish" hidden>
+        <input
+          required
+          pattern="[a-zA-Z0-9_\-]{2,14}"
+          maxlength="14"
+          placeholder="Public alias"
+          aria-label="Public alias"
+          title="2–14 letters, digits, underscores or dashes"
+        />
+        <button>Share run</button>
+      </form>
+      <p id="race-note"></p>
+      <label>
+        Ghost
+        <select id="ghost">
+          <option value="local">Personal best</option>
+          <option value="leader">Course record</option>
+          <option value="none">Off</option>
+        </select>
+      </label>
+      <button id="race-start">Fly course</button>
+      <h3>Course leaders</h3>
+      <ol id="leaders"></ol>
+    </dialog>
     <div id="lesson" hidden>
       <strong></strong>
       <button id="retry" type="button">Retry</button>
@@ -116,6 +154,7 @@
           </div>
         </form>
         <div id="academy">
+          <button id="trials-open" type="button">Time trials · Race a ghost</button>
           <p class="room-kicker">Training arena</p>
           <div id="drills"></div>
           <p class="room-note">Solo drills · No clock · Unlimited retries</p>

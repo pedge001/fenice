@@ -122,6 +122,8 @@ export function createMountains(): Mesh {
   const indices: number[] = []
   const count = 768
   for (let layer = 0; layer < 3; layer++) {
+    const mist = new Color('#f6aa81')
+    const cool = new Color('#433b61')
     const tint = new Color(['#854f54', '#c57762', '#ffae7d'][layer])
     for (let i = 0; i <= count; i++) {
       const angle = (i * Math.PI * 2) / count
@@ -136,6 +138,10 @@ export function createMountains(): Mesh {
         const r = radius - (5 - row) * (11 + 7 * detail + 4 * fbm2(x * 15 + row, z * 15))
         positions.push(x * r, ((h + 16) * row) / 5 - 16, z * r)
         const col = tint.clone().multiplyScalar(0.65 + 0.25 * detail + 0.05 * row)
+        // Backlit crests and warm layers of valley mist, cooler away from the sunset.
+        const light = Math.pow(Math.max(0, x * SUN_DIR.x + z * SUN_DIR.z), 5)
+        col.lerp(cool, (1 - light) * (0.54 - layer * 0.1))
+        col.lerp(mist, (1 - row / 5) ** 2 * 0.46 + light * (row === 5 ? 0.55 : 0.19))
         colors.push(col.r, col.g, col.b)
         if (i && row) {
           const k = base + row

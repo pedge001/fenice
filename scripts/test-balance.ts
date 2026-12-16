@@ -108,5 +108,6 @@ check('bot guards an incoming attack', !!botCommand(read).defend)
 Object.assign(read.self, { x: 0, y: 30, z: 0, boost: 0.1 })
 Object.assign(sim.quaffle, { x: 0, y: 30, z: -100 })
 read.carrier = -1
-read.pads = [{ x: 10, y: 30, z: -35, live: true, respawn: 0 }]
-check('low boost bot steers to an available pad', botCommand(read).cmd.yaw > 0)
+check('depleted bot can recharge', !botCommand(read).cmd.boost)
+read.level = 'easy'
+check('easy bot releases boost below the activation floor', !botCommand(read).cmd.boost)

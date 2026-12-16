@@ -657,6 +657,11 @@ document.querySelectorAll<HTMLButtonElement>('#pick-role button').forEach((butto
 })
 
 roomFly?.addEventListener('click', () => setCollapsed(true))
+const trialsButton = document.querySelector<HTMLButtonElement>('#trials-open')!
+trialsButton.hidden = !!tune
+trialsButton.onclick = () => {
+  if (!selfId && !roomCode && !tune) game.trials.menu()
+}
 function startDrill(name: Drill) {
   if (selfId || roomCode) return
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()

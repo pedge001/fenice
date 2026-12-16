@@ -26,7 +26,7 @@ npm start
 npm test
 ```
 
-checks the flight model, the boost meter (it drains only while boost is held, refills slowly while it is not, does nothing at empty until the meter passes a small floor, and a pitch pickup refills a chunk then respawns), the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and a late catch ends regulation), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), empty-seat AI (a field seat passes and shoots, a seeker chases, easy misses more shots than hard, and an empty seat is filled by that seat's role), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
+checks the flight model, the boost meter (it drains only while boost is held, refills slowly while it is not, does nothing at empty until the meter passes a small floor), the quaffle rules (hoop crossing, shot charge, pass lob, catch, and the carry speed drop), the possession swap (the seat follows a catch, a missed pass does not switch, the camera blend is 0.18 s), the iron balls (orbit, bat window, knock, and the 16 m/s hit), the snitch (it flees, only the seeker catches it, the catch is 30, and a late catch ends regulation), room codes (create, join, a full room, and that a client cannot set its own position), the match (two teams, an 8-minute clock, goals at 10, iron-ball knockback, a snitch catch that ends it, and one AI teammate in an empty seat), empty-seat AI (a field seat passes and shoots, a seeker chases, easy misses more shots than hard, and an empty seat is filled by that seat's role), the teammate cue (on-screen ring, edge arrow, and a pass highlight only for the carrier's teammate), and off-screen ball chips (quaffle, snitch, and each iron ball, omitted when that ball is already on screen, and kept off the teammate cue).
 
 ## Fly
 
@@ -51,7 +51,7 @@ A marker sits on your teammate while they are on screen. Off screen, an arrow at
 
 `?tune=1` opens a flight tuner (world scale from 3× to 6×, speeds, accel, brake, boost, turn, bank, pitch, mouse sensitivity, invert Y, FOV, sway, stall, drag). World scale grows the stadium. The broom stays human-sized. Without that flag the built-in defaults are used, including a 4× stadium. Add `?touch=1` to force the on-screen controls.
 
-Boost spends the meter on the right only while Shift or the Boost button is held, and refills slowly when you let go. At or below a small floor the button does nothing until the meter climbs past it again. Four ember markers around the pitch each restore a chunk of the meter and return after about 20 seconds. In a room the server owns the meter and those markers. The client sends the boost button and draws both. Cruise stays 27 m/s. Boost still raises the cap to 66 m/s and kicks the field of view. Wind is procedural and starts after the first tap or key. Sound mutes all effects.
+Boost spends the meter on the right only while Shift or the Boost button is held, and refills slowly when you let go. At or below a small floor the button does nothing until the meter climbs past it again. In a room the server owns the meter. Cruise stays 27 m/s. Boost still raises the cap to 66 m/s and kicks the field of view. Wind is procedural and starts after the first tap or key. Sound mutes all effects.
 
 Phones default to the medium graphics tier. Desktops start on high (bloom, a light ambient-occlusion pass, denser crowd and clouds). `?quality=low`, `medium`, or `high` forces a tier. If the frame time stays high, the high tier drops its heavy passes.
 
@@ -127,10 +127,22 @@ From the room menu, choose Shoot, Pass, Tackle, Defend or Seek. Each drill start
 | Normal | Every 200 ms | 360 ms | 290 ms | 1.45 s |
 | Hard | Every 100 ms | 450 ms | 340 ms | 2.50 s |
 
-Easy players favor the closest hoop. Normal and Hard weigh the turn, distance and defenders in each lane. Bots shorten their windup near goal or under pressure. They match speed before tackling, move into a shot's path and time their guard around its predicted crossing. Riders with low boost consider the extra distance to a live pickup and yield to a closer teammate who also needs it. Hard seekers pursue at Normal cadence until the final two minutes, then react twice as often.
+Easy players favor the closest hoop. Normal and Hard weigh the turn, distance and defenders in each lane. Bots shorten their windup near goal or under pressure. They match speed before tackling, move into a shot's path and time their guard around its predicted crossing. Hard seekers pursue at Normal cadence until the final two minutes, then react twice as often.
 
-Run `npm run balance` to compare 20 seeded matches per difficulty. The clock excludes stoppages. Pickup counts include incidental collections. The separate defense trial sends the same 72 edge shots at each level to compare defenders independently of their opponents.
+Run `npm run balance` to compare 20 seeded matches per difficulty. The clock excludes stoppages. The separate defense trial sends the same 72 edge shots at each level to compare defenders independently of their opponents.
 
 ## Licenses
 
 See `licenses/` and `ASSETS.md`. Three.js, Vite, TypeScript, and vite-plugin-pwa are MIT or Apache-2.0 as shipped in their packages. Cinzel is SIL OFL 1.1. The quaffle and hoop meshes are original. Their surface maps are Poly Haven CC0. The rest of the scene is generated in the client.
+
+## Time trials
+
+Open **Time trials** from the lobby. Meadow Run is a low, forgiving sprint. Spire Ascent requires lateral movement and a climb. Fly the six gold gates in order within 90 seconds. A dim ring previews the following gate. You can turn back through a missed gate, press B to retry or use Exit to return to the course menu. Use Shift or Boost for speed and release to replenish the meter. All modes use passive recharge.
+
+Personal bests stay in browser storage per course. Choose a personal or course-record ghost to compare checkpoint times. A negative split means you are ahead. The ghost fades within two metres. Flight tuning disables trials.
+
+**Share run** submits a public alias and control inputs. The Node server replays the controls at 30 Hz using standard physics, calculates fractional crossings and ranks the ten fastest runs on each course. Only the fastest tape is served for racing. Aliases are unauthenticated. Verification checks that the flight was possible and cannot distinguish human from automated input.
+
+Run `npm run build` then `npm start` for the shared board. Vite alone supports local runs. The single-server board defaults to `trials.local` in the working directory. For Railway, mount a persistent volume at `/data` and set `FENICE_BOARD_FILE=/data/trials.local` to keep times across deploys. Keep this file outside the public assets. A multi-instance deployment needs shared storage.
+
+Low passes bend the grass and leave a short wake. The broom and grip bank together. Reduced motion skips dynamic turf, rider animation and directional blur. Sustained slow frames lower internal resolution in three steps. The renderer restores a step after six seconds of headroom.

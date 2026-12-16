@@ -1,3 +1,6 @@
+import { AdaptiveQuality } from './render/adaptive'
+import { meadow } from './world/downwash'
+import { Trials } from './trials'
 import {
   ACESFilmicToneMapping,
   DirectionalLight,
@@ -19,7 +22,6 @@ import { BROOM_AXIS } from './broom-axis'
 import { Training, type Drill } from './training'
 import { shotVelocity, passExitSpeed } from './quaffle'
 import { riderPoint, passLead } from './possession'
-import { boostPadSnapshots, createBoostPads, rescaleBoostPads, stepBoostPads, type BoostPad } from './boost-pads'
 import {
   FLIGHT,
   boostEngaged,
@@ -30,10 +32,9 @@ import {
   type FlightCmd,
   type FlightState,
 } from './flight'
-import { createBoostMarker } from './world/boost-marker'
 import { createPredictor, predictStep, reconcile, sampleRemote, stateFromSnapshot, type Predictor, type RemoteSample } from '../net/predict'
 import { spawnForSeat } from '../net/rooms'
-import { SEAT_COUNT, TICK_DT, type BoostPadSnapshot, type MatchSnapshot, type RiderSnapshot } from '../net/types'
+import { SEAT_COUNT, TICK_DT, type MatchSnapshot, type RiderSnapshot } from '../net/types'
 import { applyCarrySpeed, createQuaffleState, QUAFFLE, shotMeter, type QuaffleState } from './quaffle'
 import {
   applyKnock,
@@ -69,7 +70,7 @@ import { Rider } from './world/rider'
 import { createBroom, FIRST_PERSON_OFFSET } from './world/broom'
 import { createHoops } from './world/hoops'
 import { createQuaffleMesh } from './world/quaffle-mesh'
-import { createPitch, pitchScaleUniform } from './world/pitch'
+import { createPitch, pitchScaleUniform, riderGround } from './world/pitch'
 import { getWorldScale, onWorldScale, viewNow } from './scale'
 import { createSky } from './world/sky'
 import { createSparks } from './world/sparks'
@@ -166,6 +167,8 @@ export class Game {
   private readonly scene = new Scene()
   private readonly world = new Group()
   private readonly camera: PerspectiveCamera
+  private readonly grass: ReturnType<typeof meadow> | null
+  readonly trials: Trials
   private readonly input: Input
   private readonly flyers: [FlightState, FlightState] = [createFlightState(), createFlightState()]
   private readonly seats = createSeatFollow()
@@ -195,10 +198,6 @@ export class Game {
   private readonly mote = new Vector3()
   private readonly bludgers: [BludgerState, BludgerState] = createBludgers()
   private readonly bludgerMeshes: [Group, Group]
-  private readonly pads: BoostPad[] = createBoostPads()
-  private readonly padMeshes: Group[]
-  /** Server pad list while a room owns the flyer. Null until the first snapshot. */
-  private netPads: BoostPadSnapshot[] | null = null
   private readonly bat: Group
   private readonly swing = createSwing()
   private readonly guards = createRiderGuards()
@@ -230,7 +229,7 @@ export class Game {
   private fingerHold = 0
   /** Steal-window seconds for a still. A live match uses the server snapshot. */
   private tacklePaint = 0
-  private samples: number[] = []
+  private readonly adaptive = new AdaptiveQuality()
   private presented = false
   private running = false
   private resolveReady: (() => void) | null = null
@@ -317,6 +316,8 @@ export class Game {
     const trees = createTrees(quality)
     if (trees) this.world.add(trees)
     this.world.add(createPitch())
+    this.grass = this.reduced ? null : meadow(quality.tier === 'low' ? 3600 : 12000)
+    if (this.grass) this.scene.add(this.grass.mesh)
     this.world.add(createStadium(quality))
     if (!this.reduced) this.world.add(createSparks(quality.embers * 24))
     this.scene.add(this.world, this.wake.line)
@@ -351,12 +352,19 @@ export class Game {
     this.bludgerMeshes = [createBludgerMesh(0), createBludgerMesh(1)]
     this.scene.add(this.bludgerMeshes[0])
     this.scene.add(this.bludgerMeshes[1])
-    this.padMeshes = this.pads.map(() => createBoostMarker())
-    for (const mesh of this.padMeshes) this.scene.add(mesh)
     this.scene.add(this.snitchView.root)
     this.trails = new Trails(this.scene, this.camera, quality)
     this.pipeline = createPipeline(this.renderer, this.scene, this.camera, quality)
     this.input = new Input(canvas, stick, stickThumb, thrust, brake, boost, pass, shoot, bat, seeker, tackle, defend)
+    this.trials = new Trials(this.scene, broom, (active) => {
+      this.rematch()
+      if (active) this.feel.sound.unlock()
+      this.mateRig.visible = !active
+      if (this.quaffleMesh) this.quaffleMesh.visible = !active
+      for (const mesh of this.bludgerMeshes) mesh.visible = !active
+      this.snitchView.root.visible = !active
+      this.bat.visible = false
+    }, (finish) => this.feel.sound.play(finish ? 'goal' : 'catch', 0, 1))
     this.carryLocal.set(QUAFFLE.carry.x, QUAFFLE.carry.y, QUAFFLE.carry.z)
     this.resize()
     window.addEventListener('resize', this.resize)
@@ -408,7 +416,7 @@ export class Game {
     if (!p || !this.predictor) return
     const riders = p.sim.states.map((s, seat) => ({ ...s, seat, id: String(seat), seq: 0 }))
     this.predictor.state = { ...p.sim.states[p.seat] }
-    this.applyNetState({ riders, match: p.sim.view(), pads: boostPadSnapshots(p.pads) })
+    this.applyNetState({ riders, match: p.sim.view() })
   }
 
   /** True while this client is inside a match the server is running. */
@@ -425,7 +433,6 @@ export class Game {
     this.onlineSeat = seat
     this.netMatch = null
     this.predictor = createPredictor(spawnForSeat(seat))
-    this.netPads = null
     this.onlinePose = this.predictor.state
     this.onlineAcc = 0
     this.remotes.clear()
@@ -449,7 +456,6 @@ export class Game {
     this.wake.clear()
     this.practice = null
     this.predictor = null
-    this.netPads = null
     this.onlinePose = null
     this.selfId = ''
     this.netMatch = null
@@ -463,12 +469,11 @@ export class Game {
 
   /** Record server poses. The local flyer reconciles; the match objects are copied. */
   applyNetState(
-    msg: { riders: RiderSnapshot[]; match?: MatchSnapshot | null; pads?: BoostPadSnapshot[] },
+    msg: { riders: RiderSnapshot[]; match?: MatchSnapshot | null },
     now = performance.now() / 1000,
   ): void {
     const predictor = this.predictor
     if (!predictor) return
-    this.netPads = msg.pads ?? []
     const riders = msg.riders
     const previous = this.netMatch
     this.netMatch = msg.match ?? null
@@ -703,6 +708,17 @@ export class Game {
     this.last = now
     this.elapsed += dt
     simTime.value = 14 + this.elapsed
+    if (this.trials.active) {
+      this.input.takeActions()
+      this.input.defense()
+      const state = this.trials.tick(now, () => this.input.frame())
+      if (!state) return
+      Object.assign(this.flyers[0], state)
+      this.poseRigs()
+      this.placeCamera(0)
+      this.present(dt, this.trials.boosting)
+      return
+    }
     if (this.shotHold) {
       this.poseRigs()
       this.placeCamera(this.seats.seat)
@@ -725,7 +741,6 @@ export class Game {
     if (actions.seeker) this.toggleRole()
     if (this.input.touched) this.feel.sound.unlock()
     this.stepWorld(dt, cmd, actions)
-    stepBoostPads(this.pads, this.flyers, dt)
     const seat = this.seatState()
     this.present(dt, boostEngaged(cmd, seat.boost))
   }
@@ -841,7 +856,7 @@ export class Game {
       const rig = this.remoteRigs[slot]
       slot += 1
       if (!rig || !pose) continue
-      if (!this.reduced) this.remoteRiders[slot - 1].animate(this.elapsed + slot, dt, pose.speed, pose.roll)
+      if (!this.reduced) this.remoteRiders[slot - 1].animate(this.elapsed + slot, dt, pose.speed, pose.roll, pose.pitch, pose.slip)
       this.remoteRiders[slot - 1].setSide(samples[samples.length - 1].seat >= 2)
       rig.visible = true
       this.poseObject(rig, pose)
@@ -1192,22 +1207,6 @@ export class Game {
     mesh.rotation.set(this.quaffle.travel * 1.4, this.quaffle.travel * 0.6, 0)
   }
 
-  /** Solo pads are local. In a room the meshes follow the server snapshot. */
-  private syncPads(): void {
-    const source = this.predictor ? this.netPads : this.pads
-    for (let i = 0; i < this.padMeshes.length; i++) {
-      const mesh = this.padMeshes[i]
-      const pad = source?.[i]
-      if (!pad?.live) {
-        mesh.visible = false
-        continue
-      }
-      mesh.visible = true
-      mesh.position.set(pad.x, pad.y, pad.z)
-      if (!this.reduced) mesh.rotation.y = this.elapsed * 0.6
-    }
-  }
-
   private syncBludgers(): void {
     for (let i = 0; i < 2; i++) {
       const ball = this.bludgers[i]
@@ -1483,17 +1482,24 @@ export class Game {
       const rider = this.riders[i]
       const pilot = this.onlinePose ?? this.flyers[i]
       if (rider.visible && !this.reduced && !this.onlinePose)
-        rider.animate(this.elapsed + i, dt, pilot.speed, pilot.roll)
+        rider.animate(this.elapsed + i, dt, pilot.speed, pilot.roll, pilot.pitch, pilot.slip)
       // Offset the entire first-person model together, keeping the center sightline clear.
       const offset = rider.visible ? 0 : FIRST_PERSON_OFFSET
       this.mounts[i].position.x = offset
+      // The grip and shaft move as one rigid assembly. Never deform the shaft or move the aim ray.
+      if (!this.reduced) {
+        const mount = this.mounts[i]
+        mount.rotation.x = damp(mount.rotation.x, -pilot.pitch * .036 - (boosting && !rider.visible ? .026 : 0), 8, dt)
+        mount.rotation.z = damp(mount.rotation.z, pilot.roll * .045, 9, dt)
+        mount.position.y = damp(mount.position.y, -.012 * Math.min(1, Math.abs(pilot.slip) / 16), 7, dt)
+      }
       this.sleeves[i].visible = !rider.visible
       if (rider.visible) continue
       const hand = this.gloves[i]
       const carrying = this.netMatch
         ? this.netMatch.carrier === this.onlineSeat
         : this.quaffle.carried && this.seats.carrier === i
-      const lift = carrying ? 1 : 0
+      const lift = carrying && !this.trials.active ? 1 : 0
       const sway = this.reduced ? 0 : Math.sin(this.elapsed * 2.5 + i) * 0.009
       const lean = this.reduced ? 0 : pilot.roll
       hand.position.x = damp(hand.position.x, 0.17 - offset + 0.056 * lift - 0.048 * lean, 12, dt)
@@ -1505,11 +1511,15 @@ export class Game {
     this.light()
     const state = this.seatState()
     const air = Math.hypot(state.speed, state.slip)
+    riderGround.value.set(state.x, state.y, state.z)
+    this.grass?.update(state, dt)
     const kick = boosting ? 1 : Math.max(0, (air - 24) / 34)
-    this.syncPads()
-    this.pipeline.setKick(this.reduced ? 0 : Math.min(1, kick + this.feel.skim * 0.42))
+    const lateral = state.slip / 22 - state.roll * .66
+    const vertical = state.vy / 20 + .4 * Math.sin(state.pitch)
+    this.trails.streaks.position.set(lateral * .09, vertical * .08, 0)
+    this.pipeline.setKick(this.reduced ? 0 : Math.min(1, kick + this.feel.skim * .42), lateral, vertical)
     const carried = this.netMatch ? this.netMatch.carrier >= 0 : this.quaffle.carried
-    if (this.reduced || carried || this.quaffle.goalFlash > 0 || this.quaffleMesh === null) this.wake.clear()
+    if (this.trials.active || this.reduced || carried || this.quaffle.goalFlash > 0 || this.quaffleMesh === null) this.wake.clear()
     else
       this.wake.step(dt, this.quaffle, this.netMatch ? this.netMatch.releaseKind === 'pass' : this.quaffle.passFlight)
     this.pipeline.render()
@@ -1522,7 +1532,7 @@ export class Game {
     const balls = this.ballCues(mateCue, mark?.inView === true)
     const owner = net ? net.carrier : this.quaffle.carried ? this.seats.carrier : -1
     const me = net ? this.onlineSeat : this.seats.seat
-    const charge = this.chargeMeter(net)
+    const charge = this.trials.active ? 0 : this.chargeMeter(net)
     this.onFrame({
       owner:
         owner < 0
@@ -1536,7 +1546,7 @@ export class Game {
       stats: net?.stats,
       respawn: net?.respawn ?? 0,
       lead: charge === 0,
-      guide: owner === me ? this.guide(charge) : [],
+      guide: !this.trials.active && owner === me ? this.guide(charge) : [],
       boost: state.boost,
       speed: air,
       stall: state.stall,
@@ -1646,7 +1656,6 @@ export class Game {
       this.quaffle.z *= k
     }
     rescaleBludgers(this.bludgers, prev, next)
-    rescaleBoostPads(this.pads, prev, next)
     this.snitch.x *= k
     this.snitch.y *= k
     this.snitch.z *= k
@@ -1670,10 +1679,7 @@ export class Game {
 
   private adapt(dt: number): void {
     if (this.shot || this.elapsed < 3.5) return
-    this.samples.push(dt)
-    if (this.samples.length < 40) return
-    const avg = this.samples.reduce((a, b) => a + b, 0) / this.samples.length
-    this.samples = []
-    if (avg > 0.022) this.pipeline.disableHeavy()
+    const level = this.adaptive.sample(dt)
+    if (level !== undefined) this.pipeline.setLevel(level)
   }
 }
