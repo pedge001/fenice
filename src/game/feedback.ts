@@ -1,3 +1,4 @@
+import { planBySeat } from './match-plan.ts'
 import { clamp } from './math.ts'
 import type { Vec } from './quaffle.ts'
 
@@ -66,7 +67,7 @@ export class PossessionCues {
       if (this.owner === self) cue = kind
     }
     if (owner !== this.owner && owner >= 0) {
-      const turnover = online && this.passer >= 0 && t - this.thrownAt < 4 && owner < 2 !== this.passer < 2
+      const turnover = online && this.passer >= 0 && t - this.thrownAt < 4 && planBySeat(owner).team !== planBySeat(this.passer).team
       if (owner === self) cue = turnover ? 'intercept' : 'catch'
       else if (turnover && this.passer === self) cue = 'lost'
       this.passer = -1

@@ -22,7 +22,7 @@ import {
 import { BROOM_AXIS } from './broom-axis'
 import { Training, type Drill } from './training'
 import { shotVelocity, passExitSpeed } from './quaffle'
-import { riderPoint, passLead } from './possession'
+import { riderPoint, passLead, receivePoint } from './possession'
 import {
   FLIGHT,
   boostEngaged,
@@ -34,7 +34,7 @@ import {
 } from './flight'
 import { createPredictor, predictStep, previewFlight, reconcile, sampleRemote, stateFromSnapshot, type Predictor, type RemoteSample } from '../net/predict'
 import { spawnForSeat } from '../net/rooms'
-import { SEAT_COUNT, TICK_DT, type MatchSnapshot, type RiderSnapshot } from '../net/types'
+import { type AiLevel, TICK_DT, type MatchSnapshot, type RiderSnapshot } from '../net/types'
 import { stepRiderFlight, createQuaffleState, QUAFFLE, shotMeter, type QuaffleState } from './quaffle'
 import {
   applyKnock,
@@ -81,7 +81,8 @@ import { createTown } from './world/town'
 import { SUN_DIR, crowdCheer, simCamera, simTime, stadiumTime } from './world/uniforms'
 import { Trails } from './fx/trails'
 import { clamp, damp } from './math'
-import { teammateSeat } from './match-plan'
+import { SEAT_PLAN, matchSpawn, planBySeat, passingTarget, teammateSeat } from './match-plan'
+import { MatchSim } from './match'
 import {
   BALL_BOX,
   BALL_GAP,
@@ -218,6 +219,13 @@ export class Game {
   private readonly gloves: Object3D[]
   private readonly riders = [new Rider(), new Rider()]
   private readonly remoteRiders: Rider[] = []
+  private readonly tags = SEAT_PLAN.slice(1).map(() => {
+    const tag = document.createElement('span')
+    tag.className = 'rider-tag'
+    tag.hidden = true
+    document.querySelector('#hud')!.append(tag)
+    return tag
+  })
   private readonly remotes = new Map<string, (RemoteSample & { seat: number })[]>()
   private readonly remoteRigs: Object3D[] = []
   private onNetInput: ((cmd: FlightCmd, seq: number, action: ActionCmd) => void) | null = null
@@ -340,7 +348,7 @@ export class Game {
     this.mateRig.name = 'teammate-rig'
     this.mateRig.add(mateBroom, this.riders[1])
     this.scene.add(this.mateRig)
-    for (let i = 0; i < SEAT_COUNT - 1; i++) {
+    for (let i = 0; i < SEAT_PLAN.length - 1; i++) {
       const remote = new Object3D()
       remote.name = 'room-rider'
       remote.visible = false
@@ -406,6 +414,15 @@ export class Game {
     this.onNetInput = send
   }
 
+  solo: MatchSim | null = null
+  startSolo(level: AiLevel, seat = 0) {
+    this.enterOnline(String(seat), seat)
+    this.shotHold = false
+    this.fingerHold = 0
+    this.solo = new MatchSim(SEAT_PLAN.map(p => matchSpawn(p.seat)), SEAT_PLAN.map(p => p.seat !== seat), level)
+    this.syncLocal()
+  }
+
   practice: Training | null = null
   train(drill: Drill) {
     const practice = new Training(drill)
@@ -413,14 +430,14 @@ export class Game {
     this.fingerHold = 0
     this.practice = practice
     this.shotHold = false
-    this.syncPractice()
+    this.syncLocal()
   }
-  private syncPractice() {
-    const p = this.practice
-    if (!p || !this.predictor) return
-    const riders = p.sim.states.map((s, seat) => ({ ...s, seat, id: String(seat), seq: 0 }))
-    this.predictor.state = { ...p.sim.states[p.seat] }
-    this.applyNetState({ riders, match: p.sim.view() })
+  private syncLocal() {
+    const sim = this.solo ?? this.practice?.sim
+    if (!sim || !this.predictor) return
+    const riders = sim.states.map((s, seat) => ({ ...s, seat, id: String(seat), seq: 0 }))
+    this.predictor.state = { ...sim.states[this.onlineSeat] }
+    this.applyNetState({ riders, match: sim.view() })
   }
 
   /** True while this client is inside a match the server is running. */
@@ -433,6 +450,7 @@ export class Game {
     this.input.steering.cancel()
     this.feel.reset()
     this.wake.clear()
+    this.solo = null
     this.practice = null
     this.selfId = playerId
     this.onlineSeat = seat
@@ -460,6 +478,7 @@ export class Game {
     this.input.steering.cancel()
     this.feel.reset()
     this.wake.clear()
+    this.solo = null
     this.practice = null
     this.predictor = null
     this.onlinePose = null
@@ -765,6 +784,14 @@ export class Game {
     const simulate =
       (!!this.practice || !phase || phase === 'live' || phase === 'extra') &&
       !this.practice?.result
+    if (this.solo && phase === 'countdown') {
+      this.onlineAcc += dt
+      while (this.onlineAcc >= TICK_DT) {
+        this.onlineAcc -= TICK_DT
+        this.solo.tick(TICK_DT)
+        this.syncLocal()
+      }
+    }
     if (!simulate || phase === 'countdown') this.input.steering.cancel()
     if (!simulate) {
       this.input.frame()
@@ -784,10 +811,18 @@ export class Game {
         const defense = this.input.defense()
         action.tackle = defense.tackle
         action.defend = defense.defend
+        if (this.solo) {
+          this.solo.hold(this.onlineSeat, cmd, { ...action, shoot: action.shootHeld, hold: action.shootHold })
+          this.solo.tick(TICK_DT)
+          this.onlineBoost = boostEngaged(cmd, this.solo.states[this.onlineSeat].boost)
+          this.syncLocal()
+          if (this.solo.phase === 'over') break
+          continue
+        }
         if (this.practice) {
           this.practice.step(cmd, { ...action, shoot: action.shootHeld, hold: action.shootHold })
           this.onlineBoost = boostEngaged(cmd, this.practice.sim.states[this.practice.seat].boost)
-          this.syncPractice()
+          this.syncLocal()
           if (this.practice.result) {
             if (document.pointerLockElement) document.exitPointerLock()
             break
@@ -864,12 +899,18 @@ export class Game {
     const used = new Set<Object3D>()
     for (const [id, samples] of this.remotes) {
       if (id === this.selfId) continue
-      const pose = sampleRemote(samples, now)
+      const pose = this.solo ? samples.at(-1) : sampleRemote(samples, now)
       const rig = this.remoteRigs[slot]
       slot += 1
       if (!rig || !pose) continue
       if (!this.reduced) this.remoteRiders[slot - 1].animate(this.elapsed + slot, dt, pose.speed, pose.roll, pose.pitch, pose.slip)
-      this.remoteRiders[slot - 1].setSide(samples[samples.length - 1].seat >= 2)
+      const seat = samples[samples.length - 1].seat
+      this.remoteRiders[slot - 1].setSide(planBySeat(seat).team === 1)
+      rig.userData.seat = seat
+      // Preserve contact distances up close, keep distant silhouettes readable.
+      const me = this.seatState()
+      const range = Math.hypot(me.x - pose.x, me.y - pose.y, me.z - pose.z)
+      rig.scale.setScalar(this.netMatch && !this.practice ? clamp(range / 20, 1, 4.5) : 1)
       rig.visible = true
       this.poseObject(rig, pose)
       this.feel.contact(rig, this.seatState(), dt)
@@ -1260,6 +1301,34 @@ export class Game {
    * In a room, the pose and the carrier are the server snapshot. Solo flight has no server,
    * so it reads the local flyer the match already simulates.
    */
+  private markRiders() {
+    const net = this.netMatch
+    const me = this.seatState()
+    const occupied: { x: number; y: number }[] = []
+    this.remoteRigs.forEach((rig, i) => {
+      const tag = this.tags[i]
+      tag.hidden = true
+      if (!net || this.practice || !rig.visible) return
+      const seat = rig.userData.seat
+      const p = rig.position
+      const { ahead, ndcX, ndcY } = this.projectNdc(p.x, p.y + 1.35 * rig.scale.x, p.z)
+      if (!ahead || Math.abs(ndcX) > .96 || Math.abs(ndcY) > .85) return
+      const x = (ndcX + 1) * innerWidth / 2, y = (1 - ndcY) * innerHeight / 2
+      const plan = planBySeat(seat)
+      const carrier = seat === net.carrier
+      const distance = Math.hypot(me.x-p.x, me.y-p.y, me.z-p.z)
+      const label = carrier || (distance < 130 && !occupied.some(a => Math.abs(x-a.x) < 85 && Math.abs(y-a.y) < 26))
+      if (label) occupied.push({ x, y })
+      tag.hidden = false
+      tag.classList.toggle('indigo', plan.team === 1)
+      tag.classList.toggle('carrier', carrier)
+      tag.style.left = x + 'px'
+      tag.style.top = y + 'px'
+      const text = label ? net.roles[seat] + (carrier ? ' • Ball' : '') : ''
+      if (tag.textContent !== text) tag.textContent = text
+    })
+  }
+
   private mateCue(): FrameInfo['mate'] {
     const box = document.body.classList.contains('touch-ui') ? CUE_BOX.phone : CUE_BOX.desktop
     let wx: number
@@ -1328,17 +1397,16 @@ export class Game {
     return offscreenBallCues(spots, box, gap, reserved)
   }
 
-  /** Latest server pose for the other seat on this side. Not a client prediction. */
-  private serverMate(): { x: number; y: number; z: number } | null {
-    const want = teammateSeat(this.onlineSeat)
-    if (want < 0 || want > 3) return null
-    const now = performance.now() / 1000
+  private serverMate() {
+    const riders: FlightState[] = []
+    riders[this.onlineSeat] = this.seatState()
     for (const samples of this.remotes.values()) {
-      const tagged = samples[samples.length - 1]
-      if (!tagged || tagged.seat !== want) continue
-      return sampleRemote(samples, now)
+      const last = samples[samples.length - 1]
+      if (last) riders[last.seat] = { ...createFlightState(), ...last }
     }
-    return null
+    const want = passingTarget(this.onlineSeat, riders, flightForward(this.seatState()))
+    const rider = riders[want]
+    return rider ? { ...rider, bot: this.netMatch?.bots?.[want] === true } : null
   }
 
   private guide(charge: number) {
@@ -1354,8 +1422,10 @@ export class Game {
     if (charge === 0) {
       const mate = this.netMatch ? this.serverMate() : this.flyers[otherFlyer(this.seats.seat)]
       if (mate) {
-        const v = flyerVelocity({ ...createFlightState(), ...mate })
-        const p = passLead(start, passExitSpeed(state.speed), mate, v, this.aim)
+        const speed = passExitSpeed(state.speed)
+        const p = 'bot' in mate && mate.bot
+          ? receivePoint(start, speed, mate, TICK_DT)
+          : passLead(start, speed, mate, flyerVelocity(mate), this.aim)
         project(p.x, p.y, p.z)
       }
     } else {
@@ -1549,6 +1619,7 @@ export class Game {
     const team: 0 | 1 = this.onlineSeat < 2 ? 0 : 1
     const roleLabel = net?.roles[this.onlineSeat] ?? ''
     const mark = this.moteMark()
+    this.markRiders()
     const mateCue = this.mateCue()
     const balls = this.ballCues(mateCue, mark?.inView === true)
     const owner = net ? net.carrier : this.quaffle.carried ? this.seats.carrier : -1
@@ -1560,9 +1631,9 @@ export class Game {
           ? 'Free ball'
           : owner === me
             ? 'You have the ball'
-            : owner === teammateSeat(me)
-              ? 'Teammate has ball'
-              : (owner < 2 ? 'Ember' : 'Indigo') + ' · ' + net?.roles[owner],
+            : planBySeat(owner).team === planBySeat(me).team
+              ? (net ? net.roles[owner] + ' has the ball' : 'Teammate has ball')
+              : (planBySeat(owner).team === 0 ? 'Ember' : 'Indigo') + ' · ' + net?.roles[owner],
       threat: net?.threats?.[me] ?? '',
       stats: net?.stats,
       respawn: net?.respawn ?? 0,

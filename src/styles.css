@@ -926,6 +926,7 @@ body.match-on #room.is-collapsed {
   opacity: 0.86;
 }
 
+#solo-play,
 #room-create,
 #room-join,
 #room-fly,
@@ -1079,7 +1080,7 @@ body.match-on #room.is-collapsed {
   box-shadow: inset 0 0 0 5px #170f18, inset 0 0 0 6px #dca75e4d, 0 20px 64px #14091677;
 }
 .room-kicker::before, .room-kicker::after { content: ' ◆ '; }
-#room-create, #room-start {
+#solo-play, #room-start {
   background: linear-gradient(#ffda91, #d59649);
   color: #311922;
   border-radius: 4px;
@@ -1241,7 +1242,7 @@ body.match-on #room.is-collapsed {
   white-space: nowrap;
   color: #ffac76;
 }
-#results tr:nth-child(n + 3) td:first-child {
+#results tr.indigo td:first-child {
   color: #b8caff;
 }
 @media (max-width: 480px) {
@@ -1611,3 +1612,34 @@ body:has(#trials[open]) #room {
 #charge-meter[data-shot="Release"] #charge-fill { background: #ffe191; box-shadow: 0 0 10px #ffcd5d; }
 #charge-meter[data-shot="Overcharged"]::before { color: #ff956f; }
 #goal.scoring { font-size: clamp(14px, 2vw, 30px); }
+
+#solo-options { display: flex; gap: 8px; margin-bottom: 10px; }
+body[data-room] #solo-options { display: none; }
+#solo-play { flex: 1; letter-spacing: .08em; }
+#solo-level {
+  color: var(--gold-2);
+  background: #271c26;
+  border: 1px solid #dca75e80;
+  border-radius: 4px;
+  padding: 0 8px;
+}
+.rider-tag {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 10px));
+  color: #ffb36d;
+  font: 600 11px system-ui;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #070311, 0 0 4px #070311;
+}
+.rider-tag.indigo { color: #a8ceff; }
+.rider-tag::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 2px);
+  left: calc(50% - 4px);
+  border-inline: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  filter: drop-shadow(0 1px 2px #13091a);
+}
+.rider-tag.carrier { background: #13091acf; border: 1px solid; border-radius: 10px; padding: 2px 6px; }

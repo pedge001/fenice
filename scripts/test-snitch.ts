@@ -42,7 +42,7 @@ check(
   `rx=${vol.rx} rz=${vol.rz}`,
 )
 
-check('world scale default is 5', scale === 5 && scale === WORLD_SCALE_DEFAULT)
+check('world scale default is 6.65', scale === 6.65 && scale === WORLD_SCALE_DEFAULT)
 const home = snitchSpawn()
 check(
   'spawn sits in the default pitch',

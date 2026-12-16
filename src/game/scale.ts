@@ -1,7 +1,7 @@
 import { clamp } from './math.ts'
 
 /** Stadium multiplier. The broom, the rider, and the quaffle stay at 1. */
-export const WORLD_SCALE_DEFAULT = 5
+export const WORLD_SCALE_DEFAULT = 6.65
 export const WORLD_SCALE_MIN = 3
 export const WORLD_SCALE_MAX = 7
 

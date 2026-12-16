@@ -76,7 +76,7 @@ function shotFrom(level: AiLevel, yaw: number): { goal: boolean; shot: boolean; 
   const rider = match.states[0]
   rider.x = hoop.x
   rider.y = hoop.y
-  rider.z = hoop.z + 70
+  rider.z = hoop.z + 93.1 // Same angular size as the old 70 m fixture at 5×.
   rider.yaw = yaw
   rider.pitch = 0
   rider.roll = 0
@@ -269,7 +269,7 @@ const filled = empty.every((seat) => {
   const plan = SEAT_PLAN[seat.seat]
   return seat.bot && seat.role === plan.role && seat.team === plan.team
 })
-check('an empty seat is filled by an AI of that seat\'s role', empty.length === 3 && filled, empty.map((seat) => `${seat.seat}:${seat.role}:${seat.bot}`).join(','))
+check('an empty seat is filled by an AI of that seat\'s role', empty.length === 9 && filled, empty.map((seat) => `${seat.seat}:${seat.role}:${seat.bot}`).join(','))
 check('the match runs at the room level', hub.matchLevel(host.room.playerId) === 'hard')
 const locked = hub.setLevel(host.room.playerId, 'easy')
 check('the level locks once the match starts', !locked.ok && locked.reason === 'closed' && hub.aiLevel(host.room.code) === 'hard')
@@ -287,7 +287,7 @@ check(
 )
 
 check(
-  'cruise, boost, goal, snitch, and the clock stay on the 5× defaults',
+  'cruise, boost, goal, snitch, and the clock stay on the 6.65× defaults',
   FLIGHT.cruise === 33.75 && FLIGHT.boostMax === 82.5 && QUAFFLE.goalPoints === 10 && MATCH.seconds === 300 && MATCH.extra === 45,
 )
 
@@ -333,7 +333,7 @@ const statePromise = nextMessage(ws, (msg) => msg.t === 'state' && (msg as { mat
 ws.send(JSON.stringify({ t: 'start' }))
 const state = await statePromise
 const riders = state.riders as { id: string }[]
-check('the started room still has the empty seats', riders.length === 4, `riders=${riders.length}`)
+check('the started room still has the empty seats', riders.length === 10, `riders=${riders.length}`)
 
 ws.close()
 server.closeAllConnections()

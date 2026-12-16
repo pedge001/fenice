@@ -418,7 +418,7 @@ console.log(
 )
 const spawn = createFlightState()
 const view = viewNow()
-check('world scale defaults to 5', scale === 5 && scale === WORLD_SCALE_DEFAULT)
+check('world scale defaults to 6.65', scale === 6.65 && scale === WORLD_SCALE_DEFAULT)
 check('tune range is 3× to 7×', WORLD_SCALE_MIN === 3 && WORLD_SCALE_MAX === 7)
 check('cruise is 33.75 m/s', FLIGHT.cruise === 33.75)
 check('boost is 82.5 m/s', FLIGHT.boostMax === 82.5)
@@ -437,13 +437,13 @@ check(
 check('fog follows the default scale', view.fogNear === 78 * scale && view.fogFar === 680 * scale, `near=${view.fogNear} far=${view.fogFar}`)
 check('camera far plane follows the default scale', view.cameraFar === 1600 * scale, `far=${view.cameraFar}`)
 check(
-  'cruise crosses the pitch in about 14 s',
-  cruiseCross.seconds > 14 && cruiseCross.seconds < 14.5,
+  'cruise crosses the pitch in about 19 s',
+  cruiseCross.seconds > 18.7 && cruiseCross.seconds < 19.2,
   `t=${cruiseCross.seconds.toFixed(3)} speed=${cruiseCross.endSpeed.toFixed(2)}`,
 )
 check(
-  'boost crosses the pitch in under 6 s',
-  boostCross.seconds > 5.5 && boostCross.seconds < 6,
+  'boost crosses the pitch in under 8 s',
+  boostCross.seconds > 7.5 && boostCross.seconds < 8,
   `t=${boostCross.seconds.toFixed(3)} speed=${boostCross.endSpeed.toFixed(2)}`,
 )
 check('floor stays at broom height', FLIGHT.minY === ARENA.minY)

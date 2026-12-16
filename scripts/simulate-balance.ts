@@ -1,5 +1,5 @@
 import { MatchSim } from '../src/game/match.ts'
-import { matchSpawn, MATCH } from '../src/game/match-plan.ts'
+import { matchSpawn, MATCH, SEAT_PLAN } from '../src/game/match-plan.ts'
 import { hoopMarks } from '../src/game/hoop-marks.ts'
 import { QUAFFLE } from '../src/game/quaffle.ts'
 import type { AiLevel } from '../src/game/ai.ts'
@@ -46,14 +46,14 @@ for (const level of ['easy', 'normal', 'hard'] as const) {
     catches = 0,
     extra = 0
   for (let seed = 1; seed <= 20; seed++) {
-    const sim = new MatchSim([0, 1, 2, 3].map(matchSpawn), [true, true, true, true], level)
+    const sim = new MatchSim(SEAT_PLAN.map(p => matchSpawn(p.seat)), SEAT_PLAN.map(() => true), level)
     Object.assign(sim.snitch, createSnitchState(seed))
     let before = sim.view()
     for (let i = 0; i < 600 / TICK_DT && sim.phase !== 'over'; i++) {
       const releases = sim.quaffle.releases
       sim.tick(TICK_DT)
       const after = sim.view()
-      for (let seat = 0; seat < 4; seat++) {
+      for (let seat = 0; seat < sim.states.length; seat++) {
         if (after.defend?.[seat] && !before.defend?.[seat]) guards++
         if ((after.tackle?.[seat] || after.tackleCool?.[seat]) && !before.tackle?.[seat] && !before.tackleCool?.[seat])
           attempts++

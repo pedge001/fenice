@@ -55,7 +55,7 @@
         <div id="charge-sweet" title="Sweet spot"></div>
       </div>
       <button id="sound" type="button" aria-pressed="true" aria-label="Game sound on">Sound</button>
-      <p id="hint">Click to look · W thrust · Z turn around · G ball cam · Hold S to brake and hover · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · T tackles · Hold R to defend · V seeker</p>
+      <p id="hint">Click to look · W thrust · Z turn around · G ball cam · Hold S to brake and hover · A D slide · Space up · Shift boost · Hold F to shoot · E passes to the marked rider · Q bats · T tackles · Hold R to defend · V seeker</p>
       <p id="goal" aria-live="polite"></p>
       <p id="incoming" aria-live="polite">Incoming</p>
       <p id="stall" aria-live="polite">Stall</p>
@@ -145,9 +145,15 @@
     </div>
     <section id="room" aria-label="Room">
       <div class="room-card">
-        <p class="room-kicker">Together</p>
-        <h2 id="room-title">Open a room</h2>
-        <p id="room-status">Create a room and share the code, or join with one. Four seats, two a side.</p>
+        <p class="room-kicker">Fenice</p>
+        <h2 id="room-title">Play a match</h2>
+        <p id="room-status">Five riders per side. Play against AI or invite up to three friends, two players per team.</p>
+        <div id="solo-options">
+          <button id="solo-play" type="button">Single player</button>
+          <select id="solo-level" aria-label="Single player AI difficulty">
+            <option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option>
+          </select>
+        </div>
         <button id="room-create" type="button">Create room</button>
         <form id="room-join-form">
           <label for="room-code-input">Join with a code</label>

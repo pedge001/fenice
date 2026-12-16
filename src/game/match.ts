@@ -23,8 +23,8 @@ import {
 } from './bludger.ts'
 import { flightForward, type FlightCmd, type FlightState } from './flight.ts'
 import { clamp } from './math.ts'
-import { MATCH, matchSpawn, planBySeat, roleLabel, teammateSeat, type TeamId } from './match-plan.ts'
-import { createSeatFollow, flyerVelocity, idleCommand, passDirection, riderPoint, segmentHitsRider } from './possession.ts'
+import { MATCH, matchSpawn, planBySeat, roleLabel, passingTarget, type TeamId } from './match-plan.ts'
+import { createSeatFollow, flyerVelocity, idleCommand, receiveCommand, receivePoint, passDirection, riderPoint, segmentHitsRider } from './possession.ts'
 import {
   crossesHoop,
   stepRiderFlight,
@@ -97,7 +97,7 @@ function blankGuard(): Guard {
 }
 
 /**
- * One 2v2 match. The room server is the only caller that advances a live game.
+ * Shared simulation for local solo play, drills and server-authoritative rooms.
  * Tests call the same `tick`. Flight uses `stepFlight`. Cruise is not touched.
  */
 export class MatchSim {
@@ -121,14 +121,15 @@ export class MatchSim {
   readonly quaffle: QuaffleState = createQuaffleState()
   readonly bludgers: [BludgerState, BludgerState] = createBludgers()
   readonly snitch: SnitchState = createSnitchState(7)
-  private readonly swings: SwingState[] = [createSwing(), createSwing(), createSwing(), createSwing()]
-  private readonly guards: RiderGuard[] = createRiderGuards(4)
-  private readonly held: Held[] = [blankHeld(), blankHeld(), blankHeld(), blankHeld()]
-  private readonly impacts = [0, 0, 0, 0]
-  private readonly contact = [0, 0, 0, 0]
+  private readonly swings: SwingState[]
+  private readonly guards: RiderGuard[]
+  private readonly held: Held[]
+  private readonly impacts
+  private readonly contact
   private handoffUntil = 0
   private aiWait = 0
-  private readonly aiCool = [0, 0, 0, 0]
+  private readonly aiCool
+  private passer = -1
   private passTo = -1
   private passUntil = 0
   private assister = -1
@@ -136,7 +137,7 @@ export class MatchSim {
   private returnIn = 0
   private looseAge = 0
   private saved = false
-  readonly stats = Array.from({ length: 4 }, () => ({ goals: 0, assists: 0, steals: 0, saves: 0, catches: 0 }))
+  readonly stats
 
   private threat(seat: number) {
     const self = this.states[seat]
@@ -172,12 +173,20 @@ export class MatchSim {
   shotFrom = -1
   /** Where that shot left the hand. */
   shotOrigin: Vec = { x: 0, y: 0, z: 0 }
-  private readonly guard: Guard[] = [blankGuard(), blankGuard(), blankGuard(), blankGuard()]
+  private readonly guard: Guard[]
   /** Practice level for every empty seat. The room sets this before the countdown. */
   readonly level: AiLevel
 
   constructor(states: FlightState[], bots: boolean[], level: AiLevel = 'normal') {
     this.states = states
+    this.stats = states.map(() => ({ goals: 0, assists: 0, steals: 0, saves: 0, catches: 0 }))
+    this.aiCool = states.map(() => 0)
+    this.contact = states.map(() => 0)
+    this.impacts = states.map(() => 0)
+    this.guard = states.map(() => blankGuard())
+    this.held = states.map(() => blankHeld())
+    this.guards = createRiderGuards(states.length)
+    this.swings = states.map(() => createSwing())
     this.bots = bots.slice()
     this.level = level
     states.forEach((state, seat) => Object.assign(state, matchSpawn(seat)))
@@ -278,6 +287,7 @@ export class MatchSim {
     const q = this.quaffle
     return {
       phase: this.phase,
+      bots: this.bots.slice(),
       respawn: this.returnIn,
       threats: this.states.map((_, i) => this.threat(i)),
       stats: this.phase === 'over' ? this.stats.map((s) => ({ ...s })) : undefined,
@@ -404,7 +414,8 @@ export class MatchSim {
     for (let seat = 0; seat < this.states.length; seat++) {
       const state = this.states[seat]
       const slot = this.held[seat]
-      const cmd = scaleStick(slot.cmd, this.guards[seat]?.stick ?? 1)
+      const receiving = this.bots[seat] && seat === this.passTo && this.quaffle.passFlight && this.elapsed <= this.passUntil
+      const cmd = receiving ? receiveCommand : scaleStick(slot.cmd, this.guards[seat]?.stick ?? 1)
       const carrying = this.quaffle.carried && this.carrier === seat
       stepRiderFlight(state, cmd, dt, carrying)
       if (slot.shootLeft > 0 && !this.bots[seat]) slot.shootLeft = Math.max(0, slot.shootLeft - dt)
@@ -558,21 +569,19 @@ export class MatchSim {
     let shoot = false
     if (carrier >= 0) {
       const slot = this.held[carrier]
-      const mate = this.states[teammateSeat(carrier)]
       aim = slot.aim ?? flightForward(this.states[carrier])
-      pass = slot.pass
+      const target = slot.pass ? passingTarget(carrier, this.states, this.bots[carrier] ? null : aim) : -1
+      const mate = this.states[target]
+      pass = slot.pass && !!mate
       shoot = slot.shoot
       if (pass && mate) {
         const from = riderPoint(this.states[carrier], QUAFFLE.carry)
-        aim = passDirection(
-          from,
-          passExitSpeed(this.states[carrier].speed),
-          mate,
-          flyerVelocity(mate),
-          slot.aim ?? undefined,
-        )
-        this.passTo = teammateSeat(carrier)
-        this.passUntil = this.elapsed + 5
+        const speed = passExitSpeed(this.states[carrier].speed)
+        const meet = this.bots[target] ? receivePoint(from, speed, mate, dt) : mate
+        aim = passDirection(from, speed, meet, this.bots[target] ? { x: 0, y: 0, z: 0 } : flyerVelocity(mate), slot.aim ?? undefined)
+        this.passTo = target
+        this.passer = carrier
+        this.passUntil = this.elapsed + (this.bots[target] ? Math.min(5, Math.hypot(meet.x - from.x, meet.y - from.y, meet.z - from.z) / speed + .55) : 5)
       }
       q.caughtBy = carrier
     }
@@ -650,7 +659,8 @@ export class MatchSim {
     }
     if (q.carried) {
       if (carrier < 0) {
-        this.assister = q.caughtBy === this.passTo ? teammateSeat(q.caughtBy) : -1
+        this.assister = q.caughtBy === this.passTo ? this.passer : -1
+        this.aiCool[q.caughtBy] = 0
         this.passTo = -1
       }
       this.carrier = q.caughtBy
@@ -664,7 +674,7 @@ export class MatchSim {
     if (team === null) return
     if (this.scorer >= 0 && teamOf(this.scorer) === team) {
       this.stats[this.scorer].goals++
-      if (this.assister >= 0 && this.assister === teammateSeat(this.scorer)) this.stats[this.assister].assists++
+      if (this.assister >= 0 && this.assister !== this.scorer && teamOf(this.assister) === teamOf(this.scorer)) this.stats[this.assister].assists++
     }
     this.assister = this.scorer = -1
     this.scores[team] += QUAFFLE.goalPoints

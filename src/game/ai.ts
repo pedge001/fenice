@@ -5,7 +5,7 @@ import { DEFENSE, defendedFacing, nearOwnHoop } from './defense.ts'
 import { BLUDGER } from './bludger.ts'
 import { FLIGHT, flightForward, flightRight, type FlightCmd, type FlightState } from './flight.ts'
 import { hoopMarks, type HoopMark } from './hoop-marks.ts'
-import { planBySeat, teammateSeat, type SeatJob, type TeamId } from './match-plan.ts'
+import { planBySeat, passingTarget, type SeatJob, type TeamId } from './match-plan.ts'
 import { clamp } from './math.ts'
 import { getWorldScale } from './scale.ts'
 import type { AiLevel } from '../net/types.ts'
@@ -26,18 +26,18 @@ export interface AiTuning {
   shootSlop: number
   /** Teammate shot quality must beat ours by this much before a pass. Smaller passes sooner. */
   passMargin: number
-  /** Boost to close a gap at least this long, in 1× meters. */
+  /** Boost to close a gap at least this long, in meters. */
   boostGap: number
   /** Refuse boost below this fraction of the meter. Higher keeps more in reserve. */
   minBoost: number
-  /** Start matching the snitch's speed inside this gap, in 1× meters. */
+  /** Start matching the snitch's speed inside this gap, in meters. */
   catchEase: number
 }
 
 export const AI_LEVEL: Record<AiLevel, AiTuning> = {
-  easy: { react: 0.3, shootSlop: 0.22, passMargin: 0.28, boostGap: 16, minBoost: 0.06, catchEase: 3 },
-  normal: { react: 0.2, shootSlop: 0.15, passMargin: 0.12, boostGap: 9, minBoost: 0.2, catchEase: 8 },
-  hard: { react: 0.1, shootSlop: 0.07, passMargin: 0.04, boostGap: 5, minBoost: 0.32, catchEase: 14 },
+  easy: { react: 0.3, shootSlop: 0.22, passMargin: 0.28, boostGap: 80, minBoost: 0.06, catchEase: 15 },
+  normal: { react: 0.2, shootSlop: 0.15, passMargin: 0.12, boostGap: 45, minBoost: 0.2, catchEase: 40 },
+  hard: { react: 0.1, shootSlop: 0.07, passMargin: 0.04, boostGap: 25, minBoost: 0.32, catchEase: 70 },
 }
 
 const tactics = {
@@ -218,9 +218,9 @@ function wantBoost(
   if (opts.iron || opts.arriveSlow) return false
   const tune = AI_LEVEL[level]
   if (meter <= FLIGHT.boostFloor || meter < tune.minBoost) return false
-  const gap1x = gap / getWorldScale()
-  if (!opts.recover && gap1x < tune.boostGap) return false
-  if (level !== 'hard') return opts.recover ? gap1x >= tune.boostGap : true
+
+  if (!opts.recover && gap < tune.boostGap) return false
+  if (level !== 'hard') return opts.recover ? gap >= tune.boostGap : true
   const seconds = meter / FLIGHT.boostDrain
   const closing = (FLIGHT.boostMax - FLIGHT.cruise) * seconds
   return closing > gap * 0.2
@@ -334,7 +334,7 @@ export function botCommand(read: BotRead): BotAct {
   const tune = AI_LEVEL[read.level]
   const self = read.self
   const iron = ironRead(self, read.bludgers)
-  const mateIndex = teammateSeat(read.seat)
+  const mateIndex = passingTarget(read.seat, read.riders, null)
   const mate = read.riders[mateIndex]
   const enemies = read.riders.filter((_, index) => planBySeat(index).team !== read.team)
 
@@ -361,8 +361,18 @@ export function botCommand(read: BotRead): BotAct {
 
   const enemy = read.carrier >= 0 && planBySeat(read.carrier).team !== read.team ? read.riders[read.carrier] : null
   const style = tactics[read.level]
+  const home = read.team === 0 ? 1 : -1
+  const s = getWorldScale()
+  const ball = read.quaffle
+  const ally = read.carrier >= 0 && !enemy ? read.riders[read.carrier] : null
+  if (read.carrier === read.seat) {
+    if (mate && (read.role === 'goalie' || read.role === 'defender')) {
+      return act(steer(self, mate, { brake: true }), { pass: true })
+    }
+    return playBall(read, tune, mate, enemies, iron.near)
+  }
   if (enemy || read.carrier < 0) {
-    const cover = coverShot(read)
+    const cover = read.role === 'goalie' && !nearOwnHoop(read.team, self) ? null : coverShot(read)
     if (cover) {
       if (enemy && dist(self, enemy) < style.press) return { ...pressure(read, enemy), defend: cover.defend }
       return cover
@@ -371,18 +381,46 @@ export function botCommand(read: BotRead): BotAct {
   if (
     enemy &&
     dist(self, enemy) < style.press &&
-    (read.role === 'field' || dist(self, enemy) < 7 || !read.snitch?.live)
+    (read.role !== 'seeker' || dist(self, enemy) < 7 || !read.snitch?.live)
   ) {
     return pressure(read, enemy)
   }
-  if (read.role === 'seeker' && read.carrier !== read.seat && read.snitch?.live) {
+  // Keep the last two lines distinct even when the ball crosses midfield.
+  if (read.role === 'goalie') {
+    const ring = nearestHoop(ball, read.team === 0 ? 1 : 0)
+    const threat = clamp((home * ball.z / s - 6) / 21, 0, 1)
+    const spot = { x: ring.x * threat, y: 14.6*s + (ring.y - 14.6*s)*threat, z: ring.z - home * 8 }
+    const gap = dist(self, spot)
+    if (read.carrier < 0 && !ball.shotFlight && dist(self, ball) < 16) return chaseQuaffle(read, iron.near)
+    if (gap < 7) return act(steer(self, ball, { brake: true }))
+    return act(steer(self, spot, { thrust: gap > 24, brake: gap < 12, boost: gap > 45 && !iron.near }))
+  }
+  if (read.role === 'defender') {
+    if (enemy && home * enemy.z > -4*s) return defend(read, iron.near)
+    if (read.carrier < 0 && home * ball.z > 9*s && !ball.shotFlight) return chaseQuaffle(read, iron.near)
+    const spot = { x: clamp(ball.x * .55, -13*s, 13*s), y: clamp(ball.y, 7*s, 14*s),
+      z: home * clamp(18*s + home * ball.z * .32, 7*s, 28*s) }
+    const gap = dist(self, spot)
+    return act(steer(self, gap < 9 ? ball : spot, { brake: gap < 10, thrust: gap > 30 }))
+  }
+  if (read.role === 'wing') {
+    const field = read.riders[read.team * 2]
+    if (enemy) return pressure(read, enemy)
+    if (ally) return support(read, ally, iron.near)
+    if (field && dist(field, ball) + 8 < dist(self, ball) && dist(self, ball) > 25) {
+      return support(read, field, iron.near)
+    }
+    return chaseQuaffle(read, iron.near)
+  }
+  if (read.role === 'seeker' && read.snitch?.live) {
     // A final catch while down by more than its value would concede the match.
     // Otherwise break pursuit only for a nearby emergency or a passing outlet.
     const close = dist(self, read.snitch) < 25
     const help = read.level !== 'easy' && !close
-    if (read.carrier === mateIndex && mate && (read.needGoal ||
-        (help && dist(self, mate) < 85 && enemies.some((e) => dist(e, mate) < 12)))) {
-      return support(read, mate, iron.near)
+    const attacking = ally && read.riders.length > 4 && !close && home * ally.z < 0
+    const underPressure = ally && help && dist(self, ally) < 85 && enemies.some(e => dist(e, ally) < 12)
+    if (ally && (read.needGoal || attacking || underPressure)) {
+      return support(read, ally, iron.near)
     }
     if (enemy && (read.needGoal || (help && nearOwnHoop(read.team, self) &&
         dist(enemy, nearestHoop(enemy, planBySeat(read.carrier).team)) < 85))) {
@@ -392,13 +430,9 @@ export function botCommand(read: BotRead): BotAct {
     return chaseSnitch(read, tune, iron.near)
   }
 
-  if (read.carrier === read.seat) {
-    return playBall(read, tune, mate, enemies, iron.near)
-  }
-
   if (read.carrier < 0) return chaseQuaffle(read, iron.near)
 
-  if (read.carrier === mateIndex && mate) return support(read, mate, iron.near)
+  if (ally) return support(read, ally, iron.near)
 
   return defend(read, iron.near)
 }
@@ -417,7 +451,7 @@ function chaseSnitch(read: BotRead, tune: AiTuning, iron: boolean): BotAct {
     z: mote.z + mote.vz * lead,
   }
   const gap = dist(self, mote)
-  const ease = tune.catchEase * getWorldScale()
+  const ease = tune.catchEase
   const arriveSlow = gap < ease
   const air = Math.hypot(self.speed, self.slip)
   let thrust = gap > 4
@@ -544,7 +578,8 @@ function support(read: BotRead, mate: FlightState, iron: boolean): BotAct {
   const right = flightRight(mate)
   const along = Math.min(0.42, 55 / Math.max(1, dist(mate, hoop)))
   const spread = read.level === 'easy' ? 6 : read.level === 'hard' ? 10 : 8
-  const side = spread * getWorldScale() * (mate.x > 0 ? -1 : 1)
+  const lane = read.role === 'wing' ? -1 : read.role === 'seeker' ? 1 : (mate.x > 0 ? -1 : 1)
+  const side = spread * getWorldScale() * lane
   const spot = {
     x: mate.x + (hoop.x - mate.x) * along + right.x * side,
     y: mate.y + (hoop.y - mate.y) * along,

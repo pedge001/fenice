@@ -1,7 +1,7 @@
 import { hoopMarks } from '../src/game/hoop-marks.ts'
 import { FLIGHT, stepFlight } from '../src/game/flight.ts'
 import { riderPoint } from '../src/game/possession.ts'
-import { MATCH, matchSpawn, SEAT_PLAN } from '../src/game/match-plan.ts'
+import { MATCH, matchSpawn, passingTarget, SEAT_PLAN } from '../src/game/match-plan.ts'
 import { MatchSim } from '../src/game/match.ts'
 import { BLUDGER } from '../src/game/bludger.ts'
 import { QUAFFLE } from '../src/game/quaffle.ts'
@@ -42,9 +42,9 @@ check('iron balls still knock at 16 m/s', BLUDGER.knockback === 16)
 
 check(
   'two teams, one seeker each',
-  SEAT_PLAN.length === 4 &&
-    SEAT_PLAN.filter((seat) => seat.team === 0).length === 2 &&
-    SEAT_PLAN.filter((seat) => seat.team === 1).length === 2 &&
+  SEAT_PLAN.length === 10 &&
+    SEAT_PLAN.filter((seat) => seat.team === 0).length === 5 &&
+    SEAT_PLAN.filter((seat) => seat.team === 1).length === 5 &&
     SEAT_PLAN.filter((seat) => seat.role === 'field').length === 2 &&
     SEAT_PLAN.filter((seat) => seat.team === 0 && seat.role === 'seeker').length === 1 &&
     SEAT_PLAN.filter((seat) => seat.team === 1 && seat.role === 'seeker').length === 1,
@@ -344,16 +344,49 @@ sudden.quaffle.lock = 0
 sudden.tick(TICK_DT)
 check('the next goal in extra time ends it', sudden.phase === 'over' && sudden.reason === 'extra' && sudden.winner === 0 && sudden.scores[0] === 10, `phase=${sudden.phase} reason=${sudden.reason} scores=${sudden.scores.join(',')}`)
 
+for (const team of [0, 1]) {
+  const roles = SEAT_PLAN.filter(p => p.team === team).map(p => p.role).sort()
+  check('each team has five distinct jobs', roles.join() === 'defender,field,goalie,seeker,wing')
+}
+const full = new MatchSim(SEAT_PLAN.map(p => matchSpawn(p.seat)), SEAT_PLAN.map(p => p.seat !== 0))
+full.phase = 'live'
+full.carrier = 0
+Object.assign(full.quaffle, { carried: true, caughtBy: 0 })
+const wing = full.states[4]
+const source = full.states[0]
+const aimWing = { x: wing.x - source.x, y: wing.y - source.y, z: wing.z - source.z }
+check('aim picks the wing across seat pairs', passingTarget(0, full.states, aimWing) === 4)
+full.hold(0, idle, { pass: true, aim: aimWing })
+full.tick(TICK_DT)
+check('the pass travels to the wing', !full.quaffle.carried && full.quaffle.passFlight)
+for (let i = 0; i < 110 && !full.quaffle.carried; i++) full.tick(TICK_DT)
+check('the AI wing meets the player pass', full.quaffle.carried && full.carrier === 4, String(full.carrier))
+check('goalies keep opposite ends', full.states[8].z > 200 && full.states[9].z < -200)
+check('defenders stay between midfield and their goalie', full.states[6].z > 0 && full.states[6].z < full.states[8].z &&
+  full.states[7].z < 0 && full.states[7].z > full.states[9].z)
+const lobby = new RoomHub()
+const captain = lobby.create()
+if (!captain.ok) throw Error('room')
+for (let i = 1; i < 4; i++) check('human can join before kickoff', lobby.join(captain.room.code).ok)
+check('fifth human refused', !lobby.join(captain.room.code).ok)
+check('AI-only goalie cannot be selected', !lobby.pick(captain.room.playerId, 0, 'goalie').ok)
+const filled = lobby.start(captain.room.playerId)
+check('four humans play with six AI', filled.ok && filled.seats.length === 10 && filled.seats.filter(s => s.bot).length === 6)
+lobby.leave(captain.room.playerId)
+const continued = lobby.tick()[0]
+check('a departed rider gets AI cover without shrinking the squad', continued.riders.length === 10 &&
+  continued.match?.bots?.filter(Boolean).length === 7)
+
 const hub = new RoomHub()
 const host = hub.create()
 if (!host.ok) throw new Error('create failed')
 const started = hub.start(host.room.playerId)
-check('start fills the room', started.ok && started.ok && started.seats.length === 4)
+check('start fills the room', started.ok && started.ok && started.seats.length === 10)
 const mine = started.ok ? started.seats.find((seat) => seat.id === host.room.playerId) : undefined
 const mates = started.ok ? started.seats.filter((seat) => seat.bot && mine && seat.team === mine.team) : []
 const foes = started.ok ? started.seats.filter((seat) => seat.bot && mine && seat.team !== mine.team) : []
-check('an empty partner seat is one AI teammate', mates.length === 1 && mates[0].role === 'seeker', `mates=${mates.length} role=${mates[0]?.role}`)
-check('the other side is filled too', foes.length === 2, `foes=${foes.length}`)
+check('one player gets four AI teammates', mates.length === 4 && mates[0].role === 'seeker', `mates=${mates.length} role=${mates[0]?.role}`)
+check('the other side is filled too', foes.length === 5, `foes=${foes.length}`)
 
 const again = hub.start(host.room.playerId)
 check('a match cannot be started twice', !again.ok && again.reason === 'closed')
@@ -499,7 +532,7 @@ const state = await statePromise
 const match = state.match as { phase: string; clock: number; scores: number[]; roles: string[] }
 const riders = state.riders as unknown[]
 check('the socket match is on the same server', match.phase === 'countdown' && match.clock === 300 && match.scores[0] === 0 && match.scores[1] === 0, `phase=${match?.phase}`)
-check('the socket state has four flyers', riders.length === 4)
+check('the socket state has ten flyers', riders.length === 10)
 check('roles travel with the state', match.roles[0] === 'Field' && match.roles[1] === 'Seeker', match.roles.join(','))
 
 ws.close()

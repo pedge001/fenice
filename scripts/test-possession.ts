@@ -180,7 +180,7 @@ for (let i = 0; i < 200; i++) {
 check('a pass the teammate catches switches the seat', swapped && follow.seat === 1 && follow.carrier === 1 && ball.carried, `swapped=${swapped} seat=${follow.seat} carrier=${follow.carrier} carried=${ball.carried} frames=${frames}`)
 check('the switch blend is just under 0.18 s', blendOnSwap > 0.15 && blendOnSwap <= 0.18, `blend=${blendOnSwap}`)
 const hopped = Math.hypot(flyers[1].x - startMate.x, flyers[1].z - startMate.z)
-// Pass speed is unchanged, so the longer 5× gap takes most of the 3 s watch. A teleport would clear the pitch.
+// Pass speed is unchanged, so the practice gap takes most of the 3 s watch. A teleport would clear the pitch.
 check(
   'the catch does not teleport the carrier',
   hopped < FLIGHT.cruise * POSSESSION.passWatch,

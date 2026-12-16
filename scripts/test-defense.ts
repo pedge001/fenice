@@ -33,7 +33,7 @@ const idle: FlightCmd = {
 
 check('cruise is 33.75 m/s', FLIGHT.cruise === 33.75, `cruise=${FLIGHT.cruise}`)
 check('boost speed is 82.5 m/s', FLIGHT.boostMax === 82.5, `boost=${FLIGHT.boostMax}`)
-check('world scale stays 5', getWorldScale() === 5, `scale=${getWorldScale()}`)
+check('world scale is 6.65', getWorldScale() === 6.65, `scale=${getWorldScale()}`)
 check('a goal is 10', QUAFFLE.goalPoints === 10)
 check('a snitch catch is 30', SNITCH.points === 30)
 check('the cap is 5 minutes', MATCH.seconds === 300)

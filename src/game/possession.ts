@@ -1,5 +1,5 @@
 import type { FlightCmd, FlightState } from './flight.ts'
-import { createFlightState, flightForward, flightRight } from './flight.ts'
+import { stepFlight, createFlightState, flightForward, flightRight } from './flight.ts'
 import { clamp } from './math.ts'
 import { getWorldScale } from './scale.ts'
 import {
@@ -24,7 +24,7 @@ import {
 export const POSSESSION = {
   blendSeconds: 0.18,
   /** Ahead of the lead flyer, in 1× meters. Multiplied by the world scale. */
-  ahead: 6.5,
+  ahead: 4.8,
   /** Off the nose, in 1× meters. The angle stays inside a tall phone's view. */
   side: 1.05,
   /** Above the lead, in 1× meters. Multiplied by the world scale. */
@@ -115,6 +115,18 @@ export function createTeammateState(lead: FlightState = createFlightState()): Fl
   mate.vy = 0
   mate.boost = lead.boost
   return mate
+}
+
+// A called AI receiver brakes to meet the pass. Simulate the same stop for
+// the aim marker and the throw, including drift and residual climb.
+export const receiveCommand = { ...idleCommand(), brake: 1 }
+export function receivePoint(from: Vec, speed: number, rider: FlightState, dt: number): Vec {
+  const pose = { ...rider }
+  for (let t = dt; t <= 2; t += dt) {
+    stepFlight(pose, receiveCommand, dt)
+    if (length(sub(pose, from)) <= speed * t || (!pose.speed && !pose.slip && !pose.vy)) break
+  }
+  return pose
 }
 
 export function flyerVelocity(state: FlightState): Vec {

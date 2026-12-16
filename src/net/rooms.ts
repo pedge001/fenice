@@ -1,6 +1,6 @@
 import { AI_DEFAULT, isAiLevel } from '../game/ai.ts'
 import { MatchSim } from '../game/match.ts'
-import { planBySeat, planFor, type SeatJob, type TeamId } from '../game/match-plan.ts'
+import { SEAT_PLAN, planBySeat, planFor, type SeatJob, type TeamId } from '../game/match-plan.ts'
 import { clamp } from '../game/math.ts'
 import { createFlightState, stepFlight, type FlightCmd, type FlightState } from '../game/flight.ts'
 import {
@@ -248,7 +248,7 @@ export class RoomHub {
     if (!located) return { ok: false, reason: 'unknown' }
     const { code, room } = located
     if (room.match) return { ok: false, reason: 'closed' }
-    for (let seat = 0; seat < SEAT_COUNT; seat++) {
+    for (const { seat } of SEAT_PLAN) {
       if (!room.riders.some((rider) => rider.seat === seat)) room.riders.push(this.makeBot(seat))
     }
     const built = this.bindMatch(room)
@@ -434,7 +434,7 @@ export class RoomHub {
   private bindMatch(room: Room): MatchSim | null {
     const states: FlightState[] = []
     const bots: boolean[] = []
-    for (let seat = 0; seat < SEAT_COUNT; seat++) {
+    for (const { seat } of SEAT_PLAN) {
       const rider = room.riders.find((item) => item.seat === seat)
       if (!rider) return null
       states.push(rider.state)

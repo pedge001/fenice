@@ -3,7 +3,7 @@ import '@fontsource/cinzel/600.css'
 import './styles.css'
 import { registerSW } from 'virtual:pwa-register'
 import { drills, type Drill } from './game/training'
-import { MATCH } from './game/match-plan'
+import { MATCH, planBySeat, roleLabel, TEAM_NAME } from './game/match-plan'
 import { Game, type FrameInfo } from './game/Game'
 import { QUAFFLE } from './game/quaffle'
 import { FLIGHT } from './game/flight'
@@ -84,8 +84,8 @@ const touchUi = params.has('touch') || matchMedia('(pointer: coarse)').matches |
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
-    ? 'Drag the sky to look · Lift pad · 180° turn · Thrust · Hold Brake to hover · Boost · Shoot · Pass switches to your teammate · Bat · Tackle · Hold Defend'
-    : 'Click to look · W thrust · Z turn around · G ball cam · Hold S to brake and hover · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · T tackles · Hold R to defend · V seeker'
+    ? 'Drag the sky to look · Lift pad · 180° turn · Thrust · Hold Brake to hover · Boost · Shoot · Aim at a teammate to pass · Bat · Tackle · Hold Defend'
+    : 'Click to look · W thrust · Z turn around · G ball cam · Hold S to brake and hover · A D slide · Space up · Shift boost · Hold F to shoot · E passes to the marked rider · Q bats · T tackles · Hold R to defend · V seeker'
 }
 if (params.has('shot')) hint?.classList.add('is-gone')
 if (chargeMeter) {
@@ -208,7 +208,9 @@ function paintFrame(info: FrameInfo) {
     body.replaceChildren()
     info.stats.forEach((s, i) => {
       const row = body.insertRow()
-      const name = (i < 2 ? 'Ember' : 'Indigo') + ' ' + (i % 2 ? 'Seeker' : 'Field')
+      const plan = planBySeat(i)
+      row.classList.toggle('indigo', plan.team === 1)
+      const name = TEAM_NAME[plan.team] + ' ' + roleLabel(plan.role)
       for (const v of [name, s.goals, s.assists, s.steals, s.saves, s.catches]) row.insertCell().textContent = String(v)
     })
   }
@@ -361,7 +363,8 @@ function paintFrame(info: FrameInfo) {
 }
 
 document.querySelector('#again')?.addEventListener('click', () => {
-  if (game.inMatch()) session.rematch()
+  if (game.solo) game.startSolo(game.solo.level)
+  else if (game.inMatch()) session.rematch()
   else game.rematch()
 })
 
@@ -449,7 +452,7 @@ function showLobby(message: string): void {
   delete document.body.dataset.room
   game.leaveOnline()
   if (roomTitle) {
-    roomTitle.textContent = 'Open a room'
+    roomTitle.textContent = 'Play a match'
     roomTitle.classList.remove('is-code')
     roomTitle.removeAttribute('aria-label')
   }
@@ -473,7 +476,7 @@ function showLobby(message: string): void {
 function seatLabel(seat: number, who: SeatInfo | undefined): string {
   const job = who ? { team: who.team, role: who.role } : seatJob(seat)
   const side = job.team === 0 ? 'Ember' : 'Indigo'
-  const roleName = roleTitle(job.role)
+  const roleName = roleLabel(job.role)
   let name = 'Open'
   if (who) {
     if (who.id === selfId) name = 'You'
@@ -487,7 +490,7 @@ function renderSeats(seats: SeatInfo[]): void {
   if (!roomSeats) return
   roomSeats.hidden = false
   roomSeats.replaceChildren()
-  for (let seat = 0; seat < 4; seat++) {
+  for (let seat = 0; seat < Math.max(4, seats.length); seat++) {
     const who = seats.find((item) => item.seat === seat)
     const li = document.createElement('li')
     if (who && who.id === selfId) li.classList.add('is-you')
@@ -592,7 +595,7 @@ const session = new RoomSession({
     game.applyNetState(msg)
   },
   onLeft: () => {
-    showLobby('Create a room and share the code, or join with one. Four seats, two a side.')
+    showLobby('Five riders per side. Play against AI or invite up to three friends, two players per team.')
   },
   onError: (reason) => {
     if (reason === 'taken') {
@@ -614,6 +617,14 @@ const session = new RoomSession({
 })
 
 game.bindNet((cmd, seq, action) => session.sendInput(cmd, seq, action))
+
+document.querySelector<HTMLButtonElement>('#solo-play')!.onclick = () => {
+  if (selfId || roomCode) return
+  const level = document.querySelector<HTMLSelectElement>('#solo-level')!.value
+  game.startSolo(takeLevel(level))
+  if (roomChip) roomChip.textContent = 'Exit match'
+  setCollapsed(true)
+}
 
 roomCreate?.addEventListener('click', () => {
   if (roomStatus) roomStatus.textContent = 'Opening a room…'
@@ -714,7 +725,15 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyB') retry()
   if (e.code === 'Escape') exitDrill()
 })
-roomChip?.addEventListener('click', () => (game.practice ? exitDrill() : setCollapsed(false)))
+roomChip?.addEventListener('click', () => {
+  if (game.practice) return exitDrill()
+  if (game.solo) {
+    game.leaveOnline()
+    game.rematch()
+    if (roomChip) roomChip.textContent = 'Room'
+  }
+  setCollapsed(false)
+})
 
 async function boot(): Promise<void> {
   setProgress(0.46, 'Setting the hoops')

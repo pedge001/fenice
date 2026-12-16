@@ -16,7 +16,7 @@ export const MATCH = {
 export const TEAM_NAME = ['Ember', 'Indigo'] as const
 
 export type TeamId = 0 | 1
-export type SeatJob = 'field' | 'seeker'
+export type SeatJob = 'field' | 'seeker' | 'wing' | 'defender' | 'goalie'
 
 export interface SeatPlan {
   seat: number
@@ -24,12 +24,18 @@ export interface SeatPlan {
   role: SeatJob
 }
 
-/** Seat 0 and 1 are Ember. Seat 2 and 3 are Indigo. The odd seat on a side is the seeker. */
+/** Only seats 0–3 can be picked. Keep those network IDs stable across matches. */
 export const SEAT_PLAN: readonly SeatPlan[] = [
   { seat: 0, team: 0, role: 'field' },
   { seat: 1, team: 0, role: 'seeker' },
   { seat: 2, team: 1, role: 'field' },
   { seat: 3, team: 1, role: 'seeker' },
+  { seat: 4, team: 0, role: 'wing' },
+  { seat: 5, team: 1, role: 'wing' },
+  { seat: 6, team: 0, role: 'defender' },
+  { seat: 7, team: 1, role: 'defender' },
+  { seat: 8, team: 0, role: 'goalie' },
+  { seat: 9, team: 1, role: 'goalie' },
 ]
 
 export function planBySeat(seat: number): SeatPlan {
@@ -41,7 +47,7 @@ export function planFor(team: TeamId, role: SeatJob): SeatPlan | null {
 }
 
 export function teammateSeat(seat: number): number {
-  return seat ^ 1
+  return seat < 4 ? seat ^ 1 : planBySeat(seat).team * 2
 }
 
 /**
@@ -57,10 +63,15 @@ export function matchSpawn(seat: number): FlightState {
   state.x = 4 * side * s
   state.y = 8 * s
   state.z = plan.team === 0 ? 18 * s : -18 * s
+  const home = plan.team === 0 ? 1 : -1
+  if (plan.role === 'seeker') state.z = 11 * s * home
+  if (plan.role === 'wing') Object.assign(state, { x: -10 * s * home, y: 11 * s, z: 12 * s * home })
+  if (plan.role === 'defender') Object.assign(state, { x: 3 * s * home, y: 10 * s, z: 28 * s * home })
+  if (plan.role === 'goalie') Object.assign(state, { x: 0, y: 14.6 * s, z: 39 * s * home })
   state.yaw = plan.team === 0 ? 0 : Math.PI
   state.pitch = 0
   state.roll = 0
-  state.speed = FLIGHT.cruise
+  state.speed = plan.role === 'goalie' ? 0 : FLIGHT.cruise
   state.slip = 0
   state.vy = 0
   state.stall = 0
@@ -70,6 +81,39 @@ export function matchSpawn(seat: number): FlightState {
 }
 
 /** The seeker seat keeps that name for the whole match. There is no timed swap. */
-export function roleLabel(role: SeatJob): 'Field' | 'Seeker' {
-  return role === 'seeker' ? 'Seeker' : 'Field'
+export function roleLabel(role: SeatJob): string {
+  return role[0].toUpperCase() + role.slice(1)
+}
+
+type Point = { x: number; y: number; z: number }
+
+/** Shared by the pass guide and simulation. Human aim selects a teammate.
+ * AI favors reachable, open outlets with progress toward the scoring end. */
+export function passingTarget(seat: number, riders: readonly (Point | undefined)[], aim: Point | null): number {
+  if (riders.length <= 4) return teammateSeat(seat)
+  const from = riders[seat]
+  if (!from) return -1
+  const team = planBySeat(seat).team
+  let best = -Infinity
+  let target = -1
+  riders.forEach((mate, i) => {
+    if (!mate || i === seat || planBySeat(i).team !== team) return
+    const dx = mate.x - from.x, dy = mate.y - from.y, dz = mate.z - from.z
+    const distance = Math.hypot(dx, dy, dz) || .01
+    let score: number
+    if (aim) {
+      score = (dx * aim.x + dy * aim.y + dz * aim.z) / distance - Math.min(.06, distance / 4000)
+    } else {
+      let space = 24
+      riders.forEach((r, j) => {
+        if (r && planBySeat(j).team !== team) space = Math.min(space, Math.hypot(mate.x-r.x, mate.y-r.y, mate.z-r.z))
+      })
+      score = (team ? dz : -dz) * .42 + space - distance * .24 - Math.max(0, distance - 105)
+    }
+    if (score > best) {
+      target = i
+      best = score
+    }
+  })
+  return target
 }

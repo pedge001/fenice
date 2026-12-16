@@ -25,7 +25,7 @@ export interface SeatInfo {
   seat: number
   id: string
   team: 0 | 1
-  role: 'field' | 'seeker'
+  role: import('../game/match-plan.ts').SeatJob
   bot: boolean
 }
 
@@ -38,6 +38,7 @@ export interface RiderStats {
   catches: number
 }
 export interface MatchSnapshot {
+  bots?: boolean[]
   stats?: RiderStats[]
   respawn?: number
   threats?: string[]
