@@ -647,9 +647,16 @@ body.touch-ui #controls { display: flex; }
   pointer-events: none;
 }
 
-#thrust, #brake, #boost {
-  width: 86px;
-  height: 86px;
+#turn-around {
+  position: absolute;
+  left: calc(12px + env(safe-area-inset-left));
+  bottom: calc(clamp(84px, 26vw, 120px) + 46px + env(safe-area-inset-bottom));
+  width: 58px;
+  height: 44px;
+  touch-action: none;
+}
+#thrust, #brake, #boost { width: 86px; height: 86px; }
+#turn-around, #thrust, #brake, #boost {
   border-radius: 50%;
   border: 1px solid rgba(240, 197, 110, 0.7);
   background: rgba(42, 16, 12, 0.55);

@@ -84,8 +84,8 @@ const touchUi = params.has('touch') || matchMedia('(pointer: coarse)').matches |
 document.body.classList.toggle('touch-ui', touchUi)
 if (hint) {
   hint.textContent = touchUi
-    ? 'Drag the sky to look · Lift pad · Thrust · Hold Brake to hover · Boost · Shoot · Pass switches to your teammate · Bat · Tackle · Hold Defend'
-    : 'Click to look · W thrust · Hold S to brake and hover · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · T tackles · Hold R to defend · V seeker'
+    ? 'Drag the sky to look · Lift pad · 180° turn · Thrust · Hold Brake to hover · Boost · Shoot · Pass switches to your teammate · Bat · Tackle · Hold Defend'
+    : 'Click to look · W thrust · Z turn around · Hold S to brake and hover · A D slide · Space up · Shift boost · Hold F to shoot · E passes and switches · Q bats · T tackles · Hold R to defend · V seeker'
 }
 if (params.has('shot')) hint?.classList.add('is-gone')
 if (chargeMeter) {

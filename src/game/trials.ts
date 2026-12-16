@@ -219,12 +219,12 @@ export class Trials {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     this.change(true)
   }
-  tick(now: number, input: () => FlightCmd) {
+  tick(now: number, input: (speed: number, countdown?: boolean) => FlightCmd) {
     const run = this.run!
     const elapsed = (now - this.started) / 1000
-    if (elapsed < 0) input()
+    if (elapsed < 0) input(run.state.speed, true)
     while (run.tape.length < Math.floor(elapsed / TICK_DT)) {
-      const cmd = input()
+      const cmd = input(run.state.speed)
       this.boosting = boostEngaged(cmd, run.state.boost)
       const index = run.splits.length
       Object.assign(this.previous!, run.state)

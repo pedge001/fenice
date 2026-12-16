@@ -140,12 +140,15 @@ export class FlightFeel {
     this.sound.apply(air, boost, state.slip / 19 - state.roll * 0.56, this.skim, stands, charge)
     if (state.scrape > 0.18 && !this.scraped) this.event('scrape', state.roll, Math.min(1, state.scrape + 0.25))
     this.scraped = state.scrape > 0.18
+    // Counter the rig's roll around the sightline, keeping the horizon level at hover.
+    const bank = this.reduced ? 0 : clamp(air / FLIGHT.cruise, 0, 1) * 0.38
+    camera.rotateZ(-state.roll * (1 - bank))
     if (this.reduced) return 0
     const accel = (air - (this.previousSpeed ?? air)) / Math.max(0.001, dt)
     this.previousSpeed = air
     this.acceleration = damp(this.acceleration, clamp(accel / 48, -1, 1), 7, dt)
     // Roll around the optical axis so the aiming ray stays centered.
-    camera.rotateZ(-state.roll * 0.17 + this.rollKick)
+    camera.rotateZ(this.rollKick)
     camera.position.z += this.recoil + 0.042 * this.acceleration
     camera.position.x += clamp(state.slip * 0.002, -0.05, 0.05)
     camera.position.y -= 0.029 * descent

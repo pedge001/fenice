@@ -1,3 +1,4 @@
+import { Steering } from './steering'
 import { FLIGHT, axesFromKeys, lookPitchDelta, type FlightCmd } from './flight'
 import { clamp } from './math'
 
@@ -21,6 +22,7 @@ export interface ActionCmd {
 const STICK_DEAD_ZONE = 0.09
 
 export class Input {
+  readonly steering = new Steering()
   private readonly keys = new Set<string>()
   private stickX = 0
   private stickY = 0
@@ -66,6 +68,7 @@ export class Input {
     private readonly tackleEl: HTMLElement,
     private readonly defendEl: HTMLElement,
   ) {
+    document.querySelector('#turn-around')?.addEventListener('click', () => this.steering.turn(this.stickX < 0))
     this.stick.addEventListener('pointerdown', this.onStickDown)
     this.stick.addEventListener('pointermove', this.onStickMove)
     this.stick.addEventListener('pointerup', this.onStickUp)
@@ -111,7 +114,7 @@ export class Input {
   }
 
   /** Preview uses the pending pointer delta without consuming the next simulation tick. */
-  frame(consume = true): FlightCmd {
+  frame(consume = true, speed = FLIGHT.cruise, dt = 1 / 30): FlightCmd {
     const axes = axesFromKeys(this.keys)
     const thrust = axes.thrust || this.thrustHeld ? 1 : 0
     const brake = axes.brake || this.brakeHeld ? 1 : 0
@@ -123,7 +126,7 @@ export class Input {
     const lookPitch = this.lookPitch
     if (consume) this.lookYaw = this.lookPitch = 0
     const boost = this.boostHeld || axes.boost
-    return {
+    return this.steering.sample({
       lookYaw,
       lookPitch,
       yaw,
@@ -133,7 +136,7 @@ export class Input {
       strafe: clamp(strafe, -1, 1),
       lift: clamp(lift, -1, 1),
       boost,
-    }
+    }, speed, dt, consume)
   }
 
   /** True while Pass, E, or the right mouse button is held. The pass itself stays an edge. */
@@ -309,6 +312,9 @@ export class Input {
       if (!e.repeat) this.passEdge = true
       this.paintPass()
     }
+    if (e.code === 'KeyZ' && !e.repeat && !document.body.classList.contains('room-open')) {
+      this.steering.turn(this.keys.has('KeyA'))
+    }
     if (e.code === 'KeyQ' && !e.repeat) this.batEdge = true
     if (e.code === 'KeyV' && !e.repeat) this.seekerEdge = true
     if (e.code === 'KeyT' && !e.repeat) this.tackleEdge = true
@@ -335,6 +341,7 @@ export class Input {
   }
 
   private resetInput = (): void => {
+    this.steering.cancel()
     this.keys.clear()
     this.lookId = this.stickId = null
     this.lookYaw = this.lookPitch = this.stickX = this.stickY = 0

@@ -32,12 +32,15 @@ checks the flight model, the boost meter (it drains only while boost is held, re
 
 You start already moving over the pitch, nose toward the north arch. Releasing the controls settles you back to a cruise. The shaft tip points where you look. Bristles trail behind the camera.
 
+A quick turnaround takes half a second. Steer horizontally to interrupt it. Hold A or slide left when you start to turn left. The turn preserves pitch and throttle. Hold the brake for a stationary pivot. The horizon stays level in a hover and steering becomes more precise at boost speed.
+
 The crosshair points along the broom’s heading. Hold **S** or **Brake** to slow down and hover. Brake takes priority over thrust and boost. While hovering, turn to aim, slide sideways, climb or descend, and use your normal ball controls. Release the brake to accelerate along your new heading. Level takeoffs hold altitude. Climbing spends speed and diving builds it. Braking is strongest above normal thrust speed.
 
 | | Phone | Desktop |
 | --- | --- | --- |
 | Look | Drag the view | Mouse (click the view to capture). Arrows yaw and pitch |
 | Thrust | Thrust button | W |
+| Quick turnaround | Tap 180° | Z |
 | Brake / hover | Hold Brake | Hold S |
 | Slide | Left pad, sideways | A and D |
 | Altitude | Left pad, up and down | Space climbs, Ctrl or C descends |

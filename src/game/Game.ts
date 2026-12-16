@@ -426,6 +426,7 @@ export class Game {
 
   /** Switch the camera onto the server seat. The solo ball and teammate wait. */
   enterOnline(playerId: string, seat: number): void {
+    this.input.steering.cancel()
     this.feel.reset()
     this.wake.clear()
     this.practice = null
@@ -452,6 +453,7 @@ export class Game {
   }
 
   leaveOnline(): void {
+    this.input.steering.cancel()
     this.feel.reset()
     this.wake.clear()
     this.practice = null
@@ -664,6 +666,7 @@ export class Game {
 
   /** Starts another flight after a catch. The bat and the flight model are unchanged. */
   rematch(): void {
+    this.input.steering.cancel()
     this.feel.reset()
     this.wake.clear()
     Object.assign(this.flyers[0], createFlightState())
@@ -711,7 +714,10 @@ export class Game {
     if (this.trials.active) {
       this.input.takeActions()
       this.input.defense()
-      const state = this.trials.tick(now, () => this.input.frame())
+      const state = this.trials.tick(now, (speed, countdown) => {
+        if (countdown) this.input.steering.cancel()
+        return this.input.frame(true, speed, TICK_DT)
+      })
       if (!state) return
       Object.assign(this.flyers[0], state)
       this.poseRigs()
@@ -734,7 +740,7 @@ export class Game {
       this.tickOnline(dt)
       return
     }
-    const cmd = this.input.frame()
+    const cmd = this.input.frame(true, this.seatState().speed, dt)
     const actions = this.input.takeActions()
     this.noteShot(actions)
     this.input.defense()
@@ -754,6 +760,7 @@ export class Game {
     const simulate =
       (!!this.practice || !phase || phase === 'live' || phase === 'extra') &&
       !this.practice?.result
+    if (!simulate || phase === 'countdown') this.input.steering.cancel()
     if (!simulate) {
       this.input.frame()
       this.noteShot(this.input.takeActions())
@@ -763,7 +770,7 @@ export class Game {
       if (this.onlineAcc > TICK_DT * 4) this.onlineAcc = TICK_DT * 4
       while (this.onlineAcc >= TICK_DT) {
         this.onlineAcc -= TICK_DT
-        const cmd = this.input.frame()
+        const cmd = this.input.frame(true, predictor.state.speed, TICK_DT)
         const action = this.input.takeActions()
         this.noteShot(action)
         // Pass assistance needs the heading after this tick's look input.
@@ -790,7 +797,7 @@ export class Game {
     }
     const preview = simulate && !this.practice?.result && phase !== 'countdown'
     this.onlinePose = preview
-      ? previewFlight(predictor.state, this.input.frame(false), this.onlineAcc, this.netMatch?.carrier === this.onlineSeat)
+      ? previewFlight(predictor.state, this.input.frame(false, predictor.state.speed, this.onlineAcc), this.onlineAcc, this.netMatch?.carrier === this.onlineSeat)
       : predictor.state
     this.copyMatchVisuals()
     this.decayShake(dt)
@@ -1147,7 +1154,9 @@ export class Game {
       boosting,
       charge,
     )
-    const targetFov = FLIGHT.fov + offset + (boosting ? FLIGHT.fovBoost : Math.min(4, Math.abs(state.speed) / 16))
+    // Follow actual airspeed so tapping boost cannot pump the field of view.
+    const excess = clamp((state.speed - FLIGHT.maxSpeed) / Math.max(1, FLIGHT.boostMax - FLIGHT.maxSpeed), 0, 1)
+    const targetFov = FLIGHT.fov + offset * 0.5 + Math.min(3, Math.abs(state.speed) / 16) + excess * FLIGHT.fovBoost * 0.65
     this.fov = damp(this.fov, this.reduced ? FLIGHT.fov : targetFov, 4, dt)
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov

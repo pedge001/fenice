@@ -299,14 +299,17 @@ export function stepFlight(state: FlightState, cmd: FlightCmd, dt: number): void
     -F.strafeMax * 1.8,
     F.strafeMax * 1.8,
   )
-  state.slip = damp(state.slip, slipTarget, braking && Math.abs(turn) > 0.1 ? F.driftAlign : F.align, dt)
+  // Preserve moving brake turns, then settle quickly for close positioning.
+  const precision = braking ? clamp(1 - Math.abs(state.speed) / F.stallSpeed, 0, 1) : 0
+  const response = braking && Math.abs(turn) > 0.1 ? F.driftAlign : F.align
+  state.slip = damp(state.slip, slipTarget, response + precision * 10, dt)
 
   const air = Math.hypot(state.speed, state.slip)
   state.hoverAssist = braking || (state.hoverAssist && Math.abs(state.speed) < F.stallSpeed)
   const powered = state.hoverAssist || cmd.thrust > 0.05 || boosting
   const liftFactor = powered ? 1 : clamp(air / F.stallSpeed, 0, 1)
   const sink = (1 - liftFactor) * (1 - liftFactor) * F.sinkAccel
-  state.vy = damp(state.vy, cmd.lift * F.liftMax - sink, F.liftResponse, dt)
+  state.vy = damp(state.vy, cmd.lift * F.liftMax - sink, F.liftResponse + precision * 10, dt)
 
   if (braking && state.speed === 0) {
     // Settle to an exact stop after a correction. Do not zero an impact or a held slide.

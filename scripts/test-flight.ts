@@ -1,3 +1,4 @@
+import { Steering } from '../src/game/steering.ts'
 import { Object3D, Vector3 } from 'three'
 import { ARENA, standTop } from '../src/game/arena.ts'
 import { BROOM_AXIS, yAxisAfterShaftRotation } from '../src/game/broom-axis.ts'
@@ -147,6 +148,38 @@ for (const hz of [30, 60, 120]) {
   for (let i = 0; i < hz; i++) stepFlight(slide, still, 1 / hz)
   check('release stops slide and lift within 1.3 m at ' + hz, slide.x - x < 1.3 && slide.y - y < 1.3)
 }
+
+const steering = new Steering()
+for (const hz of [20, 30, 60, 120]) {
+  const pivot = { ...createFlightState(), speed: 0, pitch: 0, yaw: 0 }
+  const start = { ...pivot }
+  const stop = { ...still, brake: 1 }
+  for (const left of [false, true]) {
+    steering.turn(left)
+    let largest = 0
+    for (let i = 0; i < hz / 2; i++) {
+      steering.sample(stop, 0, 0.5 / hz, false)
+      const cmd = steering.sample(stop, 0, 1 / hz, true)
+      largest = Math.max(largest, Math.abs(cmd.lookYaw))
+      stepFlight(pivot, cmd, 1 / hz)
+    }
+    check('half turn stays inside the network limit at ' + hz + ' Hz, left=' + left,
+      Math.abs(pivot.yaw - (left ? 0 : Math.PI)) < 1e-8 && largest <= 0.5 &&
+      pivot.x === start.x && pivot.y === start.y && pivot.z === start.z)
+  }
+}
+steering.turn(false)
+const manual = { ...still, yaw: -1 }
+const lowTurn = steering.sample(manual, 0, 1 / 30, true)
+const fastTurn = steering.sample(manual, FLIGHT.boostMax, 1 / 30, true)
+check('manual yaw cancels a turnaround', steering.sample(still, 0, 1 / 30, true).lookYaw === 0)
+check('steering is quicker at hover and steadier at boost', lowTurn.lookYaw < 0 && fastTurn.yaw > -1)
+const fine = { ...still, lookYaw: 0.002 }
+check('small aim corrections stay within one percent', Math.abs(steering.sample(fine, 0, 1 / 30, true).lookYaw / fine.lookYaw - 1) < 0.01)
+const trim = { ...createFlightState(), speed: 0, slip: 16, vy: 15, yaw: 0, pitch: 0 }
+const startTrim = { ...trim }
+for (let i = 0; i < 30; i++) stepFlight(trim, { ...still, brake: 1 }, 1 / 30)
+check('hover slide and lift stop within half a metre', trim.x - startTrim.x < 0.5 && trim.y - startTrim.y < 0.5)
 
 const lifted = run(0.7, (s) => {
   s.speed = FLIGHT.cruise
