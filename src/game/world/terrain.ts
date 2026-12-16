@@ -5,6 +5,7 @@ import {
   BufferGeometry,
   Mesh,
   MeshStandardMaterial,
+  MeshBasicMaterial,
   PlaneGeometry,
   ShaderMaterial,
   UniformsLib,
@@ -80,12 +81,16 @@ uniform vec3 uSun;
 uniform float uTime;
 void main() {
   vec2 p = vWorld.xz;
-  float ripple = sin(p.y*.88 + sin(p.x*.36) + uTime*1.7) * .046
-               + sin(p.y*2.25 - p.x*.22 - uTime)*.02;
-  vec3 N = normalize(vec3(.032*cos(p.x*.44+p.y+uTime),1.,ripple));
+  // Fade capillary waves before they become narrower than a pixel.
+  vec2 footprint = fwidth(p);
+  float detail = 1. - smoothstep(.4, 3., max(footprint.x, footprint.y));
+  float swell = sin(p.y*.051 + sin(p.x*.035) + uTime*.65) * .008;
+  float ripple = sin(p.y*.63 + sin(p.x*.36) + uTime*1.7) * .027
+               + sin(p.y*1.15 - p.x*.22 - uTime)*.012;
+  vec3 N = normalize(vec3(.021*cos(p.x*.44+p.y+uTime)*detail,1.,swell + ripple*detail));
   vec3 R = reflect(normalize(vWorld-cameraPosition),N);
   float sun = max(dot(R,uSun),0.);
-  vec3 col = mix(vec3(.035,.022,.055),vec3(.35,.128,.09),1.-smoothstep(.01,.32,abs(R.y)));
+  vec3 col = mix(vec3(.035,.022,.055),vec3(.27,.125,.087),1.-smoothstep(.01,.32,abs(R.y)));
   col += vec3(1.,.41,.1)*(.48*pow(sun,14.) + 4.*pow(sun,280.));
   gl_FragColor = vec4(col, 1.);
   #include <tonemapping_fragment>
@@ -120,28 +125,31 @@ export function createMountains(): Mesh {
   const positions: number[] = []
   const colors: number[] = []
   const indices: number[] = []
-  const count = 768
+  const count = 1536
   for (let layer = 0; layer < 3; layer++) {
-    const mist = new Color('#f6aa81')
-    const cool = new Color('#433b61')
-    const tint = new Color(['#854f54', '#c57762', '#ffae7d'][layer])
+    const mist = new Color('#ffb567')
+    const cool = new Color('#302d4b')
+    const tint = new Color(['#482936', '#84453e', '#d18052'][layer])
     for (let i = 0; i <= count; i++) {
       const angle = (i * Math.PI * 2) / count
       const x = Math.cos(angle),
         z = Math.sin(angle)
       // Leave room for the far shore and rooftops before the first foothills.
       const radius = 345 + 102 * layer
-      const detail = fbm2(x * 36, z * 36)
-      const h = radius * (0.003 + 0.032 * layer + 0.098 * fbm2(x * 9 + layer * 18, z * 9) + 0.032 * detail)
+      const detail = fbm2(x * 36 + 12 * layer, z * 36)
+      const crags = fbm2(x * 140, z * 140 + 7 * layer)
+      const ridge = 1 - Math.abs(2 * detail - 1)
+      const h = radius * (0.003 + 0.032 * layer + 0.098 * fbm2(x * 9 + layer * 18, z * 9) + 0.024 * ridge + .018 * crags)
       const base = positions.length / 3
       for (let row = 0; row <= 5; row++) {
         const r = radius - (5 - row) * (11 + 7 * detail + 4 * fbm2(x * 15 + row, z * 15))
         positions.push(x * r, ((h + 16) * row) / 5 - 16, z * r)
-        const col = tint.clone().multiplyScalar(0.65 + 0.25 * detail + 0.05 * row)
+        const col = tint.clone().multiplyScalar(0.38 + 0.38 * detail + 0.37 * crags + 0.035 * row)
         // Backlit crests and warm layers of valley mist, cooler away from the sunset.
         const light = Math.pow(Math.max(0, x * SUN_DIR.x + z * SUN_DIR.z), 5)
         col.lerp(cool, (1 - light) * (0.54 - layer * 0.1))
-        col.lerp(mist, (1 - row / 5) ** 2 * 0.46 + light * (row === 5 ? 0.55 : 0.19))
+        col.lerp(mist, (1 - row / 5) ** 2 * .43 + light * (.12 + .08 * layer))
+        col.multiplyScalar(.72 + light * .7)
         colors.push(col.r, col.g, col.b)
         if (i && row) {
           const k = base + row
@@ -154,6 +162,5 @@ export function createMountains(): Mesh {
   geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geo.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
   geo.setIndex(indices)
-  geo.computeVertexNormals()
-  return new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, side: DoubleSide, roughness: 1 }))
+  return new Mesh(geo, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false }))
 }

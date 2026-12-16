@@ -35,10 +35,10 @@ const GRADE = {
     void main() {
       vec3 col = texture2D(tDiffuse, vUv).rgb;
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      col = mix(col, col * vec3(0.75, 0.82, 1.16), (1. - smoothstep(0., .4, l)) * 0.32);
+      col = mix(col, col * vec3(0.69, 0.84, 1.22), (1. - smoothstep(0., .4, l)) * 0.52);
       col = mix(col, col * vec3(1.08, 0.97, 0.84), smoothstep(0.5, 1.2, l) * 0.38);
-      float vig = 1. - smoothstep(.32, .98, length(vUv - 0.5));
-      col *= mix(0.8, 1.0, vig);
+      float vig = 1. - smoothstep(.24, .76, length(vUv - 0.5));
+      col *= mix(0.69, 1.0, vig);
       vec2 d = vUv - .5;
       float strength = smoothstep(.24, .64, length(d)) * uKick;
       if (strength > .025) {
@@ -92,7 +92,7 @@ export function createPipeline(
   }
   let bloom: UnrealBloomPass | null = null
   if (quality.bloom) {
-    bloom = new UnrealBloomPass(new Vector2(512, 512), 0.16, 0.35, 1.05)
+    bloom = new UnrealBloomPass(new Vector2(512, 512), 0.21, 0.42, 1.18)
     composer.addPass(bloom)
   }
   const grade = new ShaderPass(GRADE)

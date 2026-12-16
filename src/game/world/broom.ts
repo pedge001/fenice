@@ -96,13 +96,13 @@ export function createBroom(quality: Quality): Group {
   group.name = 'broom'
   const woodMaps = makeWoodMaps()
   const wood = new MeshPhysicalMaterial({
-    clearcoat: quality.tier === 'low' ? 0 : 0.46,
-    clearcoatRoughness: 0.29,
+    clearcoat: quality.tier === 'low' ? 0 : 0.21,
+    clearcoatRoughness: 0.42,
     map: woodMaps.map,
     normalMap: woodMaps.normal,
-    roughness: 0.34,
+    roughness: 0.5,
     metalness: 0.02,
-    color: '#c48a55',
+    color: '#88482b',
   })
   const gold = new MeshStandardMaterial({
     color: '#f0c56e',
@@ -130,12 +130,12 @@ export function createBroom(quality: Quality): Group {
     roughness: 0.64,
   })
   const gloveMat = new MeshStandardMaterial({
-    color: '#805345',
+    color: '#623e2b',
     map,
     roughnessMap: relief,
     bumpMap: relief,
-    bumpScale: 0.004,
-    roughness: 0.78,
+    bumpScale: 0.033,
+    roughness: 0.55,
     metalness: 0,
     emissive: '#3a1408',
     emissiveIntensity: 0.18,

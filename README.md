@@ -136,7 +136,7 @@ Run `npm run balance` to compare 20 seeded matches per difficulty. The clock exc
 
 ## Licenses
 
-See `licenses/` and `ASSETS.md`. Three.js, Vite, TypeScript, and vite-plugin-pwa are MIT or Apache-2.0 as shipped in their packages. Cinzel is SIL OFL 1.1. The quaffle and hoop meshes are original. Their surface maps are Poly Haven CC0. The rest of the scene is generated in the client.
+See `licenses/` and `ASSETS.md`. Three.js, Vite, TypeScript, and vite-plugin-pwa are MIT or Apache-2.0 as shipped in their packages. Cinzel is SIL OFL 1.1. The quaffle and hoop meshes are original. Their surface maps and the sunset panorama are Poly Haven CC0. The rest of the scene is generated in the client.
 
 ## Time trials
 

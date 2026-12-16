@@ -20,10 +20,10 @@ export function createTown(quality: Quality) {
       const y = Math.max(0, terrainHeight(x, z)) + j * 1.35
       const w = 3 + hash2(n, 1) * 3
       const bell = hash2(n, 40) > 0.928
-      const h = 3 + hash2(n, 2) * 6 + j * 1.3 + (bell ? 7 : 0)
+      const h = 2 + hash2(n, 2) * 4 + j * .85 + (bell ? 7 : 0)
       const angle = (hash2(n, 3) - 0.5) * 0.4
       walls.push(placed(GEO.box, x, (h + y - 5) * 0.5, z, angle, w, h + y + 5, w))
-      const roofH = bell ? 6 : 1.4 + hash2(n, 9) * 2
+      const roofH = bell ? 5 : .8 + hash2(n, 9) * 1.3
       roofs.push(
         new CylinderGeometry(0.05, w * 0.81, roofH, 4).rotateY(angle + Math.PI / 4).translate(x, y + h + roofH / 2, z),
       )
@@ -48,8 +48,8 @@ export function createTown(quality: Quality) {
     }
   }
   town.add(
-    new Mesh(unite(walls)!, new MeshStandardMaterial({ color: '#976354' })),
-    new Mesh(unite(roofs)!, new MeshStandardMaterial({ color: '#39293a' })),
+    new Mesh(unite(walls)!, new MeshStandardMaterial({ color: '#60443c' })),
+    new Mesh(unite(roofs)!, new MeshStandardMaterial({ color: '#241f2a' })),
     new Mesh(unite(lights)!, new MeshBasicMaterial({ color: '#ffcf87' })),
   )
   return town

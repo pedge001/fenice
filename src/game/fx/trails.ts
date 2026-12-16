@@ -156,11 +156,11 @@ export class Trails {
     const mat = this.streaks.children[0] && (this.streaks.children[0] as Mesh).material
     if (mat && !Array.isArray(mat)) {
       const kick = reduced ? 0 : boosting ? 1 : Math.min(1, Math.max(0, (speed - FLIGHT.cruise) / 32) + skim * 0.9)
-      mat.opacity = kick * 0.24
+      mat.opacity = kick * kick * 0.13
       this.streakPhase += dt * (8 + speed * 0.15)
       this.streaks.children.forEach((child: { position: { z: number }; visible: boolean }, i: number) => {
         child.position.z = ((this.streakPhase * 0.18 + i * 0.37) % 1) * 1.3 - .28
-        child.visible = kick > 0.08
+        child.visible = kick > 0.42
       })
     }
   }

@@ -1,4 +1,4 @@
-import { BackSide, Mesh, ShaderMaterial, SphereGeometry } from 'three'
+import { BackSide, Mesh, RepeatWrapping, TextureLoader, ShaderMaterial, SphereGeometry } from 'three'
 import type { Quality } from '../quality'
 import { SUN_DIR, simTime } from './uniforms'
 
@@ -18,6 +18,9 @@ varying vec3 vDir;
 uniform vec3 uSun;
 uniform float uTime;
 uniform float uOctaves;
+#ifdef PANORAMA
+uniform sampler2D uClouds;
+#endif
 
 float hash(vec3 p) {
   p = fract(p * 0.1031);
@@ -42,6 +45,24 @@ void main() {
   float h = max(dir.y, 0.0);
   float d = length(dir - uSun);
   float glow = exp(-d * 2.9);
+  #ifdef PANORAMA
+  // Map the photographed sun to the key light. Compress only the lowest
+  // latitudes so the textured horizon stays below the ridgelines.
+  vec2 bearing = normalize(uSun.xz);
+  float azimuth = atan(dir.x*bearing.y-dir.z*bearing.x, dot(dir.xz,bearing));
+  float altitude = asin(clamp(h,0.,1.));
+  float latitude = altitude * mix(.071 / asin(uSun.y), 1., smoothstep(.17,1.15,altitude));
+  vec2 st = vec2(.600 - azimuth*.15915494, latitude*.63661977);
+  vec3 plate = texture2D(uClouds, st).rgb;
+  // Recover highlight contrast from the LDR plate in linear light.
+  vec3 sky = pow(plate, vec3(3.65)) * vec3(.52,.61,.98);
+  float dusk = exp(-h*3.4);
+  float scatter = dusk*(.44 + 2.35*glow);
+  sky *= mix(vec3(1.),vec3(1.5,.66,.31),min(1.,scatter));
+  sky += vec3(1.,.27,.039) * scatter * (.16 + pow(plate.r,5.)*1.65);
+  sky += vec3(.62,.18,.048)*exp(-h*14.);
+  sky = mix(vec3(.095,.044,.032),sky,smoothstep(-.21,.008,dir.y));
+  #else
   vec3 amber = vec3(1.0, .20, .014);
   vec3 sky = mix(vec3(.98,.26,.095), vec3(.117,.083,.193), smoothstep(.01,.33,h));
   sky = mix(sky,vec3(.026,.04,.125),smoothstep(.22,.64,h));
@@ -69,6 +90,7 @@ void main() {
   cloud += vec3(.014,.019,.048)*smoothstep(.5,.73,density);
   sky += vec3(.4,.19,.08) * (1.-smoothstep(.0,.15,h)) * (.35+glow);
   sky = mix(sky,cloud,smoothstep(.46,.545,density)*smoothstep(.03,.14,h));
+  #endif
   sky += vec3(1.,.27,.012)*3.2*exp(-d*12.);
   sky += vec3(1.,.42,.037)*6.*exp(-d*47.);
   sky += vec3(14.,12.,8.)*(1.-smoothstep(.011,.015,d));
@@ -78,13 +100,18 @@ void main() {
 }
 `
 
-export function createSky(quality: Quality): Mesh {
+export async function createSky(quality: Quality): Promise<Mesh> {
+  const clouds = quality.tier === 'low' ? null : await new TextureLoader()
+    .loadAsync('/assets/sunset.webp').catch(() => null)
+  if (clouds) clouds.wrapS = RepeatWrapping
   const geo = new SphereGeometry(900, 40, 24)
   const mat = new ShaderMaterial({
+    defines: clouds ? { PANORAMA: 1 } : {},
     side: BackSide,
     depthWrite: false,
     fog: false,
     uniforms: {
+      uClouds: { value: clouds },
       uSun: { value: SUN_DIR.clone() },
       uTime: simTime,
       uOctaves: { value: quality.cloudOctaves },

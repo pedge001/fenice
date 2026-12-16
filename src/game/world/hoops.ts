@@ -16,13 +16,16 @@ function dress(root: Object3D): void {
 function tune(mat: Material): void {
   if (!(mat instanceof MeshStandardMaterial)) return
   if (mat.name === 'Sandstone') {
-    mat.color.set('#d69249')
-    mat.metalness = 0.64
+    mat.color.set('#ffca73')
+    mat.metalness = 0.53
+    mat.envMapIntensity = 1.45
     mat.roughness = 0.32
   } else if (mat.name === 'FireGold') {
     mat.emissive.set('#ff981c')
-    mat.emissiveIntensity = 0.24
-    mat.envMapIntensity = 1.6
+    mat.emissiveIntensity = 0.18
+    mat.roughness = 0.58
+    mat.metalness = 0.8
+    mat.envMapIntensity = 2.1
   }
 }
 

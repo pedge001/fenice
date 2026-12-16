@@ -367,6 +367,8 @@ export function createStadium(quality: Quality): Group {
       const inward = ellipseOutward(rx0, rz0, (a0 + a1) / 2)
       quad(bowl, [p0.x, y0, p0.z], [p1.x, y0, p1.z], [p1.x, y1, p1.z], [p0.x, y1, p0.z], -inward.x, 0, -inward.z)
       quad(bowl, [p0.x, y1, p0.z], [p1.x, y1, p1.z], [o1.x, y1, o1.z], [o0.x, y1, o0.z], 0, 1, 0)
+      // Leave the middle walkway free for the vaulted arcade and its lights.
+      if (quality.tiers >= 6 && tier === Math.floor(quality.tiers / 2) - 1) continue
       const arc = ((Math.PI * 2) / seg) * ((rx0 + rz0) * 0.5)
       const n = Math.max(1, Math.round((arc * 1.35) / quality.seatSpacing))
       for (let k = 0; k < n; k++) {
@@ -560,8 +562,8 @@ function addCrowd(root: Group, seats: Seat[]) {
   const skins = ['#e5a276', '#a15c40', '#f1be94', '#814633', '#c58b63']
   seats.forEach((seat, i) => {
     const { x, y, z, ox, oz } = seat
-    const size = 0.78 + 0.4 * hash2(i, 52)
-    const h = y + size * (0.76 + 0.41 * hash2(i, 12))
+    const size = 0.62 + 0.47 * hash2(i, 52)
+    const h = y + size * (0.64 + 0.52 * hash2(i, 12))
     const shift = (hash2(i, 30) - 0.5) * 0.65
     const cx = x + ox * shift,
       cz = z + oz * shift
@@ -570,13 +572,13 @@ function addCrowd(root: Group, seats: Seat[]) {
     dummy.scale.set(size, (h - y + 0.21) / 0.88, size)
     dummy.updateMatrix()
     robe.setMatrixAt(i, dummy.matrix)
-    dye.set(hash2(i, 19) < 0.48 ? coats[seat.kind] : '#332739').multiplyScalar(0.22 + hash2(i, 16) * 0.85)
+    dye.set(hash2(i, 19) < 0.48 ? coats[seat.kind] : '#332739').multiplyScalar(0.13 + hash2(i, 16) * 0.68)
     robe.setColorAt(i, dye)
     dummy.position.set(cx - ox * 0.062, h + 0.096, cz - oz * 0.062)
     dummy.scale.set(0.17, 0.209, 0.184).multiplyScalar(size)
     dummy.updateMatrix()
     faces.setMatrixAt(i, dummy.matrix)
-    faces.setColorAt(i, dye.set(skins[i % skins.length]))
+    faces.setColorAt(i, dye.set(skins[i % skins.length]).multiplyScalar(.32 + hash2(i, 77) * .64))
     dummy.position.set(cx, h + 0.17, cz)
     dummy.scale.set(0.191, 0.172, 0.188).multiplyScalar(size)
     dummy.updateMatrix()

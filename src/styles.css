@@ -1578,6 +1578,21 @@ body:has(#trials[open]) #room {
   font: 600 13px system-ui;
   white-space: nowrap;
 }
+@media (max-width: 1000px), (max-width: 1220px) and (max-height: 900px) {
+  body:not(.touch-ui) #ball-range {
+    left: 18px;
+    transform: none;
+    bottom: calc(48px + env(safe-area-inset-bottom));
+    font-size: 12px;
+  }
+}
+@media (max-width: 760px) {
+  body:not(.touch-ui) #quaffle { gap: 5px; }
+  body:not(.touch-ui) #quaffle button { width: 62px; height: 46px; font-size: 10px; }
+}
+@media (max-width: 610px) {
+  body:not(.touch-ui) #ball-range { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
 .touch-ui #ball-range { bottom: 23%; font-size: 12px; }
 @media (max-width: 640px) {
   .touch-ui #ball-range { bottom: 42%; font-size: 11px; }

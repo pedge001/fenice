@@ -6,13 +6,20 @@ import { GEO, placed } from './geom'
 export function gallery(stone: BufferGeometry[], gold: BufferGeometry[], fire: BufferGeometry[], tiers: number) {
   const arch = new TorusGeometry(1, 0.17, 6, 16, Math.PI)
   const rim = new TorusGeometry(1, 0.044, 5, 16, Math.PI)
-  for (const upper of [false, true]) {
-    const offset = upper ? STAND.inset + tiers * STAND.tread : -0.38
+  const balcony = Math.floor(tiers / 2) - 1
+  const levels = [
+    { offset: -0.38, count: 84, base: 0, height: ARENA.wallH },
+    { offset: STAND.inset + tiers * STAND.tread, count: 80, base: standTop(tiers), height: 5.3 },
+  ]
+  if (tiers >= 6) {
+    levels.push({
+      offset: STAND.inset + (balcony + .45) * STAND.tread,
+      count: 72, base: standTop(balcony + 1), height: STAND.rise * 2,
+    })
+  }
+  for (const { offset, count, base, height } of levels) {
     const rx = ARENA.wallRx + offset
     const rz = ARENA.wallRz + offset
-    const count = upper ? 80 : 84
-    const base = upper ? standTop(tiers) : 0
-    const height = upper ? 5.3 : ARENA.wallH
     const spring = base + height * 0.55
     const pillars = new Set<number>()
     for (let i = 0; i < count; i++) {

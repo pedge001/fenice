@@ -18,6 +18,7 @@ export function createSparks(count: number): Points {
     vertexShader: `
       uniform float time;
       varying float light;
+      varying vec2 axis;
       void main(){
         vec3 p = position;
         float phase = p.x*4. + p.z;
@@ -28,15 +29,18 @@ export function createSparks(count: number): Points {
         light = (.58+.38*sin(time*2.+phase))*smoothstep(0.,3.,p.y)*(1.-smoothstep(31.,42.,p.y));
         light *= (1.-smoothstep(90.,265.,dist))*smoothstep(3.,12.,dist);
         gl_Position = projectionMatrix*mv;
-        gl_PointSize = clamp(600./dist,2.,17.);
+        axis = normalize(gl_Position.xy + vec2(.001));
+        gl_PointSize = clamp(990./dist,2.,21.);
       }`,
     fragmentShader: `
       varying float light;
+      varying vec2 axis;
       void main(){
         vec2 p = gl_PointCoord-.5;
         float r = length(p);
-        float core = length(vec2(p.x,p.y+p.x*.64)*vec2(5.,9.));
-        gl_FragColor = vec4(vec3(1.,.33,.046),light*(.43*exp(-15.*r*r)+1.8*exp(-core*core)));
+        p.y = -p.y;
+        float core = length(vec2(dot(p,axis),dot(p,vec2(-axis.y,axis.x)))*vec2(4.,12.));
+        gl_FragColor = vec4(vec3(2.3,.64,.065),light*(.43*exp(-15.*r*r)+1.8*exp(-core*core)));
       }`,
   })
   return new Points(geo, mat)

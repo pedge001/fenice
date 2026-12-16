@@ -277,9 +277,9 @@ export class Game {
     this.camera = new PerspectiveCamera(FLIGHT.fov, 1, 0.06, view.cameraFar)
     this.camera.position.set(BROOM_AXIS.camera.x, BROOM_AXIS.camera.y, BROOM_AXIS.camera.z)
     this.camera.rotation.set(BROOM_AXIS.cameraPitch, 0, 0)
-    this.scene.fog = new Fog(0xe99d85, view.fogNear, view.fogFar)
-    this.scene.add(new HemisphereLight(0xd7d8ff, 0x9e7977, 0.86))
-    this.sun = new DirectionalLight(0xffbd7e, 3.9)
+    this.scene.fog = new Fog(0xd79070, view.fogNear, view.fogFar)
+    this.scene.add(new HemisphereLight(0xc5ceff, 0xd19064, 0.88))
+    this.sun = new DirectionalLight(0xffb262, 5.4)
     this.sun.castShadow = quality.shadows
     this.sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize)
     this.sun.shadow.camera.near = 12
@@ -294,25 +294,26 @@ export class Game {
     this.scene.add(this.sun)
     this.scene.add(this.sunTarget)
     this.sun.target = this.sunTarget
-    const rim = new DirectionalLight(0x929dec, 0.54)
+    const rim = new DirectionalLight(0x9faeff, 0.72)
     rim.position.copy(SUN_DIR).multiplyScalar(-90)
     this.scene.add(rim)
 
-    const sky = createSky(quality)
-    try {
-      const pmrem = new PMREMGenerator(this.renderer)
-      const probe = new Scene()
-      probe.add(sky)
-      const env = pmrem.fromScene(probe, 0.03, 0.1, 2000)
-      probe.remove(sky)
-      this.scene.environment = env.texture
-      pmrem.dispose()
-    } catch (err) {
-      console.warn('Environment probe skipped', err)
-    }
+    const lighting = createSky(quality).then((sky) => {
+      try {
+        const pmrem = new PMREMGenerator(this.renderer)
+        const probe = new Scene()
+        probe.add(sky)
+        const env = pmrem.fromScene(probe, 0.03, 0.1, 2000)
+        probe.remove(sky)
+        this.scene.environment = env.texture
+        pmrem.dispose()
+      } catch (err) {
+        console.warn('Environment probe skipped', err)
+      }
+      this.world.add(sky)
+    })
     this.world.name = 'world'
     this.world.scale.setScalar(getWorldScale())
-    this.world.add(sky)
     this.world.add(createTerrain(quality))
     this.world.add(createLake())
     this.world.add(createMountains())
@@ -375,14 +376,13 @@ export class Game {
     this.ready = new Promise((resolve) => {
       this.resolveReady = resolve
     })
-    this.prepared = this.loadMatch().then(() =>
-      this.renderer.compileAsync(this.scene, this.camera).then(
+    this.prepared = Promise.all([lighting, this.loadMatch()]).then(() => {
+      if (this.quaffleMesh) this.feel.replay.prepare(this.world, this.quaffleMesh, this.scene)
+      return this.renderer.compileAsync(this.scene, this.camera).then(
         () => undefined,
-        (err: unknown) => {
-          console.warn('compileAsync', err)
-        },
-      ),
-    )
+        (err: unknown) => console.warn('compileAsync', err),
+      )
+    })
   }
 
   start(): void {
@@ -1050,7 +1050,6 @@ export class Game {
     return Promise.all([createHoops(), createQuaffleMesh()]).then(([hoops, ball]) => {
       this.world.add(hoops)
       this.quaffleMesh = ball
-      this.feel.replay.prepare(this.world, ball, this.scene)
       ball.position.set(QUAFFLE.restart.x, QUAFFLE.restart.y, QUAFFLE.restart.z)
       this.scene.add(ball)
     })
@@ -1499,13 +1498,18 @@ export class Game {
         rider.animate(this.elapsed + i, dt, pilot.speed, pilot.roll, pilot.pitch, pilot.slip)
       // Offset the entire first-person model together, keeping the center sightline clear.
       const offset = rider.visible ? 0 : FIRST_PERSON_OFFSET
-      this.mounts[i].position.x = offset
+      const mount = this.mounts[i]
+      mount.position.x = offset
+      const height = rider.visible ? 0 : .085
+      const angle = rider.visible ? 0 : .054
       // The grip and shaft move as one rigid assembly. Never deform the shaft or move the aim ray.
       if (!this.reduced) {
-        const mount = this.mounts[i]
-        mount.rotation.x = damp(mount.rotation.x, -pilot.pitch * .036 - (boosting && !rider.visible ? .026 : 0), 8, dt)
+        mount.rotation.x = damp(mount.rotation.x, angle - pilot.pitch * .036 - (boosting && !rider.visible ? .026 : 0), 8, dt)
         mount.rotation.z = damp(mount.rotation.z, pilot.roll * .045, 9, dt)
-        mount.position.y = damp(mount.position.y, -.012 * Math.min(1, Math.abs(pilot.slip) / 16), 7, dt)
+        mount.position.y = height - .012 * Math.min(1, Math.abs(pilot.slip) / 16)
+      } else {
+        mount.position.y = height
+        mount.rotation.x = angle
       }
       this.sleeves[i].visible = !rider.visible
       if (rider.visible) continue
