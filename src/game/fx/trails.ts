@@ -11,6 +11,7 @@ import {
   Vector3,
   type Object3D,
 } from 'three'
+import { FLIGHT } from '../flight'
 import type { Quality } from '../quality'
 
 const EMBER_VERT = /* glsl */ `
@@ -152,7 +153,7 @@ export class Trails {
     this.writeFeathers(forward)
     const mat = this.streaks.children[0] && (this.streaks.children[0] as Mesh).material
     if (mat && !Array.isArray(mat)) {
-      const kick = reduced ? 0 : boosting ? 1 : Math.min(1, Math.max(0, (speed - 27) / 32) + skim * 0.9)
+      const kick = reduced ? 0 : boosting ? 1 : Math.min(1, Math.max(0, (speed - FLIGHT.cruise) / 32) + skim * 0.9)
       mat.opacity = 0.05 + kick * 0.28
       this.streakPhase += dt * (8 + speed * 0.15)
       this.streaks.children.forEach((child: { position: { z: number }; visible: boolean }, i: number) => {

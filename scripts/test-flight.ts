@@ -364,7 +364,12 @@ console.log(
 )
 const spawn = createFlightState()
 const view = viewNow()
-check('world scale defaults to 4', scale === 4 && scale === WORLD_SCALE_DEFAULT)
+check('world scale defaults to 5', scale === 5 && scale === WORLD_SCALE_DEFAULT)
+check('tune range is 3× to 7×', WORLD_SCALE_MIN === 3 && WORLD_SCALE_MAX === 7)
+check('cruise is 33.75 m/s', FLIGHT.cruise === 33.75)
+check('boost is 82.5 m/s', FLIGHT.boostMax === 82.5)
+check('thrust cap stays 43 m/s', FLIGHT.maxSpeed === 43)
+check('turn rate is unchanged', FLIGHT.yawRate === 2.35 && FLIGHT.pitchRate === 1.9 && FLIGHT.accel === 42 && FLIGHT.boostAccel === 80)
 check(
   'spawn follows the default scale',
   Math.abs(spawn.x - -3.5 * scale) < 1e-9 && Math.abs(spawn.y - 8.2 * scale) < 1e-9 && Math.abs(spawn.z - 16 * scale) < 1e-9,

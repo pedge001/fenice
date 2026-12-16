@@ -30,8 +30,8 @@ function ticks(state: FlightState, n: number, boost: boolean, lookYaw = 0): void
   for (let i = 0; i < n; i++) stepFlight(state, cmd, TICK_DT)
 }
 
-check('cruise stays 27 m/s', FLIGHT.cruise === 27)
-check('boost speed stays 66 m/s', FLIGHT.boostMax === 66)
+check('cruise is 33.75 m/s at 5x', FLIGHT.cruise === 33.75)
+check('boost speed is 82.5 m/s at 5x', FLIGHT.boostMax === 82.5)
 check('max speed stays 43 m/s', FLIGHT.maxSpeed === 43)
 check('boost drains at 0.34 per second', FLIGHT.boostDrain === 0.34)
 check('boost refills at 0.1 per second', FLIGHT.boostRegen === 0.1)

@@ -42,9 +42,13 @@ check(
   `rx=${vol.rx} rz=${vol.rz}`,
 )
 
-check('world scale default is 4', scale === 4 && scale === WORLD_SCALE_DEFAULT)
+check('world scale default is 5', scale === 5 && scale === WORLD_SCALE_DEFAULT)
 const home = snitchSpawn()
-check('spawn sits in the default pitch', home.x === 8 && home.y === 26 && home.z === 32 && home.y > vol.minY && home.y < vol.maxY)
+check(
+  'spawn sits in the default pitch',
+  home.x === 2 * scale && home.y === 6.5 * scale && home.z === 8 * scale && home.y > vol.minY && home.y < vol.maxY,
+  `spawn=${home.x},${home.y},${home.z}`,
+)
 setWorldScale(6)
 const at6 = snitchVolume()
 const spawn6 = snitchSpawn()
@@ -52,7 +56,10 @@ check('a 6× stadium moves the band', at6.minY === 36 && at6.maxY === 168 && at6
 check('spawn follows the live world scale', spawn6.x === 12 && spawn6.y === 39 && spawn6.z === 48, `spawn=${spawn6.x},${spawn6.y},${spawn6.z}`)
 check('flee and overlap stay on the rider at 6×', SNITCH.flee === 6 && SNITCH.overlap === 0.65)
 setWorldScale(WORLD_SCALE_DEFAULT)
-check('world scale restores to 4', getWorldScale() === 4 && snitchVolume().minY === SNITCH.minY * 4)
+check(
+  'world scale restores to the default',
+  getWorldScale() === WORLD_SCALE_DEFAULT && snitchVolume().minY === SNITCH.minY * WORLD_SCALE_DEFAULT,
+)
 
 function input(over: Partial<SnitchInput> = {}): SnitchInput {
   return {

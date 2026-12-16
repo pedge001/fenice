@@ -14,7 +14,7 @@ for (let i = 0; i < 305; i++) {
   cruise.step(encode(idle))
   sprint.step(encode({ ...idle, boost: true }))
 }
-assert.deepEqual(cruise.splits, [1667, 3333, 5000, 6667, 8333, 10000])
+assert.deepEqual(cruise.splits, [1333, 2667, 4000, 5333, 6667, 8000])
 assert.ok(sprint.finished && sprint.time < cruise.time)
 assert.deepEqual(replay(courses[0], sprint.tape)?.poses.at(-1), sprint.state)
 assert.equal(replay(courses[1], cruise.tape), null)
@@ -35,10 +35,10 @@ const climb = new Run(courses[1])
 for (let i = 0; i < 310 && !climb.finished; i++) {
   const { x, y, z } = climb.state
   const [gx, gy, gz] = climb.course.gates[climb.splits.length]
-  const dt = Math.max(0.15, (z - gz) / 27)
+  const dt = Math.max(0.15, (z - gz) / 33.75)
   climb.step(encode({ ...idle, strafe: (gx - x) / dt / 16, lift: (gy - y) / dt / 15 }))
 }
-assert.equal(replay(courses[1], climb.tape)?.time, 10000)
+assert.equal(replay(courses[1], climb.tape)?.time, 8000)
 console.log('ok  flight routes, ordered gates, replay validation and ghost poses')
 
 const adaptive = new AdaptiveQuality()
@@ -75,7 +75,7 @@ try {
       const data = await (await fetch(base + 'meadow')).json()
       assert.equal(data.leaders.length, 10)
       assert.deepEqual(data.leaders[0], { name: 'Swift', time: sprint.time })
-      assert.equal(data.leaders[1].time, 10000)
+      assert.equal(data.leaders[1].time, 8000)
       assert.deepEqual(data.tape, sprint.tape)
       assert.deepEqual((await (await fetch(base + 'spire')).json()).leaders, [])
       assert.equal((await fetch(base + 'unknown')).status, 404)

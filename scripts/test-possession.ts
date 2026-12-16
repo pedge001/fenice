@@ -180,7 +180,12 @@ for (let i = 0; i < 200; i++) {
 check('a pass the teammate catches switches the seat', swapped && follow.seat === 1 && follow.carrier === 1 && ball.carried, `swapped=${swapped} seat=${follow.seat} carrier=${follow.carrier} carried=${ball.carried} frames=${frames}`)
 check('the switch blend is just under 0.18 s', blendOnSwap > 0.15 && blendOnSwap <= 0.18, `blend=${blendOnSwap}`)
 const hopped = Math.hypot(flyers[1].x - startMate.x, flyers[1].z - startMate.z)
-check('the catch does not teleport the carrier', hopped < FLIGHT.cruise * 2, `hop=${hopped.toFixed(2)}`)
+// Pass speed is unchanged, so the longer 5× gap takes most of the 3 s watch. A teleport would clear the pitch.
+check(
+  'the catch does not teleport the carrier',
+  hopped < FLIGHT.cruise * POSSESSION.passWatch,
+  `hop=${hopped.toFixed(2)}`,
+)
 check('you are sitting on the flyer who has the ball', follow.seat === 1 && follow.carrier === 1)
 check('the flyer you left is still somewhere else', Math.hypot(flyers[0].x - flyers[1].x, flyers[0].z - flyers[1].z) > 4)
 
@@ -268,9 +273,10 @@ check(
 setWorldScale(WORLD_SCALE_MAX)
 const gapMax = teammateGap(WORLD_SCALE_MAX)
 check(
-  'teammate gap follows the 6× maximum',
-  Math.abs(gapMax.lift - POSSESSION.lift * WORLD_SCALE_MAX) < 1e-9 && gapMax.sep > gap.sep * 1.4,
-  `lift=${gapMax.lift} sep=${gapMax.sep.toFixed(2)}`,
+  'teammate gap follows the 7× maximum',
+  Math.abs(gapMax.lift - POSSESSION.lift * WORLD_SCALE_MAX) < 1e-9 &&
+    Math.abs(gapMax.sep / gap.sep - WORLD_SCALE_MAX / WORLD_SCALE_DEFAULT) < 0.02,
+  `lift=${gapMax.lift} sep=${gapMax.sep.toFixed(2)} ratio=${(gapMax.sep / gap.sep).toFixed(3)}`,
 )
 setWorldScale(WORLD_SCALE_DEFAULT)
 check('world scale restores to the default', getWorldScale() === WORLD_SCALE_DEFAULT)

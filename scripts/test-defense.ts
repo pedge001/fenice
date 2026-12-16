@@ -31,9 +31,9 @@ const idle: FlightCmd = {
   boost: false,
 }
 
-check('cruise stays 27 m/s', FLIGHT.cruise === 27, `cruise=${FLIGHT.cruise}`)
-check('boost speed stays 66 m/s', FLIGHT.boostMax === 66, `boost=${FLIGHT.boostMax}`)
-check('world scale stays 4', getWorldScale() === 4, `scale=${getWorldScale()}`)
+check('cruise is 33.75 m/s', FLIGHT.cruise === 33.75, `cruise=${FLIGHT.cruise}`)
+check('boost speed is 82.5 m/s', FLIGHT.boostMax === 82.5, `boost=${FLIGHT.boostMax}`)
+check('world scale stays 5', getWorldScale() === 5, `scale=${getWorldScale()}`)
 check('a goal is 10', QUAFFLE.goalPoints === 10)
 check('a snitch catch is 30', SNITCH.points === 30)
 check('the cap is 8 minutes', MATCH.seconds === 480)
@@ -169,7 +169,7 @@ const hoop = northHoop()
 const blocked = fresh()
 armShot(blocked, hoop, 0)
 place(blocked, 0, 30, 20, 0, 0, 0)
-place(blocked, 2, hoop.x, hoop.y, hoop.z + 5, 0, 27)
+place(blocked, 2, hoop.x, hoop.y, hoop.z + 5, 0, FLIGHT.cruise)
 place(blocked, 1, -30, 20, 0, 0, 0)
 place(blocked, 3, 0, 20, 0, 0, 0)
 blocked.tick(0.05)
@@ -181,7 +181,7 @@ check(
 
 const ownBody = fresh()
 armShot(ownBody, hoop, 0)
-place(ownBody, 0, hoop.x, hoop.y, hoop.z + 5, 0, 27)
+place(ownBody, 0, hoop.x, hoop.y, hoop.z + 5, 0, FLIGHT.cruise)
 place(ownBody, 1, 40, 20, 0, 0, 0)
 place(ownBody, 2, -40, 20, 0, 0, 0)
 place(ownBody, 3, 0, 12, 0, 0, 0)
@@ -229,7 +229,7 @@ function edgeShot(sim: MatchSim, defend: boolean): void {
   sim.shotFrom = -1
   sim.scores[0] = 0
   sim.scores[1] = 0
-  place(sim, 0, south.x, south.y, south.z - 12, 0, 27)
+  place(sim, 0, south.x, south.y, south.z - 12, 0, FLIGHT.cruise)
   place(sim, 1, 0, 20, 0, 0, 0)
   place(sim, 2, -40, 20, 0, 0, 0)
   place(sim, 3, 40, 20, 0, 0, 0)

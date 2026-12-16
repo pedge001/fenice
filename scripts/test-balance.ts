@@ -3,6 +3,7 @@ import { idleCommand, passLead } from '../src/game/possession.ts'
 import { MatchSim } from '../src/game/match.ts'
 import { matchSpawn, MATCH } from '../src/game/match-plan.ts'
 import { TICK_DT } from '../src/net/types.ts'
+import { FLIGHT } from '../src/game/flight.ts'
 import { shotVelocity, QUAFFLE } from '../src/game/quaffle.ts'
 import { BALL_BOX, BALL_GAP, offscreenBallCues } from '../src/game/markers.ts'
 import { hoopMarks } from '../src/game/hoop-marks.ts'
@@ -35,7 +36,7 @@ for (const name of Object.keys(drills) as Drill[]) {
   if (name === 'Pass') {
     const s = t.sim
     const h = hoopMarks().find((h) => h.x === 0 && h.facing === -1)!
-    Object.assign(s.states[1], { x: h.x, y: h.y, z: h.z + 1, speed: 27 })
+    Object.assign(s.states[1], { x: h.x, y: h.y, z: h.z + 1, speed: FLIGHT.cruise })
     Object.assign(s.quaffle, { x: h.x, y: h.y, z: h.z + 0.5 })
     s.tick(TICK_DT)
     check(
