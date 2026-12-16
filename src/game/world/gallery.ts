@@ -28,10 +28,14 @@ export function gallery(stone: BufferGeometry[], gold: BufferGeometry[], fire: B
         const index = p === a ? i : (i + 1) % count
         if (pillars.has(index)) continue
         pillars.add(index)
+        gold.push(placed(GEO.box, p.x, spring - 0.22, p.z, angle, 0.68, 0.12, 0.85))
+        stone.push(placed(GEO.box, p.x, spring + 0.2, p.z, angle, 0.96, 0.12, 1.05))
         stone.push(placed(GEO.box, p.x, base + h / 2, p.z, angle, 0.54, h, 0.73))
         stone.push(placed(GEO.box, p.x, spring, p.z, angle, 0.78, 0.32, 0.92))
         stone.push(placed(GEO.box, p.x, base + 0.22, p.z, angle, 0.86, 0.44, 0.94))
       }
+      stone.push(placed(GEO.box, x, spring + height * 0.35, z, angle, 0.46, 0.66, 1.04))
+      gold.push(placed(GEO.box, x, spring + height * 0.33, z, angle, 0.23, 0.31, 1.08))
       stone.push(placed(arch, x, spring, z, angle, w * 0.47, height * 0.36, 2.2))
       gold.push(placed(rim, x, spring, z, angle, w * 0.415, height * 0.32, 6.3))
       stone.push(placed(GEO.box, x, base + height - 0.18, z, angle, w + 0.14, 0.63, 0.91))

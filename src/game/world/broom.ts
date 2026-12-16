@@ -5,6 +5,7 @@ import {
   Group,
   Matrix4,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Quaternion,
   SphereGeometry,
@@ -72,6 +73,11 @@ function gauntlet(
     for (const edge of [-0.021, 0.021]) {
       trim.push(sleeve(new TorusGeometry(r + 0.002, 0.002, 6, 32).rotateX(Math.PI / 2), d + edge))
     }
+    // Recessed segments along the rolled cuff edge.
+    for (let i = 0; i < 32; i++) {
+      const stitch = new TorusGeometry(r + 0.0027, 0.0008, 4, 3, 0.12)
+      trim.push(sleeve(stitch.rotateZ(i * Math.PI / 16).rotateX(Math.PI / 2), d + 0.014))
+    }
     for (let i = 0; i < 10; i++) {
       const a = (i * Math.PI) / 5
       trim.push(
@@ -89,7 +95,9 @@ export function createBroom(quality: Quality): Group {
   const group = new Group()
   group.name = 'broom'
   const woodMaps = makeWoodMaps()
-  const wood = new MeshStandardMaterial({
+  const wood = new MeshPhysicalMaterial({
+    clearcoat: quality.tier === 'low' ? 0 : 0.46,
+    clearcoatRoughness: 0.29,
     map: woodMaps.map,
     normalMap: woodMaps.normal,
     roughness: 0.34,
@@ -122,13 +130,13 @@ export function createBroom(quality: Quality): Group {
     roughness: 0.64,
   })
   const gloveMat = new MeshStandardMaterial({
-    color: '#694238',
+    color: '#805345',
     map,
     roughnessMap: relief,
     bumpMap: relief,
     bumpScale: 0.004,
-    roughness: 0.66,
-    metalness: 0.06,
+    roughness: 0.78,
+    metalness: 0,
     emissive: '#3a1408',
     emissiveIntensity: 0.18,
   })

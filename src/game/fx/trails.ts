@@ -110,6 +110,7 @@ export class Trails {
     if (quality.streaks) {
       const mat = new MeshBasicMaterial({
         color: '#ffe0a8',
+        side: DoubleSide,
         transparent: true,
         opacity: 0.0,
         depthWrite: false,
@@ -118,13 +119,14 @@ export class Trails {
       })
       for (let i = 0; i < 14; i++) {
         const geo = new BufferGeometry()
-        const y = (i % 2 === 0 ? 1 : -1) * (0.35 + (i % 5) * 0.12)
-        const x = (i < 7 ? -1 : 1) * (0.85 + (i % 4) * 0.18)
-        const z = -1.6 - (i % 6) * 0.45
+        const angle = (i + 0.32) * Math.PI / 7
+        const x = Math.cos(angle) * 2.65
+        const y = Math.sin(angle) * 1.52
+        const width = .003 + (i % 4) * .001
         const arr = new Float32Array([
-          x, y, z,
-          x, y + 0.025, z - 1.4,
-          x + 0.02, y, z,
+          x - y * width, y + x * width, -1.65,
+          x, y, -2.35 - (i % 3) * .24,
+          x + y * width, y - x * width, -1.65,
         ])
         geo.setAttribute('position', new BufferAttribute(arr, 3))
         const m = new Mesh(geo, mat)
@@ -154,10 +156,10 @@ export class Trails {
     const mat = this.streaks.children[0] && (this.streaks.children[0] as Mesh).material
     if (mat && !Array.isArray(mat)) {
       const kick = reduced ? 0 : boosting ? 1 : Math.min(1, Math.max(0, (speed - FLIGHT.cruise) / 32) + skim * 0.9)
-      mat.opacity = 0.05 + kick * 0.28
+      mat.opacity = kick * 0.24
       this.streakPhase += dt * (8 + speed * 0.15)
       this.streaks.children.forEach((child: { position: { z: number }; visible: boolean }, i: number) => {
-        child.position.z = (((this.streakPhase * 0.18 + i * 0.37) % 1) - 0.5) * 1.28
+        child.position.z = ((this.streakPhase * 0.18 + i * 0.37) % 1) * 1.3 - .28
         child.visible = kick > 0.08
       })
     }

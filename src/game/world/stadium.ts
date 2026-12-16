@@ -29,7 +29,7 @@ import type { Quality } from '../quality'
 import { hash2 } from '../math'
 import { GEO, placed, span, unite } from './geom'
 import { makeAshlar, makeBanner, makeBeamFade, makeSoft, makePennant, makePlaster, type BannerKind } from './textures'
-import { SUN_DIR, simCamera, simTime } from './uniforms'
+import { SUN_DIR, crowdCheer, simCamera, stadiumTime } from './uniforms'
 
 const stoneMat = new MeshStandardMaterial({ color: '#a77a58', roughness: 0.84, metalness: 0.05 })
 // Project masonry in arena coordinates so merged arches and boxes share a block scale.
@@ -98,9 +98,9 @@ void main() {
   float hang = pow(1.0 - uv.y, 1.2);
   float p1 = uv.x * 7.2 + uTime * 1.45 + uPhase;
   float p2 = uv.x * 15.0 - uTime * 2.15 + uPhase * 1.6;
-  float wave = sin(p1) * 0.16 + sin(p2) * 0.04;
+  float wave = sin(p1) * 0.24 + sin(p2) * 0.065;
   float disp = wave * hang;
-  float dWave = cos(p1) * 7.2 * 0.16 + cos(p2) * 15.0 * 0.04;
+  float dWave = cos(p1) * 7.2 * 0.24 + cos(p2) * 15.0 * 0.065;
   float dHang = -1.2 * pow(max(1.0 - uv.y, 0.0001), 0.2);
   float ddx = dWave * hang / max(uWidth, 0.2);
   float ddy = wave * dHang / max(uHeight, 0.2);
@@ -129,7 +129,8 @@ void main() {
   if (!gl_FrontFacing) N = -N;
   float ndl = max(dot(N, normalize(uSun)), 0.0);
   float rim = pow(1.0 - max(dot(N, normalize(uCam - vWorld)), 0.0), 2.4);
-  col *= 0.42 + 0.7 * ndl;
+  float back = max(-dot(N, uSun), 0.0);
+  col *= vec3(.54 + .77 * ndl) + vec3(.68,.32,.14) * back;
   col += rim * vec3(0.45, 0.52, 0.9) * 0.32;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -142,18 +143,16 @@ function clothMaterial(map: Texture, phase: number, width: number, height: numbe
   return new ShaderMaterial({
     fog: true,
     side: DoubleSide,
-    uniforms: UniformsUtils.merge([
-      UniformsLib.fog,
-      {
-        uTime: simTime,
-        uPhase: { value: phase },
-        uWidth: { value: width },
-        uHeight: { value: height },
-        uMap: { value: map },
-        uSun: { value: SUN_DIR.clone() },
-        uCam: simCamera,
-      },
-    ]),
+    uniforms: {
+      ...UniformsUtils.clone(UniformsLib.fog),
+      uTime: stadiumTime,
+      uPhase: { value: phase },
+      uWidth: { value: width },
+      uHeight: { value: height },
+      uMap: { value: map },
+      uSun: { value: SUN_DIR.clone() },
+      uCam: simCamera,
+    },
     vertexShader: CLOTH_VERT,
     fragmentShader: CLOTH_FRAG,
   })
@@ -496,8 +495,8 @@ export function createStadium(quality: Quality): Group {
     const p = ellipsePoint(ARENA.wallRx - 0.4, ARENA.wallRz - 0.6, a)
     if (endGap(p.x, p.z)) return
     const out = ellipseOutward(ARENA.wallRx, ARENA.wallRz, a)
-    const kinds: BannerKind[] = ['indigo', 'ember', 'gold']
-    hangBanner(root, p.x - out.x * 0.8, 6.6, p.z - out.z * 0.8, out.x, out.z, kinds[i % 3]!, i * 1.3, 2.4, 5.2)
+    const kind = p.z > 0 ? 'ember' : 'indigo'
+    hangBanner(root, p.x - out.x * 0.8, 6.6, p.z - out.z * 0.8, out.x, out.z, kind, i * 1.3, 3.1, 5.9)
   })
 
   const pennant = makePennant()
@@ -532,6 +531,20 @@ export function createStadium(quality: Quality): Group {
 /** Volumetric spectators share three meshes across the bowl. */
 function addCrowd(root: Group, seats: Seat[]) {
   const material = new MeshStandardMaterial({ roughness: 0.94 })
+  // The same instance index drives robe, face and hood without updating seat matrices.
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uStadiumTime = stadiumTime
+    shader.uniforms.uCheer = crowdCheer
+    shader.vertexShader = 'uniform float uStadiumTime, uCheer;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `float seed = fract(float(gl_InstanceID) * .618034);
+       float phase = seed * 6.283185 + uStadiumTime * (2.0 + seed);
+       float jump = max(0.0, sin(phase + 6.0 * uStadiumTime));
+       float lift = .035 * sin(phase) + uCheer * (.08 + .26 * jump);
+       transformed.y += lift / length(instanceMatrix[1].xyz);
+       #include <project_vertex>`,
+    )
+  }
   const coat = new CylinderGeometry(0.146, 0.255, 0.88, 6, 2, true)
   const vertices = coat.attributes.position
   for (let i = 0; i < vertices.count; i++) {

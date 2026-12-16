@@ -78,7 +78,7 @@ import { createStadium } from './world/stadium'
 import { createLake, createMountains, createTerrain } from './world/terrain'
 import { createTrees } from './world/trees'
 import { createTown } from './world/town'
-import { SUN_DIR, simCamera, simTime } from './world/uniforms'
+import { SUN_DIR, crowdCheer, simCamera, simTime, stadiumTime } from './world/uniforms'
 import { Trails } from './fx/trails'
 import { clamp, damp } from './math'
 import { teammateSeat } from './match-plan'
@@ -715,6 +715,7 @@ export class Game {
     this.last = now
     this.elapsed += dt
     simTime.value = 14 + this.elapsed
+    stadiumTime.value = this.reduced ? 14 : simTime.value
     if (this.trials.active) {
       this.input.takeActions()
       this.input.defense()
@@ -1535,6 +1536,9 @@ export class Game {
     if (this.trials.active || this.reduced || carried || this.quaffle.goalFlash > 0 || this.quaffleMesh === null) this.wake.clear()
     else
       this.wake.step(dt, this.quaffle, this.netMatch ? this.netMatch.releaseKind === 'pass' : this.quaffle.passFlight)
+    crowdCheer.value = this.reduced || this.trials.active ? 0 : clamp(
+      Math.max(this.netMatch?.goal ?? this.quaffle.goalFlash, this.netMatch?.catch ?? this.snitch.flash), 0, 1,
+    )
     this.pipeline.render()
     this.feel.replay.draw(this.renderer, dt)
     const net = this.netMatch

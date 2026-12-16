@@ -64,6 +64,10 @@ void main() {
   float edge = 1.-smoothstep(.49,.63,density);
   vec3 shade = mix(vec3(.16,.068,.092),vec3(.022,.022,.062),smoothstep(.08,.43,h));
   vec3 cloud = shade*(1.28-.65*n) + vec3(1.,.25,.077)*(edge*edge*(.13+glow*1.65)+.31*glow);
+  // Warm light through the shallow leading edge, cool fill under dense banks.
+  cloud += vec3(1.,.52,.16) * glow * (1.-smoothstep(.0,.055,abs(density-.526)));
+  cloud += vec3(.014,.019,.048)*smoothstep(.5,.73,density);
+  sky += vec3(.4,.19,.08) * (1.-smoothstep(.0,.15,h)) * (.35+glow);
   sky = mix(sky,cloud,smoothstep(.46,.545,density)*smoothstep(.03,.14,h));
   sky += vec3(1.,.27,.012)*3.2*exp(-d*12.);
   sky += vec3(1.,.42,.037)*6.*exp(-d*47.);
